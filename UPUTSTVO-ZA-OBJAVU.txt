@@ -1,0 +1,21 @@
+RIBOLOVAČKI DUH — UPUTSTVO ZA OBJAVU SAJTA I TESTIRANJE NA TELEFONU
+==================================================================
+
+1. OBJAVA STATIČKOG SAJTA (Najbrži način — Netlify Drop, Firebase Hosting, Cloudflare Pages, cPanel):
+   - Ako ste preuzeli "Gotov sajt (.ZIP)", raspakujte arhivu ili je prevucite direktno na https://app.netlify.com/drop
+   - Za cPanel / klasičan web hosting: otpremite sve fajlove (index.html, assets/, src/, sw.js, manifest.webmanifest...) u folder public_html/
+   - Za Firebase Hosting: pokrenite `firebase deploy --only hosting` sa javnim folderom `dist`.
+   - Napomena za Firebase Auth prijavu: u Firebase Console -> Authentication -> Settings -> Authorized domains dodajte vaš novi domen.
+
+2. OBJAVA SA NODE.JS SERVEROM (Ako koristite RHMZ live proxy i AI skeniranje dozvola / riba):
+   - Preuzmite "Kompletan projekat + server + AAB (.ZIP)".
+   - Postavite promenljive okruženja na serveru (vidi .env.example: GEMINI_API_KEY, APP_URL).
+   - Pokrenite: npm install && npm run build && npm start
+
+3. TESTIRANJE NA TELEFONU (PWA aplikacija bez Google Play Store-a):
+   - Otvorite vaš objavljeni HTTPS link (ili skenirajte QR kod iz dugmeta "Mobilna app") u Chrome-u na Androidu ili Safari-ju na iPhone-u.
+   - Android (Chrome): meni (⋮) -> "Instaliraj aplikaciju" / "Dodaj na početni ekran".
+   - iPhone (Safari): dugme Deli (Share) -> "Dodaj na početni ekran".
+
+4. KASNIJE PAKOVANJE U .AAB ZA GOOGLE PLAY (kada sajt skupi dovoljno članova):
+   - Pogledajte fajl GOOGLE_PLAY_AAB.md (preporuka: Bubblewrap TWA ili Capacitor koristeći vaš live HTTPS domen).

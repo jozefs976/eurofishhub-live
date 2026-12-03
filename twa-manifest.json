@@ -1,0 +1,42 @@
+{
+  "packageId": "rs.ribolovackiduh.app",
+  "host": "ribolovackiduh.app",
+  "name": "EvroFishHub",
+  "launcherName": "EvroFishHub",
+  "display": "standalone",
+  "themeColor": "#134E3A",
+  "navigationColor": "#134E3A",
+  "backgroundColor": "#F7F8F5",
+  "enableNotifications": true,
+  "startUrl": "/",
+  "iconUrl": "/pwa-512x512.png",
+  "maskableIconUrl": "/pwa-maskable-512x512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "ribolovacki-duh-key"
+  },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [
+    {
+      "name": "Novi ulov",
+      "shortName": "Ulov",
+      "url": "/?tab=dnevnik",
+      "chosenIconUrl": "/pwa-192x192.png"
+    },
+    {
+      "name": "Vodostaj RHMZ",
+      "shortName": "Vodostaj",
+      "url": "/?tab=vodostaj",
+      "chosenIconUrl": "/pwa-192x192.png"
+    }
+  ],
+  "generatorApp": "bubblewrap-cli",
+  "fallbackType": "customtabs",
+  "features": {
+    "locationDelegation": {
+      "enabled": true
+    }
+  }
+}

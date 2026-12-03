@@ -1,0 +1,3296 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        request.auth.token.firebase.sign_in_provider == 'facebook.com'
+      );
+    }
+
+    function isPrimaryAdmin() {
+      return isSignedIn()
+        && 'email' in request.auth.token
+        && request.auth.token.email.lower() == 'jozefs76@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isStr(v, min, max) {
+      return v is string && v.size() >= min && v.size() <= max;
+    }
+
+    function optStr(d, k, max) {
+      return !(k in d) || (d[k] is string && d[k].size() <= max);
+    }
+
+    function optBool(d, k) {
+      return !(k in d) || d[k] is bool;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser()
+        && 'email' in request.auth.token
+        && (
+          (request.auth.token.email_verified == true && request.auth.token.email.lower() == 'jozefs76@gmail.com')
+          || exists(/databases/$(database)/documents/admin_roles/$(request.auth.token.email.lower()))
+        );
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.matches('^[a-zA-Z0-9_\\-]{1,128}$');
+    }
+
+    function isValidEmailDocId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function isValidAdminRole(data, emailId) {
+      return data.keys().hasAll(['email', 'grantedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'grantedBy', 'note', 'createdAt', 'updatedAt'])
+        && data.email is string
+        && data.email == emailId
+        && data.email.size() >= 5 && data.email.size() <= 128
+        && data.grantedBy is string && data.grantedBy == request.auth.token.email.lower()
+        && (!('note' in data) || (data.note is string && data.note.size() <= 120))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'displayName', 'defaultStationId', 'preferredLanguage',
+          'preferredCountryCode', 'favoriteSpecies', 'onboardingCompleted',
+          'muteShopOffers', 'muteWardenAlerts', 'muteAssocAlerts', 'muteCommunityAlerts',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 80))
+        && (!('defaultStationId' in data) || (data.defaultStationId is string && data.defaultStationId.size() <= 64))
+        && (!('preferredLanguage' in data) || (data.preferredLanguage is string && data.preferredLanguage in ['sr', 'en', 'de', 'sk', 'hu', 'fr', 'es', 'it', 'other']))
+        && (!('preferredCountryCode' in data) || (data.preferredCountryCode is string && data.preferredCountryCode.size() >= 2 && data.preferredCountryCode.size() <= 8))
+        && (!('favoriteSpecies' in data) || (data.favoriteSpecies is list && data.favoriteSpecies.size() <= 10))
+        && (!('onboardingCompleted' in data) || data.onboardingCompleted is bool)
+        && (!('muteShopOffers' in data) || data.muteShopOffers is bool)
+        && (!('muteWardenAlerts' in data) || data.muteWardenAlerts is bool)
+        && (!('muteAssocAlerts' in data) || data.muteAssocAlerts is bool)
+        && (!('muteCommunityAlerts' in data) || data.muteCommunityAlerts is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserMembership(data, userId, assocId) {
+      return data.keys().hasAll(['ownerId', 'assocId', 'assocName', 'river', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'assocId', 'assocName', 'river', 'role', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.assocId is string
+        && data.assocId == assocId
+        && data.assocName is string
+        && data.assocName.size() >= 1 && data.assocName.size() <= 100
+        && data.river is string
+        && data.river.size() >= 1 && data.river.size() <= 80
+        && data.role in ['admin', 'member']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCatchEntry(data, userId) {
+      return data.keys().hasAll(['ownerId', 'species', 'weightKg', 'lengthCm', 'caughtAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'species', 'weightKg', 'lengthCm', 'locationName',
+          'lat', 'lng', 'photoDataUrl', 'extraPhotosCount', 'hasVideo',
+          'baitUsed', 'feedingUsed', 'hookSize', 'rigSystem', 'gearUsed', 'notes', 'weatherSummary',
+          'released', 'pressureHpa', 'tempC', 'windKmh', 'weatherLabel',
+          'waterLevelCm', 'waterTempC', 'waterTrend', 'moonPhaseName', 'moonIlluminationPct',
+          'caughtAt', 'sessionId', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isStr(data.species, 1, 80)
+        && data.weightKg is number && data.weightKg > 0 && data.weightKg <= 500
+        && data.lengthCm is number && data.lengthCm > 0 && data.lengthCm <= 500
+        && optStr(data, 'locationName', 120)
+        && (!('lat' in data) || (data.lat is number && data.lat >= -90 && data.lat <= 90))
+        && (!('lng' in data) || (data.lng is number && data.lng >= -180 && data.lng <= 180))
+        && optStr(data, 'photoDataUrl', 450000)
+        && (!('extraPhotosCount' in data) || (data.extraPhotosCount is number && data.extraPhotosCount >= 0 && data.extraPhotosCount <= 50))
+        && optBool(data, 'hasVideo')
+        && optStr(data, 'baitUsed', 100)
+        && optStr(data, 'feedingUsed', 140)
+        && optStr(data, 'hookSize', 30)
+        && optStr(data, 'rigSystem', 60)
+        && optStr(data, 'gearUsed', 100)
+        && optStr(data, 'notes', 500)
+        && optStr(data, 'weatherSummary', 160)
+        && optBool(data, 'released')
+        && (!('pressureHpa' in data) || (data.pressureHpa is number && data.pressureHpa >= 850 && data.pressureHpa <= 1100))
+        && (!('tempC' in data) || (data.tempC is number && data.tempC >= -50 && data.tempC <= 60))
+        && (!('windKmh' in data) || (data.windKmh is number && data.windKmh >= 0 && data.windKmh <= 250))
+        && optStr(data, 'weatherLabel', 60)
+        && (!('waterLevelCm' in data) || (data.waterLevelCm is number && data.waterLevelCm >= -500 && data.waterLevelCm <= 2500))
+        && (!('waterTempC' in data) || (data.waterTempC is number && data.waterTempC >= -5 && data.waterTempC <= 45))
+        && (!('waterTrend' in data) || data.waterTrend in ['porast', 'stagnira', 'opadanje'])
+        && optStr(data, 'moonPhaseName', 60)
+        && (!('moonIlluminationPct' in data) || (data.moonIlluminationPct is number && data.moonIlluminationPct >= 0 && data.moonIlluminationPct <= 100))
+        && isStr(data.caughtAt, 4, 40)
+        && (!('sessionId' in data) || isValidId(data.sessionId))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFishingLicense(data, userId) {
+      return data.keys().hasAll(['ownerId', 'licenseNumber', 'holderName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'licenseNumber', 'holderName', 'issuer',
+          'fishingArea', 'category', 'validUntil', 'photoDataUrl',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.licenseNumber is string
+        && data.licenseNumber.size() >= 1
+        && data.licenseNumber.size() <= 60
+        && data.holderName is string
+        && data.holderName.size() >= 1
+        && data.holderName.size() <= 100
+        && (!('issuer' in data) || (data.issuer is string && data.issuer.size() <= 120))
+        && (!('fishingArea' in data) || (data.fishingArea is string && data.fishingArea.size() <= 120))
+        && (!('category' in data) || (data.category is string && data.category.size() <= 80))
+        && (!('validUntil' in data) || (data.validUntil is string && data.validUntil.size() <= 40))
+        && (!('photoDataUrl' in data) || (data.photoDataUrl is string && data.photoDataUrl.size() <= 450000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFishingSpot(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'category', 'lat', 'lng', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'river', 'category', 'lat', 'lng',
+          'depthM', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 100
+        && (!('river' in data) || (data.river is string && data.river.size() <= 80))
+        && data.category is string
+        && data.category.size() >= 1
+        && data.category.size() <= 60
+        && (data.lat is int || data.lat is float)
+        && data.lat >= -90 && data.lat <= 90
+        && (data.lng is int || data.lng is float)
+        && data.lng >= -180 && data.lng <= 180
+        && (!('depthM' in data) || ((data.depthM is int || data.depthM is float) && data.depthM >= 0 && data.depthM <= 200))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 400))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFeedingLog(data, userId) {
+      return data.keys().hasAll(['ownerId', 'river', 'spotName', 'baitMix', 'fedAt', 'intervalMinutes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'river', 'spotId', 'spotName', 'baitMix',
+          'amountNote', 'fedAt', 'intervalMinutes', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.river is string
+        && data.river.size() >= 1 && data.river.size() <= 80
+        && (!('spotId' in data) || (data.spotId is string && data.spotId.size() <= 128))
+        && data.spotName is string
+        && data.spotName.size() >= 1 && data.spotName.size() <= 100
+        && data.baitMix is string
+        && data.baitMix.size() >= 1 && data.baitMix.size() <= 160
+        && (!('amountNote' in data) || (data.amountNote is string && data.amountNote.size() <= 80))
+        && data.fedAt is string
+        && data.fedAt.size() >= 4 && data.fedAt.size() <= 40
+        && (data.intervalMinutes is int || data.intervalMinutes is float)
+        && data.intervalMinutes >= 1 && data.intervalMinutes <= 1440
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 300))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGearItem(data, userId) {
+      return data.keys().hasAll(['ownerId', 'kind', 'name', 'catchesCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'kind', 'name', 'specs', 'catchesCount', 'notes',
+          'setupDate', 'river', 'rod', 'reel', 'mainLine', 'leader', 'hook', 'rigSystem', 'changeLog',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.kind in ['stap', 'masinica', 'osnovni_najlon', 'predvez', 'udica', 'sistem', 'mamac', 'prihrana', 'komplet']
+        && isStr(data.name, 1, 100)
+        && optStr(data, 'specs', 120)
+        && data.catchesCount is number && data.catchesCount >= 0 && data.catchesCount <= 100000
+        && optStr(data, 'notes', 300)
+        && optStr(data, 'setupDate', 40)
+        && optStr(data, 'river', 80)
+        && optStr(data, 'rod', 100)
+        && optStr(data, 'reel', 100)
+        && optStr(data, 'mainLine', 100)
+        && optStr(data, 'leader', 100)
+        && optStr(data, 'hook', 80)
+        && optStr(data, 'rigSystem', 80)
+        && optStr(data, 'changeLog', 1200)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFishingSession(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'river', 'startedAt', 'durationHours',
+          'catchesCount', 'totalWeightKg', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'river', 'startedAt', 'durationHours',
+          'baitUsed', 'gearUsed', 'catchesCount', 'totalWeightKg', 'species',
+          'weatherSummary', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 120
+        && data.river is string
+        && data.river.size() >= 1
+        && data.river.size() <= 80
+        && data.startedAt is string
+        && data.startedAt.size() >= 4
+        && data.startedAt.size() <= 40
+        && (data.durationHours is int || data.durationHours is float)
+        && data.durationHours >= 0 && data.durationHours <= 240
+        && (!('baitUsed' in data) || (data.baitUsed is string && data.baitUsed.size() <= 120))
+        && (!('gearUsed' in data) || (data.gearUsed is string && data.gearUsed.size() <= 120))
+        && (data.catchesCount is int || data.catchesCount is float)
+        && data.catchesCount >= 0 && data.catchesCount <= 5000
+        && (data.totalWeightKg is int || data.totalWeightKg is float)
+        && data.totalWeightKg >= 0 && data.totalWeightKg <= 5000
+        && (!('species' in data) || (data.species is string && data.species.size() <= 80))
+        && (!('weatherSummary' in data) || (data.weatherSummary is string && data.weatherSummary.size() <= 160))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChecklistItem(data, userId) {
+      return data.keys().hasAll(['ownerId', 'label', 'checked', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'label', 'checked', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.label is string
+        && data.label.size() >= 1
+        && data.label.size() <= 120
+        && data.checked is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExpenseItem(data, userId) {
+      return data.keys().hasAll(['ownerId', 'title', 'category', 'amountRsd', 'spentAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'category', 'amountRsd', 'spentAt', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 120
+        && data.category in ['Oprema', 'Mamci', 'Dozvole', 'Gorivo auto', 'Penta', 'Hrana', 'Piće', 'Gorivo / Ostalo']
+        && (data.amountRsd is int || data.amountRsd is float)
+        && data.amountRsd >= 0 && data.amountRsd <= 10000000
+        && data.spentAt is string
+        && data.spentAt.size() >= 4
+        && data.spentAt.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTackleShop(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'city', 'lat', 'lng',
+          'isPromoted', 'adApprovalStatus', 'isPublic', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'taxId', 'contactEmail', 'river', 'city',
+          'countryCode', 'countryName', 'address', 'phone', 'hasViber', 'hasWhatsApp',
+          'lat', 'lng', 'showOnMap', 'dailyOffer', 'offerUpdatedAt',
+          'photoDataUrl', 'videoUrl', 'websiteUrl', 'allowMessages',
+          'isPromoted', 'adApprovalStatus', 'adDurationDays', 'adExpiresAt',
+          'vipBannerRequested', 'vipBannerActive', 'vipBannerDurationDays', 'vipBannerExpiresAt', 'vipBannerClicks',
+          'rulesAccepted', 'legalDeclarationAccepted', 'legalDeclarationAt',
+          'isPublic', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && isStr(data.name, 1, 100)
+        && (!('taxId' in data) || isStr(data.taxId, 4, 40))
+        && optStr(data, 'contactEmail', 120)
+        && optStr(data, 'river', 80)
+        && isStr(data.city, 1, 80)
+        && optStr(data, 'countryCode', 8)
+        && optStr(data, 'countryName', 80)
+        && optStr(data, 'address', 140)
+        && optStr(data, 'phone', 40)
+        && optBool(data, 'hasViber')
+        && optBool(data, 'hasWhatsApp')
+        && data.lat is number && data.lat >= -90 && data.lat <= 90
+        && data.lng is number && data.lng >= -180 && data.lng <= 180
+        && optBool(data, 'showOnMap')
+        && optStr(data, 'dailyOffer', 280)
+        && optStr(data, 'offerUpdatedAt', 40)
+        && optStr(data, 'photoDataUrl', 450000)
+        && optStr(data, 'videoUrl', 360000)
+        && optStr(data, 'websiteUrl', 300)
+        && optBool(data, 'allowMessages')
+        && data.isPromoted is bool
+        && data.adApprovalStatus in ['pending', 'approved', 'rejected']
+        && (!('adDurationDays' in data) || (data.adDurationDays is number && data.adDurationDays >= 0 && data.adDurationDays <= 3650))
+        && (!('adExpiresAt' in data) || data.adExpiresAt is timestamp)
+        && optBool(data, 'vipBannerRequested')
+        && optBool(data, 'vipBannerActive')
+        && (!('vipBannerDurationDays' in data) || (data.vipBannerDurationDays is number && data.vipBannerDurationDays >= 0 && data.vipBannerDurationDays <= 3650))
+        && (!('vipBannerExpiresAt' in data) || data.vipBannerExpiresAt is timestamp)
+        && (!('vipBannerClicks' in data) || (data.vipBannerClicks is number && data.vipBannerClicks >= 0 && data.vipBannerClicks <= 10000000))
+        && (!('rulesAccepted' in data) || data.rulesAccepted == true)
+        && (!('legalDeclarationAccepted' in data) || data.legalDeclarationAccepted == true)
+        && (!('legalDeclarationAt' in data) || data.legalDeclarationAt is timestamp)
+        && data.isPublic == true
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidShopAdReport(data) {
+      return data.keys().hasAll([
+          'shopId', 'shopName', 'shopOwnerId',
+          'reporterId', 'reporterName', 'reason', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'shopId', 'shopName', 'shopOwnerId', 'shopTaxId',
+          'reporterId', 'reporterName', 'reason', 'details', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.shopId is string && isValidId(data.shopId)
+        && data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 100
+        && data.shopOwnerId is string && isValidId(data.shopOwnerId)
+        && (!('shopTaxId' in data) || (data.shopTaxId is string && data.shopTaxId.size() <= 40))
+        && data.reporterId is string && isValidId(data.reporterId)
+        && data.reporterName is string && data.reporterName.size() >= 1 && data.reporterName.size() <= 80
+        && data.reason in ['lazna_firma', 'obmanjujuca_ponuda', 'zabranjena_oprema', 'drugo']
+        && (!('details' in data) || (data.details is string && data.details.size() <= 500))
+        && data.status in ['open', 'resolved', 'dismissed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidShopMessage(data, shopId) {
+      return data.keys().hasAll([
+          'shopId', 'shopOwnerId', 'participantId', 'senderId',
+          'senderName', 'message', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'shopId', 'shopOwnerId', 'participantId', 'senderId',
+          'senderName', 'senderContact', 'message', 'createdAt', 'updatedAt'
+        ])
+        && data.shopId is string && data.shopId == shopId
+        && data.shopOwnerId is string && isValidId(data.shopOwnerId)
+        && data.participantId is string && isValidId(data.participantId)
+        && data.senderId is string && data.senderId == request.auth.uid
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80
+        && (!('senderContact' in data) || (data.senderContact is string && data.senderContact.size() <= 80))
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSponsorBanner(data) {
+      return data.keys().hasAll(['brandName', 'title', 'slotType', 'isActive', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'brandName', 'title', 'subtitle', 'targetUrl', 'imageUrl',
+          'slotType', 'placement', 'adClient', 'adSlot', 'countryTag',
+          'city', 'address', 'shortDescription', 'lat', 'lng', 'showOnMap',
+          'isActive', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 80
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 240))
+        && (!('targetUrl' in data) || (data.targetUrl is string && data.targetUrl.size() <= 300))
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 300))
+        && data.slotType in ['brand_banner', 'google_adsense']
+        && (!('placement' in data) || data.placement in ['global', 'commercial_waters'])
+        && (!('adClient' in data) || (data.adClient is string && data.adClient.size() <= 64))
+        && (!('adSlot' in data) || (data.adSlot is string && data.adSlot.size() <= 64))
+        && (!('countryTag' in data) || (data.countryTag is string && data.countryTag.size() <= 40))
+        && (!('city' in data) || (data.city is string && data.city.size() <= 80))
+        && (!('address' in data) || (data.address is string && data.address.size() <= 140))
+        && (!('shortDescription' in data) || (data.shortDescription is string && data.shortDescription.size() <= 240))
+        && (!('lat' in data) || (data.lat is number && data.lat >= -90 && data.lat <= 90))
+        && (!('lng' in data) || (data.lng is number && data.lng >= -180 && data.lng <= 180))
+        && (!('showOnMap' in data) || data.showOnMap is bool)
+        && data.isActive is bool
+        && data.createdBy is string && data.createdBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWardenReport(data) {
+      return data.keys().hasAll([
+          'authorId', 'serviceName', 'river', 'sector', 'waterCondition',
+          'patrolStatus', 'message', 'reportDate', 'isPublic', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'authorId', 'authorRole', 'wardenName', 'serviceName', 'river', 'sector', 'waterCondition',
+          'patrolStatus', 'message', 'photos', 'wardenPhotoUrl', 'badgePhotoUrl', 'badgeNumber',
+          'reportDate', 'isPublic', 'createdAt', 'updatedAt'
+        ])
+        && data.authorId is string
+        && data.authorId == request.auth.uid
+        && (!('authorRole' in data) || data.authorRole in ['ribocuvar', 'predsednik_udruzenja', 'admin'])
+        && (!('wardenName' in data) || (data.wardenName is string && data.wardenName.size() >= 1 && data.wardenName.size() <= 80))
+        && data.serviceName is string && data.serviceName.size() >= 1 && data.serviceName.size() <= 100
+        && data.river is string && data.river.size() >= 1 && data.river.size() <= 80
+        && data.sector is string && data.sector.size() >= 1 && data.sector.size() <= 100
+        && data.waterCondition is string && data.waterCondition.size() >= 1 && data.waterCondition.size() <= 60
+        && data.patrolStatus in ['redovna', 'pojacana', 'upozorenje']
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 360
+        && (!('photos' in data) || (
+          data.photos is list
+          && data.photos.size() <= 3
+          && (data.photos.size() == 0 || (data.photos[0] is string && data.photos[0].size() <= 250000))
+          && (data.photos.size() < 2 || (data.photos[1] is string && data.photos[1].size() <= 250000))
+          && (data.photos.size() < 3 || (data.photos[2] is string && data.photos[2].size() <= 250000))
+        ))
+        && (!('wardenPhotoUrl' in data) || (data.wardenPhotoUrl is string && data.wardenPhotoUrl.size() <= 250000))
+        && (!('badgePhotoUrl' in data) || (data.badgePhotoUrl is string && data.badgePhotoUrl.size() <= 250000))
+        && (!('badgeNumber' in data) || (data.badgeNumber is string && data.badgeNumber.size() <= 40))
+        && data.reportDate is string && data.reportDate.size() >= 4 && data.reportDate.size() <= 40
+        && data.isPublic is bool && data.isPublic == true
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWardenProfile(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'role', 'fullName', 'serviceOrAssocName',
+          'river', 'sector', 'phone', 'approvalStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'role', 'fullName', 'serviceOrAssocName', 'assocId', 'countryCode',
+          'river', 'sector', 'phone', 'badgeNumber', 'photoDataUrl', 'badgePhotoDataUrl',
+          'legalDeclarationAccepted', 'legalDeclarationAt',
+          'delegateUids', 'delegates',
+          'approvalStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.role in ['ribocuvar', 'predsednik_udruzenja']
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 80
+        && data.serviceOrAssocName is string && data.serviceOrAssocName.size() >= 2 && data.serviceOrAssocName.size() <= 100
+        && (!('assocId' in data) || isValidId(data.assocId))
+        && (!('countryCode' in data) || (data.countryCode is string && data.countryCode.size() <= 8))
+        && data.river is string && data.river.size() >= 1 && data.river.size() <= 80
+        && data.sector is string && data.sector.size() >= 1 && data.sector.size() <= 100
+        && data.phone is string && data.phone.size() >= 3 && data.phone.size() <= 40
+        && (!('badgeNumber' in data) || (data.badgeNumber is string && data.badgeNumber.size() <= 40))
+        && (!('photoDataUrl' in data) || (data.photoDataUrl is string && data.photoDataUrl.size() <= 250000))
+        && (!('badgePhotoDataUrl' in data) || (data.badgePhotoDataUrl is string && data.badgePhotoDataUrl.size() <= 250000))
+        && (!('legalDeclarationAccepted' in data) || data.legalDeclarationAccepted == true)
+        && (!('legalDeclarationAt' in data) || data.legalDeclarationAt is timestamp)
+        && (!('delegateUids' in data) || (data.delegateUids is list && data.delegateUids.size() <= 2 && (data.delegateUids.size() == 0 || data.delegateUids[0] is string)))
+        && (!('delegates' in data) || (data.delegates is list && data.delegates.size() <= 2 && (data.delegates.size() == 0 || data.delegates[0] is map)))
+        && data.approvalStatus in ['pending', 'approved', 'rejected', 'suspended']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWardenDirectory(data, wardenId) {
+      return data.keys().hasAll([
+          'ownerId', 'role', 'fullName', 'serviceOrAssocName',
+          'river', 'sector', 'isPublic', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'role', 'fullName', 'serviceOrAssocName', 'assocId', 'countryCode',
+          'river', 'sector', 'badgeNumber', 'photoDataUrl', 'badgePhotoDataUrl',
+          'registeredByOrgId', 'registeredByOrgType', 'registeredByOrgName',
+          'isPublic', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && (data.ownerId == wardenId || ('registeredByOrgId' in data && isValidId(data.registeredByOrgId)))
+        && data.role in ['ribocuvar', 'predsednik_udruzenja']
+        && isStr(data.fullName, 2, 80)
+        && isStr(data.serviceOrAssocName, 2, 100)
+        && (!('assocId' in data) || isValidId(data.assocId))
+        && optStr(data, 'countryCode', 8)
+        && isStr(data.river, 1, 80)
+        && isStr(data.sector, 1, 100)
+        && optStr(data, 'badgeNumber', 40)
+        && optStr(data, 'photoDataUrl', 250000)
+        && optStr(data, 'badgePhotoDataUrl', 250000)
+        && (!('registeredByOrgId' in data) || isValidId(data.registeredByOrgId))
+        && (!('registeredByOrgType' in data) || data.registeredByOrgType in ['association', 'federation'])
+        && optStr(data, 'registeredByOrgName', 100)
+        && data.isPublic == true
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWardenMessage(data, wardenId) {
+      return data.keys().hasAll([
+          'wardenId', 'participantId', 'senderId', 'senderName',
+          'message', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'wardenId', 'participantId', 'senderId', 'senderName',
+          'senderContact', 'message', 'photoDataUrl', 'createdAt', 'updatedAt'
+        ])
+        && data.wardenId is string && data.wardenId == wardenId
+        && data.participantId is string && isValidId(data.participantId)
+        && data.senderId is string && data.senderId == request.auth.uid
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80
+        && (!('senderContact' in data) || (data.senderContact is string && data.senderContact.size() <= 80))
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 500
+        && (!('photoDataUrl' in data) || (data.photoDataUrl is string && data.photoDataUrl.size() <= 250000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isApprovedWardenOrPresident() {
+      let path = /databases/$(database)/documents/warden_profiles/$(request.auth.uid);
+      let d = get(path).data;
+      return isVerifiedUser()
+        && exists(path)
+        && d.approvalStatus == 'approved'
+        && d.role in ['ribocuvar', 'predsednik_udruzenja'];
+    }
+
+    function isEntityRole(path, ownerOnly) {
+      let d = get(path).data;
+      return exists(path)
+        && d.approvalStatus == 'approved'
+        && (
+          d.ownerId == request.auth.uid
+          || (!ownerOnly && 'delegateUids' in d && request.auth.uid in d.delegateUids)
+        );
+    }
+
+    function isEntityOwnerOrDelegate(path) {
+      return isEntityRole(path, false);
+    }
+
+    function isAssocOwnerOrDelegate(assocId) {
+      return isSignedIn()
+        && isValidId(assocId)
+        && isEntityOwnerOrDelegate(/databases/$(database)/documents/associations/$(assocId));
+    }
+
+    function isFederationOwnerOrDelegate(fedId) {
+      return isSignedIn()
+        && isValidId(fedId)
+        && isEntityOwnerOrDelegate(/databases/$(database)/documents/national_federations/$(fedId));
+    }
+
+    function isCommercialOrgOwnerOrDelegate(orgId) {
+      return isSignedIn()
+        && isValidId(orgId)
+        && isEntityOwnerOrDelegate(/databases/$(database)/documents/commercial_organizers/$(orgId));
+    }
+
+    function isWardenOwnerOrDelegate(userId) {
+      let path = /databases/$(database)/documents/warden_profiles/$(userId);
+      let d = get(path).data;
+      return isOwner(userId)
+        || (
+          isSignedIn()
+          && isValidId(userId)
+          && exists(path)
+          && d.approvalStatus == 'approved'
+          && 'delegateUids' in d
+          && request.auth.uid in d.delegateUids
+        );
+    }
+
+    function isValidAssociation(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'river', 'city', 'approvalStatus', 'isPublicDirectory', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'river', 'city', 'countryCode', 'email', 'phone', 'managementZone', 'description',
+          'legalDeclarationAccepted', 'legalDeclarationAt',
+          'delegateUids', 'delegates',
+          'approvalStatus', 'isPublicDirectory', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.river is string && data.river.size() >= 1 && data.river.size() <= 80
+        && data.city is string && data.city.size() >= 1 && data.city.size() <= 80
+        && (!('countryCode' in data) || (data.countryCode is string && data.countryCode.size() <= 8))
+        && (!('email' in data) || (data.email is string && data.email.size() <= 120))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 40))
+        && (!('managementZone' in data) || (data.managementZone is string && data.managementZone.size() <= 240))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 240))
+        && (!('legalDeclarationAccepted' in data) || data.legalDeclarationAccepted == true)
+        && (!('legalDeclarationAt' in data) || data.legalDeclarationAt is timestamp)
+        && (!('delegateUids' in data) || (data.delegateUids is list && data.delegateUids.size() <= 2 && (data.delegateUids.size() == 0 || data.delegateUids[0] is string)))
+        && (!('delegates' in data) || (data.delegates is list && data.delegates.size() <= 2 && (data.delegates.size() == 0 || data.delegates[0] is map)))
+        && data.approvalStatus in ['pending', 'approved', 'rejected', 'suspended']
+        && data.isPublicDirectory is bool && data.isPublicDirectory == true
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAssociationSecret(data) {
+      return data.keys().hasAll(['ownerId', 'joinCode', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'joinCode', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.joinCode is string
+        && data.joinCode.size() >= 3 && data.joinCode.size() <= 32
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAssociationMember(data, assocId, memberId) {
+      return data.keys().hasAll([
+          'userId', 'assocId', 'assocOwnerId', 'displayName',
+          'role', 'joinCodeUsed', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'assocId', 'assocOwnerId', 'displayName',
+          'role', 'joinCodeUsed', 'createdAt', 'updatedAt'
+        ])
+        && data.userId is string
+        && data.userId == memberId
+        && data.userId == request.auth.uid
+        && data.assocId is string
+        && data.assocId == assocId
+        && data.assocOwnerId is string && data.assocOwnerId.size() >= 1 && data.assocOwnerId.size() <= 128
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.role in ['admin', 'member']
+        && data.joinCodeUsed is string && data.joinCodeUsed.size() >= 3 && data.joinCodeUsed.size() <= 32
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAssociationFeed(data, assocId) {
+      return data.keys().hasAll(['assocId', 'posts', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['assocId', 'posts', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.assocId is string
+        && data.assocId == assocId
+        && data.posts is list
+        && data.posts.size() <= 30
+        && (data.posts.size() == 0 || (
+          data.posts[0] is map
+          && data.posts[0].keys().hasAll(['id', 'category', 'title', 'message', 'authorId', 'authorName', 'createdAtIso'])
+        ))
+        && data.updatedBy is string
+        && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAssociationWaterReportBoard(data, assocId) {
+      return data.keys().hasAll(['assocId', 'reports', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['assocId', 'reports', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.assocId is string
+        && data.assocId == assocId
+        && data.reports is list
+        && data.reports.size() <= 40
+        && (data.reports.size() == 0 || (
+          data.reports[0] is map
+          && data.reports[0].keys().hasAll(['id', 'assocId', 'assocName', 'authorId', 'authorName', 'river', 'area', 'waterState', 'message', 'createdAtIso'])
+          && data.reports[0].keys().hasOnly(['id', 'assocId', 'assocName', 'authorId', 'authorName', 'river', 'area', 'waterState', 'message', 'createdAtIso'])
+          && data.reports[0].assocId == assocId
+        ))
+        && data.updatedBy is string
+        && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRestrictedZone(data) {
+      return data.keys().hasAll([
+          'authorId', 'authorName', 'zoneKind', 'name', 'river',
+          'lat', 'lng', 'radiusM', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'authorId', 'authorName', 'zoneKind', 'name', 'river',
+          'lat', 'lng', 'radiusM', 'activePeriod', 'notes', 'isActive',
+          'createdAt', 'updatedAt'
+        ])
+        && data.authorId is string
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && data.zoneKind in ['zimovnik', 'mrestiliste', 'trajna_zabrana', 'privremena_zabrana']
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.river is string && data.river.size() >= 1 && data.river.size() <= 80
+        && (data.lat is int || data.lat is float) && data.lat >= -90 && data.lat <= 90
+        && (data.lng is int || data.lng is float) && data.lng >= -180 && data.lng <= 180
+        && (data.radiusM is int || data.radiusM is float) && data.radiusM >= 50 && data.radiusM <= 15000
+        && (!('activePeriod' in data) || (data.activePeriod is string && data.activePeriod.size() <= 80))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 300))
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPoachingReport(data) {
+      return data.keys().hasAll([
+          'reporterId', 'reporterName', 'isAnonymous', 'incidentType',
+          'river', 'description', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'reporterId', 'reporterName', 'isAnonymous', 'incidentType',
+          'river', 'sector', 'lat', 'lng', 'description', 'photoDataUrl',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.reporterId is string
+        && data.reporterName is string && data.reporterName.size() >= 1 && data.reporterName.size() <= 80
+        && data.isAnonymous is bool
+        && data.incidentType in ['krivolov', 'zagadjenje', 'nezakonite_mreze', 'drugo']
+        && data.river is string && data.river.size() >= 1 && data.river.size() <= 80
+        && (!('sector' in data) || (data.sector is string && data.sector.size() <= 100))
+        && (!('lat' in data) || ((data.lat is int || data.lat is float) && data.lat >= -90 && data.lat <= 90))
+        && (!('lng' in data) || ((data.lng is int || data.lng is float) && data.lng >= -180 && data.lng <= 180))
+        && data.description is string && data.description.size() >= 3 && data.description.size() <= 600
+        && (!('photoDataUrl' in data) || (data.photoDataUrl is string && data.photoDataUrl.size() <= 350000))
+        && data.status in ['open', 'reviewed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClassifiedAd(data) {
+      return data.keys().hasAll([
+          'ownerId', 'authorName', 'adType', 'title', 'description',
+          'priceRsd', 'currency', 'phone', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'authorName', 'adType', 'category', 'title', 'description',
+          'priceRsd', 'currency', 'phone', 'hasViber', 'hasWhatsApp', 'countryCode', 'countryName', 'city', 'photoDataUrl', 'photos',
+          'isActive', 'isDeleted', 'deletedAt', 'deletedBy', 'retainUntil',
+          'rulesAccepted', 'legalDeclarationAccepted', 'legalDeclarationAt', 'expiresAt', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && data.adType in ['prodajem', 'kupujem']
+        && (!('category' in data) || data.category in ['stapovi', 'masinice', 'camci_pente', 'sonari', 'mamci_prihrana', 'garderoba_kamp', 'ostalo'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 600
+        && (data.priceRsd is int || data.priceRsd is float) && data.priceRsd >= 0 && data.priceRsd <= 10000000
+        && data.currency in ['RSD', 'EUR']
+        && data.phone is string && data.phone.size() >= 3 && data.phone.size() <= 40
+        && (!('hasViber' in data) || data.hasViber is bool)
+        && (!('hasWhatsApp' in data) || data.hasWhatsApp is bool)
+        && (!('countryCode' in data) || (data.countryCode is string && data.countryCode.size() <= 8))
+        && (!('countryName' in data) || (data.countryName is string && data.countryName.size() <= 80))
+        && (!('city' in data) || (data.city is string && data.city.size() <= 80))
+        && (!('photoDataUrl' in data) || (data.photoDataUrl is string && data.photoDataUrl.size() <= 450000))
+        && (!('photos' in data) || (
+          data.photos is list
+          && data.photos.size() <= 3
+          && (data.photos.size() == 0 || (data.photos[0] is string && data.photos[0].size() <= 200000))
+          && (data.photos.size() < 2 || (data.photos[1] is string && data.photos[1].size() <= 200000))
+          && (data.photos.size() < 3 || (data.photos[2] is string && data.photos[2].size() <= 200000))
+        ))
+        && data.isActive is bool
+        && (!('isDeleted' in data) || data.isDeleted is bool)
+        && (!('deletedAt' in data) || data.deletedAt is timestamp)
+        && (!('deletedBy' in data) || (data.deletedBy is string && isValidId(data.deletedBy)))
+        && (!('retainUntil' in data) || data.retainUntil is timestamp)
+        && (!('rulesAccepted' in data) || data.rulesAccepted == true)
+        && (!('legalDeclarationAccepted' in data) || data.legalDeclarationAccepted == true)
+        && (!('legalDeclarationAt' in data) || data.legalDeclarationAt is timestamp)
+        && (!('expiresAt' in data) || data.expiresAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClassifiedAdReport(data) {
+      return data.keys().hasAll([
+          'adId', 'adTitle', 'adOwnerId', 'adAuthorName',
+          'reporterId', 'reporterName', 'reason', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'adId', 'adTitle', 'adOwnerId', 'adAuthorName',
+          'reporterId', 'reporterName', 'reason', 'details', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.adId is string && isValidId(data.adId)
+        && data.adTitle is string && data.adTitle.size() >= 1 && data.adTitle.size() <= 120
+        && data.adOwnerId is string && isValidId(data.adOwnerId)
+        && data.adAuthorName is string && data.adAuthorName.size() >= 1 && data.adAuthorName.size() <= 80
+        && data.reporterId is string && isValidId(data.reporterId)
+        && data.reporterName is string && data.reporterName.size() >= 1 && data.reporterName.size() <= 80
+        && data.reason in ['prevara', 'zabranjena_oprema', 'ukradena_roba', 'drugo']
+        && (!('details' in data) || (data.details is string && data.details.size() <= 500))
+        && data.status in ['open', 'resolved', 'dismissed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClassifiedMessage(data, adId) {
+      return data.keys().hasAll([
+          'adId', 'adOwnerId', 'participantId', 'senderId',
+          'senderName', 'message', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'adId', 'adOwnerId', 'participantId', 'senderId',
+          'senderName', 'senderContact', 'message', 'createdAt', 'updatedAt'
+        ])
+        && data.adId is string && data.adId == adId
+        && data.adOwnerId is string && isValidId(data.adOwnerId)
+        && data.participantId is string && isValidId(data.participantId)
+        && data.senderId is string && data.senderId == request.auth.uid
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80
+        && (!('senderContact' in data) || (data.senderContact is string && data.senderContact.size() <= 80))
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCommercialWater(data) {
+      return data.keys().hasAll([
+          'ownerId', 'authorName', 'waterKind', 'name', 'city',
+          'fishSpecies', 'dailyTicketPrice', 'currency', 'rulesAndConditions',
+          'phone', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'organizerEntityId', 'authorName', 'waterKind', 'name', 'countryCode', 'countryName', 'city',
+          'fishSpecies', 'dailyTicketPrice', 'currency', 'rulesAndConditions',
+          'facilities', 'phone', 'lat', 'lng', 'showOnMap', 'photoDataUrl', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && (!('organizerEntityId' in data) || isValidId(data.organizerEntityId))
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && data.waterKind in ['jezero', 'reka', 'ribnjak', 'revir']
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && (!('countryCode' in data) || (data.countryCode is string && data.countryCode.size() <= 8))
+        && (!('countryName' in data) || (data.countryName is string && data.countryName.size() <= 80))
+        && data.city is string && data.city.size() >= 1 && data.city.size() <= 80
+        && data.fishSpecies is string && data.fishSpecies.size() >= 1 && data.fishSpecies.size() <= 160
+        && data.dailyTicketPrice is number && data.dailyTicketPrice >= 0 && data.dailyTicketPrice <= 1000000
+        && data.currency in ['RSD', 'EUR']
+        && data.rulesAndConditions is string && data.rulesAndConditions.size() >= 1 && data.rulesAndConditions.size() <= 600
+        && (!('facilities' in data) || (data.facilities is string && data.facilities.size() <= 160))
+        && data.phone is string && data.phone.size() >= 3 && data.phone.size() <= 40
+        && (!('lat' in data) || (data.lat is number && data.lat >= -90 && data.lat <= 90))
+        && (!('lng' in data) || (data.lng is number && data.lng >= -180 && data.lng <= 180))
+        && (!('showOnMap' in data) || data.showOnMap is bool)
+        && (!('photoDataUrl' in data) || (data.photoDataUrl is string && data.photoDataUrl.size() <= 450000))
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCompetitionOfficialReport(rep) {
+      return rep is map
+        && rep.keys().hasOnly([
+          'podium', 'bigFishAngler', 'bigFishSpecies', 'bigFishWeightKg', 'bigFishPrize',
+          'totalCatchKg', 'participatingTeams', 'prizesAwardedSummary', 'sponsorsThanks',
+          'chiefReferee', 'summaryText', 'photoCount', 'publishedAtIso', 'publishedByName',
+          'forumPostId', 'lastAmendedNote', 'lastAmendedAtIso'
+        ])
+        && (!('podium' in rep) || (rep.podium is list && rep.podium.size() <= 3 && (rep.podium.size() == 0 || rep.podium[0] is map)))
+        && (!('bigFishAngler' in rep) || (rep.bigFishAngler is string && rep.bigFishAngler.size() <= 100))
+        && (!('bigFishSpecies' in rep) || (rep.bigFishSpecies is string && rep.bigFishSpecies.size() <= 60))
+        && (!('bigFishWeightKg' in rep) || (rep.bigFishWeightKg is number && rep.bigFishWeightKg >= 0 && rep.bigFishWeightKg <= 500))
+        && (!('bigFishPrize' in rep) || (rep.bigFishPrize is string && rep.bigFishPrize.size() <= 140))
+        && (!('totalCatchKg' in rep) || (rep.totalCatchKg is number && rep.totalCatchKg >= 0 && rep.totalCatchKg <= 100000))
+        && (!('participatingTeams' in rep) || (rep.participatingTeams is number && rep.participatingTeams >= 0 && rep.participatingTeams <= 500))
+        && (!('prizesAwardedSummary' in rep) || (rep.prizesAwardedSummary is string && rep.prizesAwardedSummary.size() <= 600))
+        && (!('sponsorsThanks' in rep) || (rep.sponsorsThanks is string && rep.sponsorsThanks.size() <= 400))
+        && (!('chiefReferee' in rep) || (rep.chiefReferee is string && rep.chiefReferee.size() <= 100))
+        && (!('summaryText' in rep) || (rep.summaryText is string && rep.summaryText.size() <= 1500))
+        && (!('photoCount' in rep) || (rep.photoCount is number && rep.photoCount >= 0 && rep.photoCount <= 10))
+        && (!('publishedAtIso' in rep) || (rep.publishedAtIso is string && rep.publishedAtIso.size() <= 40))
+        && (!('publishedByName' in rep) || (rep.publishedByName is string && rep.publishedByName.size() <= 80))
+        && (!('forumPostId' in rep) || (rep.forumPostId is string && rep.forumPostId.size() <= 64))
+        && (!('lastAmendedNote' in rep) || (rep.lastAmendedNote is string && rep.lastAmendedNote.size() <= 240))
+        && (!('lastAmendedAtIso' in rep) || (rep.lastAmendedAtIso is string && rep.lastAmendedAtIso.size() <= 40));
+    }
+
+    function isValidCompetitionReportPhoto(data, compId) {
+      return data.keys().hasAll([
+          'compId', 'photoDataUrl', 'orderIndex', 'uploadedBy', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'compId', 'photoDataUrl', 'caption', 'orderIndex', 'uploadedBy', 'createdAt'
+        ])
+        && data.compId is string && data.compId == compId
+        && data.photoDataUrl is string && data.photoDataUrl.size() >= 10 && data.photoDataUrl.size() <= 260000
+        && (!('caption' in data) || (data.caption is string && data.caption.size() <= 140))
+        && data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 9
+        && data.uploadedBy is string && isValidId(data.uploadedBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCompetitionLiveUpdate(data, compId) {
+      return data.keys().hasAll([
+          'compId', 'kind', 'visibility', 'message', 'authorId', 'authorName', 'authorRole', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'compId', 'kind', 'visibility', 'title', 'message', 'sectorOrPeg', 'photoDataUrl',
+          'authorId', 'authorName', 'authorRole', 'createdAt'
+        ])
+        && data.compId is string && data.compId == compId
+        && data.kind in ['start', 'weighing', 'photo', 'ruling', 'pause', 'finish', 'internal_incident']
+        && data.visibility in ['public', 'internal']
+        && (
+          (data.kind == 'internal_incident' && data.visibility == 'internal')
+          || (data.kind != 'internal_incident' && data.visibility == 'public')
+        )
+        && (!('title' in data) || (data.title is string && data.title.size() <= 120))
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 1000
+        && (!('sectorOrPeg' in data) || (data.sectorOrPeg is string && data.sectorOrPeg.size() <= 60))
+        && (!('photoDataUrl' in data) || (data.photoDataUrl is string && data.photoDataUrl.size() >= 10 && data.photoDataUrl.size() <= 260000))
+        && data.authorId is string && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && data.authorRole in ['organizer', 'delegate', 'referee', 'admin']
+        && data.createdAt is timestamp;
+    }
+
+    function isCompetitionManager(compData) {
+      return isVerifiedUser() && (
+        compData.ownerId == request.auth.uid
+        || (('assocId' in compData) && isAssocOwnerOrDelegate(compData.assocId))
+        || (('organizerEntityId' in compData) && (isFederationOwnerOrDelegate(compData.organizerEntityId) || isCommercialOrgOwnerOrDelegate(compData.organizerEntityId)))
+        || isAdmin()
+      );
+    }
+
+    function isActiveCompetitionReferee(compData) {
+      return isVerifiedUser()
+        && ('liveStatus' in compData)
+        && compData.liveStatus in ['live', 'weighing']
+        && ('activeRefereeUids' in compData)
+        && compData.activeRefereeUids is list
+        && request.auth.uid in compData.activeRefereeUids;
+    }
+
+    function canManageComp(compId) {
+      let path = /databases/$(database)/documents/competitions/$(compId);
+      return exists(path) && isCompetitionManager(get(path).data);
+    }
+
+    function canManageOrRefComp(compId) {
+      let path = /databases/$(database)/documents/competitions/$(compId);
+      let d = get(path).data;
+      return exists(path) && (isCompetitionManager(d) || isActiveCompetitionReferee(d));
+    }
+
+    function canManageOrOwnRefComp(compId, ownerUid) {
+      let path = /databases/$(database)/documents/competitions/$(compId);
+      let d = get(path).data;
+      return exists(path) && (
+        isCompetitionManager(d)
+        || (isActiveCompetitionReferee(d) && ownerUid == request.auth.uid)
+      );
+    }
+
+    function canCreateLiveUpdate(compId, authorRole) {
+      let path = /databases/$(database)/documents/competitions/$(compId);
+      let d = get(path).data;
+      return exists(path) && (
+        (isCompetitionManager(d) && authorRole in ['organizer', 'delegate', 'admin'])
+        || (isActiveCompetitionReferee(d) && authorRole == 'referee')
+      );
+    }
+
+    function isValidCompetition(data) {
+      return data.keys().hasAll([
+          'ownerId', 'organizerName', 'eventKind', 'discipline', 'title',
+          'waterName', 'city', 'eventDate', 'entryFee', 'currency',
+          'prizes', 'rulesAndConditions', 'maxTeams', 'phone',
+          'approvalStatus', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'organizerName', 'assocId', 'organizerEntityId', 'competitionScope', 'eventKind', 'discipline', 'customDiscipline', 'title',
+          'waterName', 'countryCode', 'countryName', 'city', 'lat', 'lng', 'showOnMap',
+          'eventDate', 'startTime', 'durationPreset', 'durationHours', 'endDate', 'endTime',
+          'registrationDeadline', 'entryFee', 'currency',
+          'prizes', 'rulesAndConditions', 'maxTeams', 'registeredCount', 'invitedAssocCount',
+          'eventSponsorName', 'eventSponsorLogoUrl', 'eventSponsorUrl', 'listingTier', 'phone',
+          'photoDataUrl', 'resultsSummary', 'resultsUpdatedAt', 'officialReport', 'refereeDraftReport',
+          'liveStatus', 'liveStartedAt', 'liveFinishedAt', 'liveUpdatesCount',
+          'activeRefereeUids', 'activeReferees',
+          'pegDraw', 'pegDrawSectors', 'pegDrawAt',
+          'legalDeclarationAccepted', 'legalDeclarationAt',
+          'approvalStatus', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && isStr(data.organizerName, 1, 100)
+        && (!('assocId' in data) || isValidId(data.assocId))
+        && (!('organizerEntityId' in data) || isValidId(data.organizerEntityId))
+        && (!('competitionScope' in data) || data.competitionScope in ['udruzenje', 'asocijacija', 'komercijalno'])
+        && data.eventKind in ['takmicenje', 'kup', 'asocijacija_kup']
+        && data.discipline in ['plovak', 'dubinka', 'feeder', 'saranski_kup', 'varalicarenje', 'musicarenje', 'mesovito']
+        && optStr(data, 'customDiscipline', 60)
+        && isStr(data.title, 1, 120)
+        && isStr(data.waterName, 1, 100)
+        && optStr(data, 'countryCode', 8)
+        && optStr(data, 'countryName', 80)
+        && isStr(data.city, 1, 80)
+        && (!('lat' in data) || (data.lat is number && data.lat >= -90 && data.lat <= 90))
+        && (!('lng' in data) || (data.lng is number && data.lng >= -180 && data.lng <= 180))
+        && optBool(data, 'showOnMap')
+        && isStr(data.eventDate, 4, 40)
+        && optStr(data, 'startTime', 10)
+        && (!('durationPreset' in data) || data.durationPreset in ['jednodnevno', '24h', '48h', '72h', '96h_plus', 'custom'])
+        && (!('durationHours' in data) || (data.durationHours is number && data.durationHours >= 1 && data.durationHours <= 720))
+        && optStr(data, 'endDate', 40)
+        && optStr(data, 'endTime', 10)
+        && optStr(data, 'registrationDeadline', 40)
+        && data.entryFee is number && data.entryFee >= 0 && data.entryFee <= 1000000
+        && data.currency in ['RSD', 'EUR']
+        && isStr(data.prizes, 1, 400)
+        && isStr(data.rulesAndConditions, 1, 600)
+        && data.maxTeams is number && data.maxTeams >= 1 && data.maxTeams <= 500
+        && (!('registeredCount' in data) || (data.registeredCount is number && data.registeredCount >= 0 && data.registeredCount <= 500))
+        && (!('invitedAssocCount' in data) || (data.invitedAssocCount is number && data.invitedAssocCount >= 0 && data.invitedAssocCount <= 100))
+        && optStr(data, 'eventSponsorName', 100)
+        && optStr(data, 'eventSponsorLogoUrl', 260000)
+        && optStr(data, 'eventSponsorUrl', 300)
+        && (!('listingTier' in data) || data.listingTier in ['demo_free', 'paid_standard', 'paid_featured'])
+        && isStr(data.phone, 3, 40)
+        && optStr(data, 'photoDataUrl', 450000)
+        && optStr(data, 'resultsSummary', 600)
+        && (!('resultsUpdatedAt' in data) || data.resultsUpdatedAt is timestamp)
+        && (!('officialReport' in data) || isValidCompetitionOfficialReport(data.officialReport))
+        && (!('refereeDraftReport' in data) || isValidCompetitionOfficialReport(data.refereeDraftReport))
+        && (!('liveStatus' in data) || data.liveStatus in ['scheduled', 'live', 'weighing', 'finished'])
+        && (!('liveStartedAt' in data) || data.liveStartedAt is timestamp)
+        && (!('liveFinishedAt' in data) || data.liveFinishedAt is timestamp)
+        && (!('liveUpdatesCount' in data) || (data.liveUpdatesCount is number && data.liveUpdatesCount >= 0 && data.liveUpdatesCount <= 200))
+        && (!('activeRefereeUids' in data) || (data.activeRefereeUids is list && data.activeRefereeUids.size() <= 2 && (data.activeRefereeUids.size() == 0 || data.activeRefereeUids[0] is string)))
+        && (!('activeReferees' in data) || (data.activeReferees is list && data.activeReferees.size() <= 2 && (data.activeReferees.size() == 0 || data.activeReferees[0] is map)))
+        && (
+          !('liveStatus' in data)
+          || data.liveStatus != 'finished'
+          || (
+            (!('activeRefereeUids' in data) || data.activeRefereeUids.size() == 0)
+            && (!('activeReferees' in data) || data.activeReferees.size() == 0)
+          )
+        )
+        && (!('pegDraw' in data) || (data.pegDraw is list && data.pegDraw.size() <= 200 && (data.pegDraw.size() == 0 || data.pegDraw[0] is map)))
+        && (!('pegDrawSectors' in data) || (data.pegDrawSectors is int && data.pegDrawSectors >= 1 && data.pegDrawSectors <= 10))
+        && (!('pegDrawAt' in data) || data.pegDrawAt is timestamp)
+        && (!('legalDeclarationAccepted' in data) || data.legalDeclarationAccepted == true)
+        && (!('legalDeclarationAt' in data) || data.legalDeclarationAt is timestamp)
+        && data.approvalStatus in ['pending', 'approved', 'rejected', 'suspended']
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCompetitionLeague(data) {
+      return data.keys().hasAll([
+          'ownerId', 'scope', 'title', 'seasonYear', 'discipline',
+          'organizerName', 'roundsCount', 'entries', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'scope', 'title', 'seasonYear', 'discipline', 'countryCode',
+          'organizerName', 'assocId', 'roundsCount', 'scoringMode', 'sponsorName', 'bigFishNote',
+          'entries', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.scope in ['club', 'commercial']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.seasonYear is int && data.seasonYear >= 2020 && data.seasonYear <= 2100
+        && data.discipline in ['plovak', 'dubinka', 'feeder', 'saranski_kup', 'varalicarenje', 'musicarenje', 'mesovito']
+        && (!('countryCode' in data) || (data.countryCode is string && data.countryCode.size() <= 8))
+        && data.organizerName is string && data.organizerName.size() >= 1 && data.organizerName.size() <= 100
+        && (!('assocId' in data) || isValidId(data.assocId))
+        && data.roundsCount is int && data.roundsCount >= 1 && data.roundsCount <= 20
+        && (!('scoringMode' in data) || data.scoringMode in ['points_desc', 'sector_asc'])
+        && (!('sponsorName' in data) || (data.sponsorName is string && data.sponsorName.size() <= 100))
+        && (!('bigFishNote' in data) || (data.bigFishNote is string && data.bigFishNote.size() <= 160))
+        && data.entries is list && data.entries.size() <= 100
+        && (data.entries.size() == 0 || data.entries[0] is map)
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNationalFederation(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'countryCode', 'city', 'address',
+          'representativeName', 'registrationNumber', 'phone', 'email',
+          'managedZones', 'legalDeclarationAccepted', 'legalDeclarationAt',
+          'approvalStatus', 'isPublicDirectory', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'acronym', 'countryCode', 'city', 'address',
+          'representativeName', 'registrationNumber', 'phone', 'email', 'website',
+          'managedZones', 'description', 'legalDeclarationAccepted', 'legalDeclarationAt',
+          'delegateUids', 'delegates',
+          'approvalStatus', 'isPublicDirectory', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && (!('acronym' in data) || (data.acronym is string && data.acronym.size() <= 24))
+        && data.countryCode is string && data.countryCode.size() >= 2 && data.countryCode.size() <= 8
+        && data.city is string && data.city.size() >= 1 && data.city.size() <= 80
+        && data.address is string && data.address.size() >= 3 && data.address.size() <= 160
+        && data.representativeName is string && data.representativeName.size() >= 2 && data.representativeName.size() <= 100
+        && data.registrationNumber is string && data.registrationNumber.size() >= 2 && data.registrationNumber.size() <= 60
+        && data.phone is string && data.phone.size() >= 3 && data.phone.size() <= 40
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && (!('website' in data) || (data.website is string && data.website.size() <= 200))
+        && data.managedZones is string && data.managedZones.size() >= 2 && data.managedZones.size() <= 300
+        && (!('description' in data) || (data.description is string && data.description.size() <= 400))
+        && data.legalDeclarationAccepted is bool && data.legalDeclarationAccepted == true
+        && data.legalDeclarationAt is timestamp
+        && (!('delegateUids' in data) || (data.delegateUids is list && data.delegateUids.size() <= 2 && (data.delegateUids.size() == 0 || data.delegateUids[0] is string)))
+        && (!('delegates' in data) || (data.delegates is list && data.delegates.size() <= 2 && (data.delegates.size() == 0 || data.delegates[0] is map)))
+        && data.approvalStatus in ['pending', 'approved', 'rejected', 'suspended']
+        && data.isPublicDirectory is bool && data.isPublicDirectory == true
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCommercialOrganizer(data) {
+      return data.keys().hasAll([
+          'ownerId', 'organizationName', 'organizerKind', 'contactPerson', 'waterName',
+          'countryCode', 'city', 'address', 'phone', 'email',
+          'legalDeclarationAccepted', 'legalDeclarationAt',
+          'approvalStatus', 'isPublicDirectory', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'organizationName', 'organizerKind', 'contactPerson', 'waterName',
+          'countryCode', 'city', 'address', 'registrationNumber', 'phone', 'email',
+          'website', 'description', 'legalDeclarationAccepted', 'legalDeclarationAt',
+          'delegateUids', 'delegates',
+          'approvalStatus', 'isPublicDirectory', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.organizationName is string && data.organizationName.size() >= 2 && data.organizationName.size() <= 120
+        && data.organizerKind in ['komercijalni_revir', 'organizator_kupova', 'oba']
+        && data.contactPerson is string && data.contactPerson.size() >= 2 && data.contactPerson.size() <= 100
+        && data.waterName is string && data.waterName.size() >= 2 && data.waterName.size() <= 100
+        && data.countryCode is string && data.countryCode.size() >= 2 && data.countryCode.size() <= 8
+        && data.city is string && data.city.size() >= 1 && data.city.size() <= 80
+        && data.address is string && data.address.size() >= 3 && data.address.size() <= 160
+        && (!('registrationNumber' in data) || (data.registrationNumber is string && data.registrationNumber.size() <= 60))
+        && data.phone is string && data.phone.size() >= 3 && data.phone.size() <= 40
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && (!('website' in data) || (data.website is string && data.website.size() <= 200))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 400))
+        && data.legalDeclarationAccepted is bool && data.legalDeclarationAccepted == true
+        && data.legalDeclarationAt is timestamp
+        && (!('delegateUids' in data) || (data.delegateUids is list && data.delegateUids.size() <= 2 && (data.delegateUids.size() == 0 || data.delegateUids[0] is string)))
+        && (!('delegates' in data) || (data.delegates is list && data.delegates.size() <= 2 && (data.delegates.size() == 0 || data.delegates[0] is map)))
+        && data.approvalStatus in ['pending', 'approved', 'rejected', 'suspended']
+        && data.isPublicDirectory is bool && data.isPublicDirectory == true
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWaterPresence(data) {
+      return data.keys().hasAll(['ownerId', 'displayName', 'isOnWater', 'waterName', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'displayName', 'isOnWater', 'waterName',
+          'city', 'countryCode', 'assocName', 'note', 'updatedAt', 'expiresAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.isOnWater is bool
+        && data.waterName is string && data.waterName.size() >= 1 && data.waterName.size() <= 100
+        && (!('city' in data) || (data.city is string && data.city.size() <= 80))
+        && (!('countryCode' in data) || (data.countryCode is string && data.countryCode.size() <= 8))
+        && (!('assocName' in data) || (data.assocName is string && data.assocName.size() <= 100))
+        && (!('note' in data) || (data.note is string && data.note.size() <= 140))
+        && data.updatedAt is timestamp
+        && (!('expiresAt' in data) || data.expiresAt is timestamp);
+    }
+
+    function isValidAssociationRosterEntry(data, assocId) {
+      return data.keys().hasAll([
+          'assocId', 'assocOwnerId', 'fullName', 'category', 'seasonYear',
+          'permitPurchased', 'membershipFeePaid', 'interestedInApp', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'assocId', 'assocOwnerId', 'fullName', 'category', 'seasonYear',
+          'permitNumber', 'permitPurchased', 'membershipFeePaid', 'feePaidDate',
+          'phone', 'interestedInApp', 'inviteCode', 'linkedUserId', 'notes',
+          'createdAt', 'updatedAt'
+        ])
+        && data.assocId is string && data.assocId == assocId
+        && data.assocOwnerId is string && isValidId(data.assocOwnerId)
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
+        && data.category in ['senior', 'junior', 'penzioner', 'povlasceni']
+        && data.seasonYear is int && data.seasonYear >= 2020 && data.seasonYear <= 2100
+        && (!('permitNumber' in data) || (data.permitNumber is string && data.permitNumber.size() <= 60))
+        && data.permitPurchased is bool
+        && data.membershipFeePaid is bool
+        && (!('feePaidDate' in data) || (data.feePaidDate is string && data.feePaidDate.size() <= 40))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 40))
+        && data.interestedInApp is bool
+        && (!('inviteCode' in data) || (data.inviteCode is string && data.inviteCode.size() <= 32))
+        && (!('linkedUserId' in data) || isValidId(data.linkedUserId))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 300))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAssociationInviteCode(data, inviteCode) {
+      return data.keys().hasAll([
+          'code', 'assocId', 'assocName', 'assocRiver', 'assocOwnerId',
+          'memberName', 'status', 'expiresAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'code', 'assocId', 'assocName', 'assocRiver', 'assocOwnerId',
+          'memberName', 'rosterEntryId', 'status', 'usedBy', 'usedByName',
+          'usedAt', 'expiresAt', 'createdAt', 'updatedAt'
+        ])
+        && data.code is string && data.code == inviteCode && data.code.size() >= 4 && data.code.size() <= 32
+        && data.assocId is string && isValidId(data.assocId)
+        && data.assocName is string && data.assocName.size() >= 1 && data.assocName.size() <= 100
+        && data.assocRiver is string && data.assocRiver.size() >= 1 && data.assocRiver.size() <= 80
+        && data.assocOwnerId is string && isValidId(data.assocOwnerId)
+        && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 100
+        && (!('rosterEntryId' in data) || isValidId(data.rosterEntryId))
+        && data.status in ['active', 'used', 'revoked']
+        && (!('usedBy' in data) || isValidId(data.usedBy))
+        && (!('usedByName' in data) || (data.usedByName is string && data.usedByName.size() <= 80))
+        && (!('usedAt' in data) || data.usedAt is timestamp)
+        && data.expiresAt is timestamp
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWardenPatrolLog(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'patrolDate', 'river', 'sector', 'timeOfDay',
+          'checkedAnglers', 'validPermits', 'irregularitiesCount', 'violationTypes',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'patrolDate', 'river', 'sector', 'timeOfDay',
+          'checkedAnglers', 'validPermits', 'irregularitiesCount', 'violationTypes',
+          'protocolRef', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.patrolDate is string && data.patrolDate.size() >= 4 && data.patrolDate.size() <= 40
+        && data.river is string && data.river.size() >= 1 && data.river.size() <= 80
+        && data.sector is string && data.sector.size() >= 1 && data.sector.size() <= 100
+        && data.timeOfDay in ['jutro', 'podne', 'vece', 'noc']
+        && data.checkedAnglers is int && data.checkedAnglers >= 0 && data.checkedAnglers <= 500
+        && data.validPermits is int && data.validPermits >= 0 && data.validPermits <= data.checkedAnglers
+        && data.irregularitiesCount is int && data.irregularitiesCount >= 0 && data.irregularitiesCount <= 200
+        && data.violationTypes is list && data.violationTypes.size() <= 6
+        && (!('protocolRef' in data) || (data.protocolRef is string && data.protocolRef.size() <= 60))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 300))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCommercialTeamRecord(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'compTitle', 'teamName', 'captainName',
+          'feeStatus', 'isRegularTeam', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'organizerId', 'compId', 'compTitle', 'teamName', 'captainName', 'contactNote',
+          'feeStatus', 'feeAmount', 'currency', 'catchWeightKg', 'isRegularTeam',
+          'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && (!('organizerId' in data) || isValidId(data.organizerId))
+        && (!('compId' in data) || isValidId(data.compId))
+        && data.compTitle is string && data.compTitle.size() >= 1 && data.compTitle.size() <= 120
+        && data.teamName is string && data.teamName.size() >= 1 && data.teamName.size() <= 100
+        && data.captainName is string && data.captainName.size() >= 1 && data.captainName.size() <= 80
+        && (!('contactNote' in data) || (data.contactNote is string && data.contactNote.size() <= 80))
+        && data.feeStatus in ['rezervisano', 'uplaceno', 'otkazano']
+        && (!('feeAmount' in data) || ((data.feeAmount is int || data.feeAmount is float) && data.feeAmount >= 0 && data.feeAmount <= 1000000))
+        && (!('currency' in data) || data.currency in ['RSD', 'EUR'])
+        && (!('catchWeightKg' in data) || ((data.catchWeightKg is int || data.catchWeightKg is float) && data.catchWeightKg >= 0 && data.catchWeightKg <= 50000))
+        && data.isRegularTeam is bool
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 300))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidForumPost(data) {
+      return data.keys().hasAll([
+          'room', 'authorId', 'authorName', 'title', 'body',
+          'isActive', 'replyCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'room', 'authorId', 'authorName', 'title', 'body',
+          'countryCode', 'river', 'waterCondition', 'baitUsed', 'photoDataUrl',
+          'assocId', 'orgName', 'orgKind',
+          'adminStatus', 'adminReply', 'adminRepliedAt', 'isLocked',
+          'isActive', 'replyCount', 'createdAt', 'updatedAt'
+        ])
+        && data.room in [
+          'izvestaji_vode', 'takmicenja_diskusija', 'opsta_soba', 'pitanja_adminu',
+          'udruzenja_info', 'savezi_info', 'ribocuvari_forum'
+        ]
+        && isValidId(data.authorId)
+        && isStr(data.authorName, 1, 80)
+        && isStr(data.title, 2, 120)
+        && isStr(data.body, 2, 1200)
+        && optStr(data, 'countryCode', 8)
+        && optStr(data, 'river', 80)
+        && optStr(data, 'waterCondition', 60)
+        && optStr(data, 'baitUsed', 100)
+        && optStr(data, 'photoDataUrl', 250000)
+        && (!('assocId' in data) || isValidId(data.assocId))
+        && optStr(data, 'orgName', 100)
+        && (!('orgKind' in data) || data.orgKind in ['association', 'federation', 'warden'])
+        && (!('adminStatus' in data) || data.adminStatus in ['novo', 'u_obradi', 'reseno'])
+        && optStr(data, 'adminReply', 600)
+        && (!('adminRepliedAt' in data) || data.adminRepliedAt is timestamp)
+        && optBool(data, 'isLocked')
+        && data.isActive is bool
+        && data.replyCount is int && data.replyCount >= 0 && data.replyCount <= 5000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrgBookRecord(data) {
+      return data.keys().hasAll([
+          'orgId', 'orgKind', 'orgName', 'ownerId', 'recordType',
+          'title', 'entryDate', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orgId', 'orgKind', 'orgName', 'ownerId', 'recordType',
+          'direction', 'category', 'title', 'amount', 'currency',
+          'entryDate', 'counterparty', 'contactInfo', 'notes', 'reportBody', 'sourceRef',
+          'createdByName', 'createdByRole', 'updatedByName', 'updatedByRole',
+          'auditTrail', 'allowedUids', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.orgId)
+        && data.orgKind in ['association', 'federation', 'commercial', 'warden']
+        && isStr(data.orgName, 1, 100)
+        && isValidId(data.ownerId)
+        && data.recordType in ['ledger', 'sponsor_donor', 'report', 'vault_key', 'audit_log']
+        && (!('direction' in data) || data.direction in ['income', 'expense'])
+        && (!('category' in data) || data.category in [
+          'izlazak_voda', 'takmicenje', 'prezentacija', 'gorivo_patrola',
+          'poribljavanje', 'clanarina', 'donacija', 'sponzor', 'oprema_kancelarija', 'ostalo'
+        ])
+        && isStr(data.title, 1, 140)
+        && (!('amount' in data) || (data.amount is number && data.amount >= 0 && data.amount <= 100000000))
+        && (!('currency' in data) || data.currency in ['RSD', 'EUR'])
+        && isStr(data.entryDate, 4, 40)
+        && optStr(data, 'counterparty', 100)
+        && optStr(data, 'contactInfo', 120)
+        && optStr(data, 'notes', 400)
+        && optStr(data, 'reportBody', 4000)
+        && optStr(data, 'sourceRef', 128)
+        && optStr(data, 'createdByName', 80)
+        && (!('createdByRole' in data) || data.createdByRole in ['predsednik', 'zamenik', 'admin'])
+        && optStr(data, 'updatedByName', 80)
+        && (!('updatedByRole' in data) || data.updatedByRole in ['predsednik', 'zamenik', 'admin'])
+        && optStr(data, 'auditTrail', 1600)
+        && (!('allowedUids' in data) || (
+          data.allowedUids is list
+          && data.allowedUids.size() >= 1
+          && data.allowedUids.size() <= 15
+          && isValidId(data.allowedUids[0])
+        ))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function hasOrgBookRole(orgKind, orgId, ownerOnly) {
+      return isAdmin() || (
+        isVerifiedUser() && (
+          (orgKind == 'association' && isEntityRole(/databases/$(database)/documents/associations/$(orgId), ownerOnly))
+          || (orgKind == 'federation' && isEntityRole(/databases/$(database)/documents/national_federations/$(orgId), ownerOnly))
+          || (orgKind == 'commercial' && isEntityRole(/databases/$(database)/documents/commercial_organizers/$(orgId), ownerOnly))
+          || (orgKind == 'warden' && isApprovedWardenOrPresident() && (ownerOnly ? isOwner(orgId) : isWardenOwnerOrDelegate(orgId)))
+        )
+      );
+    }
+
+    function canManageOrgBooks(orgKind, orgId) {
+      return hasOrgBookRole(orgKind, orgId, false);
+    }
+
+    function isOrgOwnerOnly(orgKind, orgId) {
+      return hasOrgBookRole(orgKind, orgId, true);
+    }
+
+    function isValidForumReply(data, postId) {
+      return data.keys().hasAll([
+          'postId', 'authorId', 'authorName', 'body', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'postId', 'authorId', 'authorName', 'body', 'createdAt', 'updatedAt'
+        ])
+        && data.postId == postId
+        && isValidId(data.authorId)
+        && isStr(data.authorName, 1, 80)
+        && isStr(data.body, 1, 600)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAiModerationLog(data) {
+      return data.keys().hasAll([
+          'userId', 'userName', 'room', 'category', 'reason', 'excerpt', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'userName', 'room', 'category', 'reason', 'excerpt', 'createdAt'
+        ])
+        && isValidId(data.userId)
+        && isStr(data.userName, 1, 80)
+        && data.room in [
+          'izvestaji_vode', 'takmicenja_diskusija', 'opsta_soba', 'pitanja_adminu',
+          'udruzenja_info', 'savezi_info', 'ribocuvari_forum', 'ai_asistent'
+        ]
+        && data.category in ['politika', 'psovanje', 'pretnje', 'uvrede', 'krivolov', 'spam']
+        && isStr(data.reason, 1, 260)
+        && isStr(data.excerpt, 1, 200)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCompetitionInvitation(data) {
+      return data.keys().hasAll([
+          'compId', 'compTitle', 'eventDate', 'waterName', 'city',
+          'hostAssocId', 'hostAssocName', 'hostOwnerId',
+          'targetAssocId', 'targetAssocName', 'targetAssocOwnerId',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'compId', 'compTitle', 'eventDate', 'waterName', 'city',
+          'hostAssocId', 'hostAssocName', 'hostOwnerId',
+          'targetAssocId', 'targetAssocName', 'targetAssocOwnerId',
+          'status', 'responseNote', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.compId)
+        && isStr(data.compTitle, 1, 120)
+        && isStr(data.eventDate, 4, 40)
+        && isStr(data.waterName, 1, 100)
+        && isStr(data.city, 1, 80)
+        && isValidId(data.hostAssocId)
+        && isStr(data.hostAssocName, 1, 100)
+        && isValidId(data.hostOwnerId)
+        && isValidId(data.targetAssocId)
+        && isStr(data.targetAssocName, 1, 100)
+        && isValidId(data.targetAssocOwnerId)
+        && data.status in ['pending', 'accepted', 'declined']
+        && optStr(data, 'responseNote', 240)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCompetitionReport(data) {
+      return data.keys().hasAll([
+          'compId', 'compTitle', 'compOwnerId', 'organizerName',
+          'reporterId', 'reporterName', 'reason', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'compId', 'compTitle', 'compOwnerId', 'organizerName',
+          'reporterId', 'reporterName', 'reason', 'details', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.compId)
+        && isStr(data.compTitle, 1, 120)
+        && isValidId(data.compOwnerId)
+        && isStr(data.organizerName, 1, 100)
+        && isValidId(data.reporterId)
+        && isStr(data.reporterName, 1, 80)
+        && data.reason in ['lazno_takmicenje', 'sumnjiva_kotizacija', 'nezakonit_ribolov', 'drugo']
+        && optStr(data, 'details', 500)
+        && data.status in ['open', 'resolved', 'dismissed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCompetitionRegistration(data, compId) {
+      return data.keys().hasAll([
+          'compId', 'ownerId', 'organizerOwnerId', 'teamName',
+          'captainName', 'membersCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'compId', 'ownerId', 'organizerOwnerId', 'clubName', 'teamName',
+          'captainName', 'membersCount', 'membersNote', 'createdAt', 'updatedAt'
+        ])
+        && data.compId is string && data.compId == compId
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.organizerOwnerId is string && data.organizerOwnerId.size() >= 1 && data.organizerOwnerId.size() <= 128
+        && (!('clubName' in data) || (data.clubName is string && data.clubName.size() <= 100))
+        && data.teamName is string && data.teamName.size() >= 1 && data.teamName.size() <= 100
+        && data.captainName is string && data.captainName.size() >= 1 && data.captainName.size() <= 80
+        && (data.membersCount is int || data.membersCount is float) && data.membersCount >= 1 && data.membersCount <= 20
+        && (!('membersNote' in data) || (data.membersNote is string && data.membersNote.size() <= 200))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRegistrationContact(data) {
+      return data.keys().hasAll(['ownerId', 'organizerOwnerId', 'contactPhone', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'organizerOwnerId', 'contactPhone', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.organizerOwnerId is string && data.organizerOwnerId.size() >= 1 && data.organizerOwnerId.size() <= 128
+        && data.contactPhone is string && data.contactPhone.size() >= 3 && data.contactPhone.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSosAlert(data) {
+      return data.keys().hasAll([
+          'ownerId', 'senderName', 'reason', 'lat', 'lng',
+          'isActive', 'expiresAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'senderName', 'reason', 'details', 'lat', 'lng',
+          'isActive', 'expiresAt', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80
+        && data.reason in ['fuel', 'sinking', 'medical', 'stranded', 'other']
+        && (!('details' in data) || (data.details is string && data.details.size() <= 240))
+        && (data.lat is int || data.lat is float) && data.lat >= -90 && data.lat <= 90
+        && (data.lng is int || data.lng is float) && data.lng >= -180 && data.lng <= 180
+        && data.isActive is bool
+        && data.expiresAt is timestamp
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMapBoatRamp(data) {
+      return data.keys().hasAll(['authorId', 'authorName', 'name', 'river', 'surfaceType', 'lat', 'lng', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['authorId', 'authorName', 'assocId', 'wardenOwnerId', 'name', 'river', 'surfaceType', 'lat', 'lng', 'notes', 'isActive', 'createdAt', 'updatedAt'])
+        && data.authorId is string && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && (!('assocId' in data) || isValidId(data.assocId))
+        && (!('wardenOwnerId' in data) || isValidId(data.wardenOwnerId))
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.river is string && data.river.size() >= 1 && data.river.size() <= 80
+        && data.surfaceType in ['beton', 'sljunak', 'zemlja', 'ponton']
+        && data.lat is number && data.lat >= -90 && data.lat <= 90
+        && data.lng is number && data.lng >= -180 && data.lng <= 180
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 240))
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicPoachingPin(data) {
+      return data.keys().hasAll(['incidentType', 'river', 'summary', 'lat', 'lng', 'status', 'isActive', 'expiresAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['incidentType', 'river', 'summary', 'lat', 'lng', 'status', 'isActive', 'expiresAt', 'createdAt', 'updatedAt'])
+        && data.incidentType in ['krivolov', 'zagadjenje', 'nezakonite_mreze', 'drugo']
+        && data.river is string && data.river.size() >= 1 && data.river.size() <= 80
+        && data.summary is string && data.summary.size() >= 3 && data.summary.size() <= 220
+        && data.lat is number && data.lat >= -90 && data.lat <= 90
+        && data.lng is number && data.lng >= -180 && data.lng <= 180
+        && data.status in ['open', 'reviewed']
+        && data.isActive is bool
+        && data.expiresAt is timestamp
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAppSiteSettings(data) {
+      return data.keys().hasAll(['registrationCenterVisibility', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['registrationCenterVisibility', 'updatedBy', 'updatedAt'])
+        && data.registrationCenterVisibility in ['all', 'unregistered_only', 'hidden']
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    match /river_reports/{reportId} {
+      allow get: if isValidId(reportId)
+        && ((isSignedIn() && existing().authorId == request.auth.uid) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.authorId == request.auth.uid || isAdmin());
+      allow create: if false;
+      allow update: if false;
+      allow delete: if isValidId(reportId)
+        && ((isVerifiedUser() && existing().authorId == request.auth.uid) || isAdmin());
+    }
+
+    match /tackle_shops/{shopId} {
+      allow get: if isValidId(shopId)
+        && (
+          (existing().isPublic == true && existing().adApprovalStatus == 'approved')
+          || (isSignedIn() && existing().ownerId == request.auth.uid)
+          || isAdmin()
+        );
+      allow list: if (resource.data.isPublic == true && resource.data.adApprovalStatus == 'approved')
+        || (isSignedIn() && resource.data.ownerId == request.auth.uid)
+        || isAdmin();
+      allow create: if isValidId(shopId)
+        && isVerifiedUser()
+        && isValidTackleShop(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().taxId is string && incoming().taxId.size() >= 4 && incoming().taxId.size() <= 40
+        && incoming().rulesAccepted == true
+        && incoming().legalDeclarationAccepted == true
+        && incoming().legalDeclarationAt == request.time
+        && (!('vipBannerActive' in incoming()) || incoming().vipBannerActive == false || isAdmin())
+        && (!('vipBannerExpiresAt' in incoming()) || isAdmin())
+        && (!('vipBannerDurationDays' in incoming()) || isAdmin())
+        && (!('vipBannerClicks' in incoming()) || incoming().vipBannerClicks == 0)
+        && (incoming().adApprovalStatus == 'pending' || isAdmin())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(shopId)
+        && isValidTackleShop(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && (!('legalDeclarationAt' in existing()) || incoming().legalDeclarationAt == existing().legalDeclarationAt)
+        && (!('legalDeclarationAt' in incoming()) || ('legalDeclarationAt' in existing()) || incoming().legalDeclarationAt == request.time)
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isVerifiedUser()
+            && existing().ownerId == request.auth.uid
+            && incoming().adApprovalStatus == existing().adApprovalStatus
+            && incoming().diff(existing()).affectedKeys().hasOnly(['allowMessages', 'vipBannerRequested', 'showOnMap', 'updatedAt'])
+          )
+          || (
+            isVerifiedUser()
+            && existing().ownerId == request.auth.uid
+            && (incoming().adApprovalStatus == 'pending' || isAdmin())
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'taxId', 'contactEmail', 'river', 'city', 'countryCode', 'countryName',
+              'address', 'phone', 'hasViber', 'hasWhatsApp', 'lat', 'lng', 'showOnMap',
+              'dailyOffer', 'offerUpdatedAt', 'photoDataUrl', 'videoUrl',
+              'websiteUrl', 'allowMessages', 'isPromoted', 'vipBannerRequested', 'adApprovalStatus',
+              'rulesAccepted', 'legalDeclarationAccepted', 'legalDeclarationAt', 'updatedAt'
+            ])
+          )
+          || (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'taxId', 'contactEmail', 'river', 'city', 'countryCode', 'countryName',
+              'address', 'phone', 'hasViber', 'hasWhatsApp', 'lat', 'lng', 'showOnMap',
+              'dailyOffer', 'offerUpdatedAt', 'photoDataUrl', 'videoUrl',
+              'websiteUrl', 'allowMessages', 'isPromoted',
+              'adApprovalStatus', 'adDurationDays', 'adExpiresAt',
+              'vipBannerRequested', 'vipBannerActive', 'vipBannerDurationDays', 'vipBannerExpiresAt', 'vipBannerClicks',
+              'rulesAccepted', 'legalDeclarationAccepted', 'legalDeclarationAt', 'updatedAt'
+            ])
+          )
+          || (
+            isSignedIn()
+            && existing().isPublic == true
+            && existing().adApprovalStatus == 'approved'
+            && ('vipBannerActive' in existing())
+            && existing().vipBannerActive == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['vipBannerClicks', 'updatedAt'])
+            && (
+              (!('vipBannerClicks' in existing()) && incoming().vipBannerClicks == 1)
+              || (('vipBannerClicks' in existing()) && incoming().vipBannerClicks == existing().vipBannerClicks + 1)
+            )
+          )
+        );
+      allow delete: if isValidId(shopId)
+        && ((isVerifiedUser() && existing().ownerId == request.auth.uid) || isAdmin());
+
+      match /messages/{msgId} {
+        allow get: if isValidId(shopId)
+          && isValidId(msgId)
+          && isSignedIn()
+          && (existing().shopOwnerId == request.auth.uid || existing().participantId == request.auth.uid || isAdmin());
+        allow list: if isSignedIn()
+          && (resource.data.shopOwnerId == request.auth.uid || resource.data.participantId == request.auth.uid || isAdmin());
+        allow create: if isValidId(shopId)
+          && isValidId(msgId)
+          && isVerifiedUser()
+          && isValidShopMessage(incoming(), shopId)
+          && exists(/databases/$(database)/documents/tackle_shops/$(shopId))
+          && incoming().shopOwnerId == get(/databases/$(database)/documents/tackle_shops/$(shopId)).data.ownerId
+          && (incoming().participantId == request.auth.uid || incoming().shopOwnerId == request.auth.uid)
+          && (
+            !('allowMessages' in get(/databases/$(database)/documents/tackle_shops/$(shopId)).data)
+            || get(/databases/$(database)/documents/tackle_shops/$(shopId)).data.allowMessages == true
+            || incoming().shopOwnerId == request.auth.uid
+            || isAdmin()
+          )
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(shopId)
+          && isValidId(msgId)
+          && ((isVerifiedUser() && (existing().senderId == request.auth.uid || existing().shopOwnerId == request.auth.uid)) || isAdmin());
+      }
+    }
+
+    match /sos_alerts/{alertId} {
+      allow get: if isValidId(alertId)
+        && (existing().isActive == true || (isSignedIn() && existing().ownerId == request.auth.uid) || isAdmin());
+      allow list: if resource.data.isActive == true
+        || (isSignedIn() && resource.data.ownerId == request.auth.uid)
+        || isAdmin();
+      allow create: if isValidId(alertId)
+        && isSignedIn()
+        && isValidSosAlert(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(alertId)
+        && isSignedIn()
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && isValidSosAlert(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isActive', 'updatedAt']);
+      allow delete: if isValidId(alertId)
+        && ((isSignedIn() && existing().ownerId == request.auth.uid) || isAdmin());
+    }
+
+    match /admin_roles/{emailId} {
+      allow get: if isValidEmailDocId(emailId)
+        && (isPrimaryAdmin() || (isVerifiedUser() && 'email' in request.auth.token && request.auth.token.email.lower() == emailId));
+      allow list: if isPrimaryAdmin();
+      allow create: if isValidEmailDocId(emailId)
+        && isPrimaryAdmin()
+        && isValidAdminRole(incoming(), emailId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if false;
+      allow delete: if isValidEmailDocId(emailId) && isPrimaryAdmin();
+    }
+
+    match /sponsor_banners/{bannerId} {
+      allow get: if isValidId(bannerId) && (existing().isActive == true || isAdmin());
+      allow list: if resource.data.isActive == true || isAdmin();
+      allow create: if isValidId(bannerId)
+        && isAdmin()
+        && isValidSponsorBanner(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(bannerId)
+        && isAdmin()
+        && isValidSponsorBanner(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(bannerId) && isAdmin();
+    }
+
+    match /warden_profiles/{userId} {
+      allow get: if isValidId(userId) && (isWardenOwnerOrDelegate(userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && ('delegateUids' in resource.data) && request.auth.uid in resource.data.delegateUids);
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && isOwner(userId)
+        && isValidWardenProfile(incoming(), userId)
+        && incoming().legalDeclarationAccepted == true
+        && incoming().legalDeclarationAt == request.time
+        && (incoming().approvalStatus == 'pending' || isAdmin())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidWardenProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && (!('legalDeclarationAt' in existing()) || incoming().legalDeclarationAt == existing().legalDeclarationAt)
+        && (!('legalDeclarationAt' in incoming()) || ('legalDeclarationAt' in existing()) || incoming().legalDeclarationAt == request.time)
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isVerifiedUser()
+            && isOwner(userId)
+            && existing().approvalStatus == 'approved'
+            && incoming().approvalStatus == existing().approvalStatus
+            && incoming().diff(existing()).affectedKeys().hasOnly(['delegateUids', 'delegates', 'updatedAt'])
+          )
+          || (
+            isVerifiedUser()
+            && isOwner(userId)
+            && existing().approvalStatus != 'suspended'
+            && incoming().legalDeclarationAccepted == true
+            && (incoming().approvalStatus == 'pending' || isAdmin())
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'role', 'fullName', 'serviceOrAssocName', 'assocId', 'countryCode',
+              'river', 'sector', 'phone', 'badgeNumber', 'photoDataUrl', 'badgePhotoDataUrl',
+              'legalDeclarationAccepted', 'legalDeclarationAt',
+              'approvalStatus', 'updatedAt'
+            ])
+          )
+          || (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['approvalStatus', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+      match /messages/{msgId} {
+        allow get: if isValidId(userId)
+          && isValidId(msgId)
+          && isSignedIn()
+          && (isOwner(userId) || existing().participantId == request.auth.uid || isAdmin());
+        allow list: if isSignedIn()
+          && (isOwner(userId) || resource.data.participantId == request.auth.uid || isAdmin());
+        allow create: if isValidId(userId)
+          && isValidId(msgId)
+          && isVerifiedUser()
+          && isValidWardenMessage(incoming(), userId)
+          && (incoming().participantId == request.auth.uid || isOwner(userId) || isAdmin())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId)
+          && isValidId(msgId)
+          && ((isVerifiedUser() && (existing().senderId == request.auth.uid || isOwner(userId))) || isAdmin());
+      }
+    }
+
+    match /warden_directory/{wardenId} {
+      allow get: if isValidId(wardenId) && (existing().isPublic == true || isOwner(wardenId) || isAdmin());
+      allow list: if resource.data.isPublic == true || isAdmin();
+      allow create: if isValidId(wardenId)
+        && isValidWardenDirectory(incoming(), wardenId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isVerifiedUser()
+            && isOwner(wardenId)
+            && exists(/databases/$(database)/documents/warden_profiles/$(wardenId))
+            && get(/databases/$(database)/documents/warden_profiles/$(wardenId)).data.approvalStatus == 'approved'
+          )
+          || (
+            isVerifiedUser()
+            && incoming().ownerId == request.auth.uid
+            && 'registeredByOrgId' in incoming()
+            && 'registeredByOrgType' in incoming()
+            && (
+              (incoming().registeredByOrgType == 'association' && isAssocOwnerOrDelegate(incoming().registeredByOrgId))
+              || (incoming().registeredByOrgType == 'federation' && isFederationOwnerOrDelegate(incoming().registeredByOrgId))
+            )
+          )
+        );
+      allow update: if isValidId(wardenId)
+        && isValidWardenDirectory(incoming(), wardenId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isVerifiedUser()
+            && isOwner(wardenId)
+            && exists(/databases/$(database)/documents/warden_profiles/$(wardenId))
+            && get(/databases/$(database)/documents/warden_profiles/$(wardenId)).data.approvalStatus == 'approved'
+          )
+        );
+      allow delete: if isValidId(wardenId) && (
+        isOwner(wardenId)
+        || isAdmin()
+        || (isVerifiedUser() && existing().ownerId == request.auth.uid && 'registeredByOrgId' in existing())
+      );
+    }
+
+    match /warden_reports/{reportId} {
+      allow get, list: if resource.data.isPublic == true;
+      allow create: if isValidId(reportId)
+        && (isApprovedWardenOrPresident() || isAdmin())
+        && isValidWardenReport(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(reportId)
+        && (isApprovedWardenOrPresident() || isAdmin())
+        && existing().authorId == request.auth.uid
+        && isValidWardenReport(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'authorRole', 'wardenName', 'serviceName', 'river', 'sector', 'waterCondition',
+          'patrolStatus', 'message', 'photos', 'wardenPhotoUrl', 'badgePhotoUrl', 'badgeNumber',
+          'reportDate', 'updatedAt'
+        ]);
+      allow delete: if isValidId(reportId)
+        && ((isVerifiedUser() && existing().authorId == request.auth.uid) || isAdmin());
+    }
+
+    match /classified_ads/{adId} {
+      allow get: if isValidId(adId)
+        && (existing().isActive == true || (isSignedIn() && existing().ownerId == request.auth.uid) || isAdmin());
+      allow list: if resource.data.isActive == true
+        || (isSignedIn() && resource.data.ownerId == request.auth.uid)
+        || isAdmin();
+      allow create: if isValidId(adId)
+        && isVerifiedUser()
+        && isValidClassifiedAd(incoming())
+        && incoming().ownerId == request.auth.uid
+        && (!('isDeleted' in incoming()) || incoming().isDeleted == false)
+        && incoming().rulesAccepted == true
+        && incoming().legalDeclarationAccepted == true
+        && incoming().legalDeclarationAt == request.time
+        && incoming().expiresAt is timestamp
+        && incoming().expiresAt >= request.time + duration.value(29, 'd')
+        && incoming().expiresAt <= request.time + duration.value(31, 'd')
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(adId)
+        && isVerifiedUser()
+        && isValidClassifiedAd(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && (!('expiresAt' in existing()) || incoming().expiresAt == existing().expiresAt)
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Owner edits or pauses/reactivates an active (non-deleted) ad
+          (
+            existing().ownerId == request.auth.uid
+            && (!('isDeleted' in existing()) || existing().isDeleted == false)
+            && (!('isDeleted' in incoming()) || incoming().isDeleted == false)
+            && (!('legalDeclarationAt' in existing()) || incoming().legalDeclarationAt == existing().legalDeclarationAt)
+            && (!('legalDeclarationAt' in incoming()) || ('legalDeclarationAt' in existing()) || incoming().legalDeclarationAt == request.time)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'adType', 'category', 'title', 'description', 'priceRsd', 'currency',
+              'phone', 'hasViber', 'hasWhatsApp', 'countryCode', 'countryName', 'city', 'photoDataUrl', 'photos', 'isActive',
+              'rulesAccepted', 'legalDeclarationAccepted', 'legalDeclarationAt', 'updatedAt'
+            ])
+          )
+          ||
+          // Action 2: Owner or Admin soft-deletes an ad (retained in Firebase for 45 days)
+          (
+            (existing().ownerId == request.auth.uid || isAdmin())
+            && (!('isDeleted' in existing()) || existing().isDeleted == false)
+            && incoming().isActive == false
+            && incoming().isDeleted == true
+            && incoming().deletedAt == request.time
+            && incoming().deletedBy == request.auth.uid
+            && incoming().retainUntil is timestamp
+            && incoming().retainUntil >= request.time + duration.value(44, 'd')
+            && incoming().retainUntil <= request.time + duration.value(46, 'd')
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'isActive', 'isDeleted', 'deletedAt', 'deletedBy', 'retainUntil', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(adId)
+        && isAdmin()
+        && existing().isDeleted == true
+        && existing().retainUntil is timestamp
+        && existing().retainUntil <= request.time;
+
+      match /messages/{msgId} {
+        allow get: if isValidId(adId)
+          && isValidId(msgId)
+          && isSignedIn()
+          && (existing().adOwnerId == request.auth.uid || existing().participantId == request.auth.uid || isAdmin());
+        allow list: if isSignedIn()
+          && (resource.data.adOwnerId == request.auth.uid || resource.data.participantId == request.auth.uid || isAdmin());
+        allow create: if isValidId(adId)
+          && isValidId(msgId)
+          && isVerifiedUser()
+          && isValidClassifiedMessage(incoming(), adId)
+          && exists(/databases/$(database)/documents/classified_ads/$(adId))
+          && incoming().adOwnerId == get(/databases/$(database)/documents/classified_ads/$(adId)).data.ownerId
+          && (incoming().participantId == request.auth.uid || incoming().adOwnerId == request.auth.uid)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(adId)
+          && isValidId(msgId)
+          && ((isVerifiedUser() && (existing().senderId == request.auth.uid || existing().adOwnerId == request.auth.uid)) || isAdmin());
+      }
+    }
+
+    match /classified_ad_reports/{reportId} {
+      allow get: if isValidId(reportId)
+        && isSignedIn()
+        && (existing().reporterId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn()
+        && (resource.data.reporterId == request.auth.uid || isAdmin());
+      allow create: if isValidId(reportId)
+        && isVerifiedUser()
+        && isValidClassifiedAdReport(incoming())
+        && incoming().reporterId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/classified_ads/$(incoming().adId));
+      allow update: if isValidId(reportId)
+        && isAdmin()
+        && isValidClassifiedAdReport(incoming())
+        && incoming().adId == existing().adId
+        && incoming().adOwnerId == existing().adOwnerId
+        && incoming().reporterId == existing().reporterId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(reportId)
+        && isAdmin();
+    }
+
+    match /shop_ad_reports/{reportId} {
+      allow get: if isValidId(reportId)
+        && isSignedIn()
+        && (existing().reporterId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn()
+        && (resource.data.reporterId == request.auth.uid || isAdmin());
+      allow create: if isValidId(reportId)
+        && isVerifiedUser()
+        && isValidShopAdReport(incoming())
+        && incoming().reporterId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/tackle_shops/$(incoming().shopId));
+      allow update: if isValidId(reportId)
+        && isAdmin()
+        && isValidShopAdReport(incoming())
+        && incoming().shopId == existing().shopId
+        && incoming().shopOwnerId == existing().shopOwnerId
+        && incoming().reporterId == existing().reporterId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(reportId)
+        && isAdmin();
+    }
+
+    match /commercial_waters/{waterId} {
+      allow get: if isValidId(waterId)
+        && (existing().isActive == true || (isSignedIn() && existing().ownerId == request.auth.uid) || isAdmin());
+      allow list: if resource.data.isActive == true
+        || (isSignedIn() && resource.data.ownerId == request.auth.uid)
+        || isAdmin();
+      allow create: if isValidId(waterId)
+        && isVerifiedUser()
+        && isValidCommercialWater(incoming())
+        && incoming().ownerId == request.auth.uid
+        && (
+          isAdmin()
+          || (('organizerEntityId' in incoming()) && isCommercialOrgOwnerOrDelegate(incoming().organizerEntityId))
+        )
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(waterId)
+        && isVerifiedUser()
+        && (
+          existing().ownerId == request.auth.uid
+          || (('organizerEntityId' in existing()) && isCommercialOrgOwnerOrDelegate(existing().organizerEntityId))
+          || isAdmin()
+        )
+        && isValidCommercialWater(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'waterKind', 'name', 'countryCode', 'countryName', 'city', 'fishSpecies', 'dailyTicketPrice',
+          'currency', 'rulesAndConditions', 'facilities', 'phone', 'lat', 'lng', 'showOnMap',
+          'photoDataUrl', 'isActive', 'updatedAt'
+        ]);
+      allow delete: if isValidId(waterId)
+        && ((isVerifiedUser() && existing().ownerId == request.auth.uid) || isAdmin());
+    }
+
+    match /competitions/{compId} {
+      allow get: if isValidId(compId)
+        && (
+          (existing().isActive == true && existing().approvalStatus == 'approved')
+          || (isSignedIn() && existing().ownerId == request.auth.uid)
+          || (('assocId' in existing()) && isAssocOwnerOrDelegate(existing().assocId))
+          || (('organizerEntityId' in existing()) && (isFederationOwnerOrDelegate(existing().organizerEntityId) || isCommercialOrgOwnerOrDelegate(existing().organizerEntityId)))
+          || isAdmin()
+        );
+      allow list: if (resource.data.isActive == true && resource.data.approvalStatus == 'approved')
+        || (isSignedIn() && resource.data.ownerId == request.auth.uid)
+        || isAdmin();
+      allow create: if isValidId(compId)
+        && isVerifiedUser()
+        && isValidCompetition(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().legalDeclarationAccepted == true
+        && incoming().legalDeclarationAt == request.time
+        && (!('registeredCount' in incoming()) || incoming().registeredCount == 0)
+        && (!('listingTier' in incoming()) || incoming().listingTier == 'demo_free' || isAdmin())
+        && (incoming().approvalStatus == 'pending' || isAdmin())
+        && (
+          isAdmin()
+          || (
+            incoming().competitionScope == 'udruzenje'
+            && ('assocId' in incoming())
+            && isAssocOwnerOrDelegate(incoming().assocId)
+          )
+          || (
+            incoming().competitionScope == 'asocijacija'
+            && ('organizerEntityId' in incoming())
+            && isFederationOwnerOrDelegate(incoming().organizerEntityId)
+          )
+          || (
+            incoming().competitionScope == 'komercijalno'
+            && ('organizerEntityId' in incoming())
+            && isCommercialOrgOwnerOrDelegate(incoming().organizerEntityId)
+          )
+        )
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(compId)
+        && isValidCompetition(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && (!('legalDeclarationAt' in existing()) || incoming().legalDeclarationAt == existing().legalDeclarationAt)
+        && (!('legalDeclarationAt' in incoming()) || ('legalDeclarationAt' in existing()) || incoming().legalDeclarationAt == request.time)
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isVerifiedUser()
+            && (
+              existing().ownerId == request.auth.uid
+              || (('assocId' in existing()) && isAssocOwnerOrDelegate(existing().assocId))
+              || (('organizerEntityId' in existing()) && (isFederationOwnerOrDelegate(existing().organizerEntityId) || isCommercialOrgOwnerOrDelegate(existing().organizerEntityId)))
+            )
+            && (
+              (
+                incoming().approvalStatus == existing().approvalStatus
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'isActive', 'showOnMap', 'resultsSummary', 'resultsUpdatedAt', 'officialReport',
+                  'refereeDraftReport', 'liveStatus', 'liveStartedAt', 'liveFinishedAt',
+                  'liveUpdatesCount', 'activeRefereeUids', 'activeReferees',
+                  'pegDraw', 'pegDrawSectors', 'pegDrawAt', 'invitedAssocCount', 'updatedAt'
+                ])
+                && (!('resultsUpdatedAt' in incoming()) || incoming().resultsUpdatedAt == request.time || (('resultsUpdatedAt' in existing()) && incoming().resultsUpdatedAt == existing().resultsUpdatedAt))
+                && (!('pegDrawAt' in incoming()) || incoming().pegDrawAt == request.time || (('pegDrawAt' in existing()) && incoming().pegDrawAt == existing().pegDrawAt))
+                && (!('liveStartedAt' in incoming()) || incoming().liveStartedAt == request.time || (('liveStartedAt' in existing()) && incoming().liveStartedAt == existing().liveStartedAt))
+                && (!('liveFinishedAt' in incoming()) || incoming().liveFinishedAt == request.time || (('liveFinishedAt' in existing()) && incoming().liveFinishedAt == existing().liveFinishedAt))
+              )
+              || (
+                (incoming().approvalStatus == 'pending' || isAdmin())
+                && (!('listingTier' in incoming()) || incoming().listingTier == 'demo_free' || (('listingTier' in existing()) && incoming().listingTier == existing().listingTier) || isAdmin())
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'organizerName', 'competitionScope', 'eventKind', 'discipline', 'customDiscipline', 'title', 'waterName',
+                  'countryCode', 'countryName', 'city', 'lat', 'lng', 'showOnMap',
+                  'eventDate', 'startTime', 'durationPreset', 'durationHours', 'endDate', 'endTime',
+                  'registrationDeadline', 'entryFee', 'currency', 'prizes',
+                  'rulesAndConditions', 'maxTeams', 'invitedAssocCount',
+                  'eventSponsorName', 'eventSponsorLogoUrl', 'eventSponsorUrl', 'phone', 'photoDataUrl',
+                  'resultsSummary', 'resultsUpdatedAt', 'officialReport', 'refereeDraftReport',
+                  'liveStatus', 'liveStartedAt', 'liveFinishedAt', 'liveUpdatesCount',
+                  'activeRefereeUids', 'activeReferees',
+                  'pegDraw', 'pegDrawSectors', 'pegDrawAt',
+                  'legalDeclarationAccepted', 'legalDeclarationAt',
+                  'approvalStatus', 'isActive', 'updatedAt'
+                ])
+              )
+            )
+          )
+          || (
+            isActiveCompetitionReferee(existing())
+            && incoming().approvalStatus == existing().approvalStatus
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'refereeDraftReport', 'liveUpdatesCount', 'updatedAt'
+            ])
+          )
+          || (
+            isVerifiedUser()
+            && existing().isActive == true
+            && existing().approvalStatus == 'approved'
+            && incoming().approvalStatus == existing().approvalStatus
+            && incoming().diff(existing()).affectedKeys().hasOnly(['registeredCount', 'updatedAt'])
+            && (
+              (!('registeredCount' in existing()) && incoming().registeredCount == 1 && incoming().registeredCount <= existing().maxTeams)
+              || (('registeredCount' in existing()) && incoming().registeredCount == existing().registeredCount + 1 && incoming().registeredCount <= existing().maxTeams)
+              || (('registeredCount' in existing()) && existing().registeredCount > 0 && incoming().registeredCount == existing().registeredCount - 1)
+            )
+          )
+          || (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'approvalStatus', 'isActive', 'showOnMap', 'registeredCount', 'invitedAssocCount',
+              'competitionScope', 'listingTier', 'eventSponsorName', 'eventSponsorLogoUrl', 'eventSponsorUrl',
+              'resultsSummary', 'resultsUpdatedAt', 'officialReport', 'refereeDraftReport',
+              'liveStatus', 'liveStartedAt', 'liveFinishedAt', 'liveUpdatesCount',
+              'activeRefereeUids', 'activeReferees',
+              'pegDraw', 'pegDrawSectors', 'pegDrawAt', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(compId)
+        && ((isVerifiedUser() && existing().ownerId == request.auth.uid) || isAdmin());
+
+      match /report_photos/{photoId} {
+        allow get: if isValidId(compId)
+          && isValidId(photoId)
+          && exists(/databases/$(database)/documents/competitions/$(compId));
+        allow list: if isValidId(compId)
+          && resource.data.compId == compId;
+        allow create: if isValidId(compId)
+          && isValidId(photoId)
+          && isVerifiedUser()
+          && isValidCompetitionReportPhoto(incoming(), compId)
+          && incoming().uploadedBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && canManageOrRefComp(compId);
+        allow update: if isValidId(compId)
+          && isValidId(photoId)
+          && isVerifiedUser()
+          && isValidCompetitionReportPhoto(incoming(), compId)
+          && incoming().compId == existing().compId
+          && incoming().photoDataUrl == existing().photoDataUrl
+          && incoming().uploadedBy == existing().uploadedBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['caption', 'orderIndex'])
+          && canManageOrOwnRefComp(compId, existing().uploadedBy);
+        allow delete: if isValidId(compId)
+          && isValidId(photoId)
+          && isVerifiedUser()
+          && canManageOrOwnRefComp(compId, existing().uploadedBy);
+      }
+
+      match /live_updates/{updateId} {
+        allow get, list: if isValidId(compId)
+          && resource.data.compId == compId
+          && (resource.data.visibility == 'public' || canManageOrRefComp(compId));
+        allow create: if isValidId(compId)
+          && isValidId(updateId)
+          && isVerifiedUser()
+          && isValidCompetitionLiveUpdate(incoming(), compId)
+          && incoming().authorId == request.auth.uid
+          && incoming().createdAt == request.time
+          && canCreateLiveUpdate(compId, incoming().authorRole);
+        allow update: if false;
+        allow delete: if isValidId(compId)
+          && isValidId(updateId)
+          && canManageComp(compId);
+      }
+
+      match /registrations/{regId} {
+        allow get: if isValidId(compId)
+          && isValidId(regId)
+          && (
+            (
+              get(/databases/$(database)/documents/competitions/$(compId)).data.isActive == true
+              && get(/databases/$(database)/documents/competitions/$(compId)).data.approvalStatus == 'approved'
+            )
+            || (isSignedIn() && (existing().ownerId == request.auth.uid || existing().organizerOwnerId == request.auth.uid))
+            || isAdmin()
+          );
+        allow list: if resource.data.compId == compId;
+        allow create: if isValidId(compId)
+          && isValidId(regId)
+          && isVerifiedUser()
+          && isValidCompetitionRegistration(incoming(), compId)
+          && exists(/databases/$(database)/documents/competitions/$(compId))
+          && get(/databases/$(database)/documents/competitions/$(compId)).data.isActive == true
+          && get(/databases/$(database)/documents/competitions/$(compId)).data.approvalStatus == 'approved'
+          && incoming().organizerOwnerId == get(/databases/$(database)/documents/competitions/$(compId)).data.ownerId
+          && existsAfter(/databases/$(database)/documents/competitions/$(compId)/registrations/$(regId)/private/contact)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(compId)
+          && isValidId(regId)
+          && ((isVerifiedUser() && (existing().ownerId == request.auth.uid || existing().organizerOwnerId == request.auth.uid)) || isAdmin());
+
+        match /private/{docId} {
+          allow get: if isValidId(compId)
+            && isValidId(regId)
+            && isValidId(docId)
+            && docId == 'contact'
+            && isSignedIn()
+            && (existing().ownerId == request.auth.uid || existing().organizerOwnerId == request.auth.uid || isAdmin());
+          allow list: if false;
+          allow create: if isValidId(compId)
+            && isValidId(regId)
+            && isValidId(docId)
+            && docId == 'contact'
+            && isVerifiedUser()
+            && isValidRegistrationContact(incoming())
+            && incoming().organizerOwnerId == get(/databases/$(database)/documents/competitions/$(compId)).data.ownerId
+            && existsAfter(/databases/$(database)/documents/competitions/$(compId)/registrations/$(regId))
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time;
+          allow update: if false;
+          allow delete: if isValidId(compId)
+            && isValidId(regId)
+            && isValidId(docId)
+            && ((isVerifiedUser() && (existing().ownerId == request.auth.uid || existing().organizerOwnerId == request.auth.uid)) || isAdmin());
+        }
+      }
+    }
+
+    match /competition_reports/{reportId} {
+      allow get, list: if isSignedIn()
+        && (resource.data.reporterId == request.auth.uid || isAdmin());
+      allow create: if isValidId(reportId)
+        && isVerifiedUser()
+        && isValidCompetitionReport(incoming())
+        && incoming().reporterId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/competitions/$(incoming().compId));
+      allow update: if isValidId(reportId)
+        && isAdmin()
+        && isValidCompetitionReport(incoming())
+        && incoming().compId == existing().compId
+        && incoming().compOwnerId == existing().compOwnerId
+        && incoming().reporterId == existing().reporterId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(reportId)
+        && isAdmin();
+    }
+
+    match /competition_invitations/{inviteId} {
+      allow get, list: if resource.data.status in ['pending', 'accepted']
+        || (isSignedIn() && (resource.data.hostOwnerId == request.auth.uid || resource.data.targetAssocOwnerId == request.auth.uid))
+        || isAdmin();
+      allow create: if isValidId(inviteId)
+        && isVerifiedUser()
+        && isValidCompetitionInvitation(incoming())
+        && incoming().hostOwnerId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/associations/$(incoming().hostAssocId))
+        && exists(/databases/$(database)/documents/associations/$(incoming().targetAssocId))
+        && (
+          exists(/databases/$(database)/documents/associations/$(incoming().hostAssocId)/members/$(request.auth.uid))
+          || isAdmin()
+        )
+        && (
+          exists(/databases/$(database)/documents/competitions/$(incoming().compId))
+          || existsAfter(/databases/$(database)/documents/competitions/$(incoming().compId))
+        );
+      allow update: if isValidId(inviteId)
+        && isVerifiedUser()
+        && isValidCompetitionInvitation(incoming())
+        && incoming().compId == existing().compId
+        && incoming().hostAssocId == existing().hostAssocId
+        && incoming().hostOwnerId == existing().hostOwnerId
+        && incoming().targetAssocId == existing().targetAssocId
+        && incoming().targetAssocOwnerId == existing().targetAssocOwnerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().targetAssocOwnerId == request.auth.uid || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'responseNote', 'updatedAt']);
+      allow delete: if isValidId(inviteId)
+        && (
+          (isVerifiedUser() && (existing().hostOwnerId == request.auth.uid || existing().targetAssocOwnerId == request.auth.uid))
+          || isAdmin()
+        );
+    }
+
+    match /competition_leagues/{leagueId} {
+      allow get, list: if resource.data.isActive == true
+        || (isSignedIn() && resource.data.ownerId == request.auth.uid)
+        || isAdmin();
+      allow create: if isValidId(leagueId)
+        && isVerifiedUser()
+        && isValidCompetitionLeague(incoming())
+        && incoming().ownerId == request.auth.uid
+        && (!('assocId' in incoming()) || (
+          exists(/databases/$(database)/documents/associations/$(incoming().assocId))
+          && (exists(/databases/$(database)/documents/associations/$(incoming().assocId)/members/$(request.auth.uid)) || isAdmin())
+        ))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(leagueId)
+        && isValidCompetitionLeague(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && ((isVerifiedUser() && existing().ownerId == request.auth.uid) || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'seasonYear', 'discipline', 'countryCode', 'organizerName',
+          'roundsCount', 'scoringMode', 'sponsorName', 'bigFishNote', 'entries', 'isActive', 'updatedAt'
+        ]);
+      allow delete: if isValidId(leagueId)
+        && ((isVerifiedUser() && existing().ownerId == request.auth.uid) || isAdmin());
+    }
+
+    match /national_federations/{fedId} {
+      allow get, list: if resource.data.approvalStatus == 'approved'
+        || (isSignedIn() && resource.data.ownerId == request.auth.uid)
+        || isAdmin();
+      allow create: if isValidId(fedId)
+        && isVerifiedUser()
+        && isValidNationalFederation(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().legalDeclarationAccepted == true
+        && incoming().legalDeclarationAt == request.time
+        && (incoming().approvalStatus == 'pending' || isAdmin())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(fedId)
+        && isValidNationalFederation(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().legalDeclarationAt == existing().legalDeclarationAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isVerifiedUser()
+            && existing().ownerId == request.auth.uid
+            && existing().approvalStatus == 'approved'
+            && incoming().approvalStatus == existing().approvalStatus
+            && incoming().diff(existing()).affectedKeys().hasOnly(['delegateUids', 'delegates', 'updatedAt'])
+          )
+          || (
+            isVerifiedUser()
+            && existing().ownerId == request.auth.uid
+            && existing().approvalStatus != 'suspended'
+            && (incoming().approvalStatus == 'pending' || isAdmin())
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'acronym', 'countryCode', 'city', 'address',
+              'representativeName', 'registrationNumber', 'phone', 'email',
+              'website', 'managedZones', 'description', 'approvalStatus', 'updatedAt'
+            ])
+          )
+          || (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['approvalStatus', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(fedId)
+        && ((isVerifiedUser() && existing().ownerId == request.auth.uid) || isAdmin());
+    }
+
+    match /commercial_organizers/{orgId} {
+      allow get, list: if resource.data.approvalStatus == 'approved'
+        || (isSignedIn() && resource.data.ownerId == request.auth.uid)
+        || isAdmin();
+      allow create: if isValidId(orgId)
+        && isVerifiedUser()
+        && isValidCommercialOrganizer(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().legalDeclarationAccepted == true
+        && incoming().legalDeclarationAt == request.time
+        && (incoming().approvalStatus == 'pending' || isAdmin())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(orgId)
+        && isValidCommercialOrganizer(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().legalDeclarationAt == existing().legalDeclarationAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isVerifiedUser()
+            && existing().ownerId == request.auth.uid
+            && existing().approvalStatus == 'approved'
+            && incoming().approvalStatus == existing().approvalStatus
+            && incoming().diff(existing()).affectedKeys().hasOnly(['delegateUids', 'delegates', 'updatedAt'])
+          )
+          || (
+            isVerifiedUser()
+            && existing().ownerId == request.auth.uid
+            && existing().approvalStatus != 'suspended'
+            && (incoming().approvalStatus == 'pending' || isAdmin())
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'organizationName', 'organizerKind', 'contactPerson', 'waterName',
+              'countryCode', 'city', 'address', 'registrationNumber', 'phone', 'email',
+              'website', 'description', 'approvalStatus', 'updatedAt'
+            ])
+          )
+          || (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['approvalStatus', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(orgId)
+        && ((isVerifiedUser() && existing().ownerId == request.auth.uid) || isAdmin());
+    }
+
+    match /water_presence/{userId} {
+      allow get, list: if resource.data.isOnWater == true
+        || (isSignedIn() && resource.data.ownerId == request.auth.uid)
+        || isAdmin();
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && userId == request.auth.uid
+        && isValidWaterPresence(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && userId == request.auth.uid
+        && isValidWaterPresence(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().ownerId == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'isOnWater', 'waterName', 'city', 'countryCode',
+          'assocName', 'note', 'updatedAt', 'expiresAt'
+        ]);
+      allow delete: if isValidId(userId)
+        && ((isVerifiedUser() && userId == request.auth.uid && existing().ownerId == request.auth.uid) || isAdmin());
+    }
+
+    match /associations/{assocId} {
+      allow get, list: if resource.data.isPublicDirectory == true;
+      allow create: if isValidId(assocId)
+        && isVerifiedUser()
+        && isValidAssociation(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().legalDeclarationAccepted == true
+        && incoming().legalDeclarationAt == request.time
+        && (incoming().approvalStatus == 'pending' || isAdmin())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(assocId)
+        && isValidAssociation(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isVerifiedUser()
+            && existing().ownerId == request.auth.uid
+            && existing().approvalStatus != 'suspended'
+            && incoming().approvalStatus == existing().approvalStatus
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'river', 'city', 'countryCode', 'email', 'phone', 'managementZone', 'description', 'delegateUids', 'delegates', 'updatedAt'])
+          )
+          || (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['approvalStatus', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(assocId)
+        && ((isVerifiedUser() && existing().ownerId == request.auth.uid) || isAdmin());
+
+      match /secrets/{secretId} {
+        allow get: if isValidId(assocId)
+          && isValidId(secretId)
+          && isSignedIn()
+          && (existing().ownerId == request.auth.uid || isAdmin());
+        allow list: if false;
+        allow create: if isValidId(assocId)
+          && isValidId(secretId)
+          && secretId == 'join'
+          && isVerifiedUser()
+          && isValidAssociationSecret(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && getAfter(/databases/$(database)/documents/associations/$(assocId)).data.ownerId == request.auth.uid;
+        allow update: if isValidId(assocId)
+          && isValidId(secretId)
+          && secretId == 'join'
+          && isVerifiedUser()
+          && existing().ownerId == request.auth.uid
+          && isValidAssociationSecret(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['joinCode', 'updatedAt']);
+        allow delete: if isValidId(assocId)
+          && isValidId(secretId)
+          && ((isVerifiedUser() && existing().ownerId == request.auth.uid) || isAdmin());
+      }
+
+      match /roster/{entryId} {
+        allow get, list: if isValidId(assocId)
+          && isSignedIn()
+          && resource.data.assocId == assocId
+          && (isAssocOwnerOrDelegate(assocId) || isAdmin());
+        allow create: if isValidId(assocId)
+          && isValidId(entryId)
+          && isVerifiedUser()
+          && isValidAssociationRosterEntry(incoming(), assocId)
+          && isAssocOwnerOrDelegate(assocId)
+          && incoming().assocOwnerId == get(/databases/$(database)/documents/associations/$(assocId)).data.ownerId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(assocId)
+          && isValidId(entryId)
+          && isVerifiedUser()
+          && isValidAssociationRosterEntry(incoming(), assocId)
+          && isAssocOwnerOrDelegate(assocId)
+          && incoming().assocId == existing().assocId
+          && incoming().assocOwnerId == existing().assocOwnerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'category', 'seasonYear', 'permitNumber',
+            'permitPurchased', 'membershipFeePaid', 'feePaidDate',
+            'phone', 'interestedInApp', 'inviteCode', 'linkedUserId', 'notes', 'updatedAt'
+          ]);
+        allow delete: if isValidId(assocId)
+          && isValidId(entryId)
+          && ((isVerifiedUser() && isAssocOwnerOrDelegate(assocId)) || isAdmin());
+      }
+
+      match /members/{memberId} {
+        allow get: if isValidId(assocId)
+          && isValidId(memberId)
+          && (isOwner(memberId) || (isSignedIn() && existing().assocOwnerId == request.auth.uid) || isAdmin());
+        allow list: if isSignedIn()
+          && (resource.data.userId == request.auth.uid || resource.data.assocOwnerId == request.auth.uid || isAdmin());
+        allow create: if isValidId(assocId)
+          && isValidId(memberId)
+          && isVerifiedUser()
+          && isOwner(memberId)
+          && isValidAssociationMember(incoming(), assocId, memberId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().assocOwnerId == getAfter(/databases/$(database)/documents/associations/$(assocId)).data.ownerId
+          && (
+            incoming().joinCodeUsed == getAfter(/databases/$(database)/documents/associations/$(assocId)/secrets/join).data.joinCode
+            || (
+              exists(/databases/$(database)/documents/association_invites/$(incoming().joinCodeUsed))
+              && get(/databases/$(database)/documents/association_invites/$(incoming().joinCodeUsed)).data.assocId == assocId
+              && get(/databases/$(database)/documents/association_invites/$(incoming().joinCodeUsed)).data.status == 'active'
+              && get(/databases/$(database)/documents/association_invites/$(incoming().joinCodeUsed)).data.expiresAt > request.time
+              && getAfter(/databases/$(database)/documents/association_invites/$(incoming().joinCodeUsed)).data.status == 'used'
+              && getAfter(/databases/$(database)/documents/association_invites/$(incoming().joinCodeUsed)).data.usedBy == request.auth.uid
+            )
+          )
+          && (
+            (incoming().role == 'member' && get(/databases/$(database)/documents/associations/$(assocId)).data.approvalStatus == 'approved')
+            || (incoming().role == 'admin' && getAfter(/databases/$(database)/documents/associations/$(assocId)).data.ownerId == request.auth.uid)
+          );
+        allow update: if false;
+        allow delete: if isValidId(assocId)
+          && isValidId(memberId)
+          && isVerifiedUser()
+          && (isOwner(memberId) || existing().assocOwnerId == request.auth.uid || isAdmin());
+      }
+
+      match /feed/{feedId} {
+        allow get: if isValidId(assocId)
+          && isValidId(feedId)
+          && isSignedIn()
+          && (exists(/databases/$(database)/documents/associations/$(assocId)/members/$(request.auth.uid)) || isAdmin());
+        allow list: if false;
+        allow create: if isValidId(assocId)
+          && isValidId(feedId)
+          && feedId == 'latest'
+          && isVerifiedUser()
+          && isValidAssociationFeed(incoming(), assocId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && getAfter(/databases/$(database)/documents/associations/$(assocId)).data.ownerId == request.auth.uid;
+        allow update: if isValidId(assocId)
+          && isValidId(feedId)
+          && feedId == 'latest'
+          && isVerifiedUser()
+          && isValidAssociationFeed(incoming(), assocId)
+          && incoming().assocId == existing().assocId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['posts', 'updatedBy', 'updatedAt'])
+          && exists(/databases/$(database)/documents/associations/$(assocId)/members/$(request.auth.uid));
+        allow delete: if isValidId(assocId)
+          && isValidId(feedId)
+          && ((isVerifiedUser() && get(/databases/$(database)/documents/associations/$(assocId)).data.ownerId == request.auth.uid) || isAdmin());
+      }
+
+      match /water_reports/{boardId} {
+        allow get: if isValidId(assocId)
+          && isValidId(boardId)
+          && isSignedIn()
+          && (exists(/databases/$(database)/documents/associations/$(assocId)/members/$(request.auth.uid)) || isAdmin());
+        allow list: if false;
+        allow create: if isValidId(assocId)
+          && isValidId(boardId)
+          && boardId == 'latest'
+          && isVerifiedUser()
+          && isValidAssociationWaterReportBoard(incoming(), assocId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            exists(/databases/$(database)/documents/associations/$(assocId)/members/$(request.auth.uid))
+            || getAfter(/databases/$(database)/documents/associations/$(assocId)).data.ownerId == request.auth.uid
+          );
+        allow update: if isValidId(assocId)
+          && isValidId(boardId)
+          && boardId == 'latest'
+          && isVerifiedUser()
+          && isValidAssociationWaterReportBoard(incoming(), assocId)
+          && incoming().assocId == existing().assocId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['reports', 'updatedBy', 'updatedAt'])
+          && exists(/databases/$(database)/documents/associations/$(assocId)/members/$(request.auth.uid));
+        allow delete: if isValidId(assocId)
+          && isValidId(boardId)
+          && ((isVerifiedUser() && get(/databases/$(database)/documents/associations/$(assocId)).data.ownerId == request.auth.uid) || isAdmin());
+      }
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'defaultStationId', 'preferredLanguage',
+          'preferredCountryCode', 'favoriteSpecies', 'onboardingCompleted',
+          'muteShopOffers', 'muteWardenAlerts', 'muteAssocAlerts', 'muteCommunityAlerts',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /memberships/{assocId} {
+        allow get, list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId)
+          && isValidId(assocId)
+          && isOwner(userId)
+          && isValidUserMembership(incoming(), userId, assocId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/associations/$(assocId)/members/$(userId));
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(assocId) && isOwner(userId);
+      }
+
+      match /catches/{catchId} {
+        allow get, list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId)
+          && isValidId(catchId)
+          && isOwner(userId)
+          && isValidCatchEntry(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(catchId)
+          && isOwner(userId)
+          && isValidCatchEntry(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'species', 'weightKg', 'lengthCm', 'locationName', 'lat', 'lng',
+            'photoDataUrl', 'extraPhotosCount', 'hasVideo', 'baitUsed', 'gearUsed',
+            'notes', 'weatherSummary', 'released', 'pressureHpa', 'tempC', 'moonPhaseName',
+            'caughtAt', 'sessionId', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(catchId) && isOwner(userId);
+      }
+
+      match /licenses/{licenseId} {
+        allow get, list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId)
+          && isValidId(licenseId)
+          && isOwner(userId)
+          && isValidFishingLicense(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(licenseId)
+          && isOwner(userId)
+          && isValidFishingLicense(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'licenseNumber', 'holderName', 'issuer', 'fishingArea', 'category', 'validUntil', 'photoDataUrl', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(licenseId) && isOwner(userId);
+      }
+
+      match /spots/{spotId} {
+        allow get, list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId)
+          && isValidId(spotId)
+          && isOwner(userId)
+          && isValidFishingSpot(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(spotId)
+          && isOwner(userId)
+          && isValidFishingSpot(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'river', 'category', 'lat', 'lng', 'depthM', 'notes', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(spotId) && isOwner(userId);
+      }
+
+      match /feedings/{feedingId} {
+        allow get, list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId)
+          && isValidId(feedingId)
+          && isOwner(userId)
+          && isValidFeedingLog(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(feedingId)
+          && isOwner(userId)
+          && isValidFeedingLog(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'river', 'spotId', 'spotName', 'baitMix', 'amountNote',
+            'fedAt', 'intervalMinutes', 'notes', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(feedingId) && isOwner(userId);
+      }
+
+      match /gear/{gearId} {
+        allow get, list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId)
+          && isValidId(gearId)
+          && isOwner(userId)
+          && isValidGearItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(gearId)
+          && isOwner(userId)
+          && isValidGearItem(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['kind', 'name', 'specs', 'catchesCount', 'notes', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(gearId) && isOwner(userId);
+      }
+
+      match /sessions/{sessionId} {
+        allow get, list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId)
+          && isValidId(sessionId)
+          && isOwner(userId)
+          && isValidFishingSession(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(sessionId)
+          && isOwner(userId)
+          && isValidFishingSession(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'river', 'startedAt', 'durationHours', 'baitUsed', 'gearUsed',
+            'catchesCount', 'totalWeightKg', 'species', 'weatherSummary', 'notes', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(sessionId) && isOwner(userId);
+      }
+
+      match /checklist/{itemId} {
+        allow get, list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId)
+          && isValidId(itemId)
+          && isOwner(userId)
+          && isValidChecklistItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(itemId)
+          && isOwner(userId)
+          && isValidChecklistItem(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'checked', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(itemId) && isOwner(userId);
+      }
+
+      match /expenses/{expenseId} {
+        allow get, list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId)
+          && isValidId(expenseId)
+          && isOwner(userId)
+          && isValidExpenseItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(expenseId)
+          && isOwner(userId)
+          && isValidExpenseItem(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'amountRsd', 'spentAt', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(expenseId) && isOwner(userId);
+      }
+
+      match /warden_patrol_logs/{logId} {
+        allow get, list: if isValidId(userId) && resource.data.ownerId == userId && (isWardenOwnerOrDelegate(userId) || isAdmin());
+        allow create: if isValidId(userId)
+          && isValidId(logId)
+          && isVerifiedUser()
+          && (
+            (isOwner(userId) && isApprovedWardenOrPresident())
+            || (!isOwner(userId) && isWardenOwnerOrDelegate(userId))
+            || isAdmin()
+          )
+          && isValidWardenPatrolLog(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(logId) && (isWardenOwnerOrDelegate(userId) || isAdmin());
+      }
+
+      match /commercial_team_records/{recordId} {
+        allow get, list: if isValidId(userId)
+          && resource.data.ownerId == userId
+          && (
+            isOwner(userId)
+            || (('organizerId' in resource.data) && isCommercialOrgOwnerOrDelegate(resource.data.organizerId))
+            || isAdmin()
+          );
+        allow create: if isValidId(userId)
+          && isValidId(recordId)
+          && isVerifiedUser()
+          && (
+            isOwner(userId)
+            || (('organizerId' in incoming()) && isCommercialOrgOwnerOrDelegate(incoming().organizerId))
+          )
+          && isValidCommercialTeamRecord(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(recordId)
+          && isVerifiedUser()
+          && (
+            isOwner(userId)
+            || (('organizerId' in existing()) && isCommercialOrgOwnerOrDelegate(existing().organizerId))
+          )
+          && isValidCommercialTeamRecord(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'organizerId', 'compId', 'compTitle', 'teamName', 'captainName', 'contactNote',
+            'feeStatus', 'feeAmount', 'currency', 'catchWeightKg', 'isRegularTeam',
+            'notes', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId)
+          && isValidId(recordId)
+          && (
+            isOwner(userId)
+            || (('organizerId' in existing()) && isCommercialOrgOwnerOrDelegate(existing().organizerId))
+            || isAdmin()
+          );
+      }
+    }
+
+    match /association_invites/{inviteCode} {
+      allow get: if isValidId(inviteCode) && isSignedIn();
+      allow list: if isSignedIn()
+        && (
+          resource.data.assocOwnerId == request.auth.uid
+          || isAssocOwnerOrDelegate(resource.data.assocId)
+          || isAdmin()
+        );
+      allow create: if isValidId(inviteCode)
+        && isVerifiedUser()
+        && isValidAssociationInviteCode(incoming(), inviteCode)
+        && isAssocOwnerOrDelegate(incoming().assocId)
+        && incoming().assocOwnerId == get(/databases/$(database)/documents/associations/$(incoming().assocId)).data.ownerId
+        && incoming().status == 'active'
+        && incoming().expiresAt > request.time
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(inviteCode)
+        && isValidAssociationInviteCode(incoming(), inviteCode)
+        && incoming().code == existing().code
+        && incoming().assocId == existing().assocId
+        && incoming().assocName == existing().assocName
+        && incoming().assocRiver == existing().assocRiver
+        && incoming().assocOwnerId == existing().assocOwnerId
+        && incoming().memberName == existing().memberName
+        && incoming().expiresAt == existing().expiresAt
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isVerifiedUser()
+            && existing().status == 'active'
+            && existing().expiresAt > request.time
+            && incoming().status == 'used'
+            && incoming().usedBy == request.auth.uid
+            && incoming().usedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'usedBy', 'usedByName', 'usedAt', 'updatedAt'])
+          )
+          || (
+            isVerifiedUser()
+            && (existing().assocOwnerId == request.auth.uid || isAssocOwnerOrDelegate(existing().assocId) || isAdmin())
+            && existing().status == 'active'
+            && incoming().status == 'revoked'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(inviteCode)
+        && ((isVerifiedUser() && existing().assocOwnerId == request.auth.uid) || isAdmin());
+    }
+
+    match /restricted_zones/{zoneId} {
+      allow get: if isValidId(zoneId) && (existing().isActive == true || isAdmin());
+      allow list: if resource.data.isActive == true;
+      allow create: if isValidId(zoneId)
+        && isVerifiedUser()
+        && (isApprovedWardenOrPresident() || isAdmin())
+        && isValidRestrictedZone(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().isActive == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(zoneId)
+        && ((isVerifiedUser() && existing().authorId == request.auth.uid) || isAdmin());
+    }
+
+    match /poaching_reports/{reportId} {
+      allow get, list: if isSignedIn()
+        && (resource.data.reporterId == request.auth.uid || isApprovedWardenOrPresident() || isAdmin());
+      allow create: if isValidId(reportId)
+        && isVerifiedUser()
+        && isValidPoachingReport(incoming())
+        && incoming().reporterId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(reportId)
+        && (isApprovedWardenOrPresident() || isAdmin())
+        && isValidPoachingReport(incoming())
+        && incoming().reporterId == existing().reporterId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(reportId)
+        && ((isVerifiedUser() && existing().reporterId == request.auth.uid) || isAdmin());
+    }
+
+    match /forum_posts/{postId} {
+      allow get, list: if resource.data.isActive == true
+        || (isSignedIn() && resource.data.authorId == request.auth.uid)
+        || isAdmin();
+      allow create: if isValidId(postId)
+        && isVerifiedUser()
+        && isValidForumPost(incoming())
+        && incoming().authorId == request.auth.uid
+        && (!('adminStatus' in incoming()) || incoming().adminStatus == 'novo')
+        && !('adminReply' in incoming())
+        && !('adminRepliedAt' in incoming())
+        && (!('isLocked' in incoming()) || incoming().isLocked == false)
+        && incoming().replyCount == 0
+        && incoming().isActive == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(postId)
+        && isValidForumPost(incoming())
+        && incoming().room == existing().room
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && (!('adminRepliedAt' in incoming()) || incoming().adminRepliedAt == request.time || (('adminRepliedAt' in existing()) && incoming().adminRepliedAt == existing().adminRepliedAt))
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'adminStatus', 'adminReply', 'adminRepliedAt', 'isLocked', 'isActive', 'replyCount', 'updatedAt'
+            ])
+          )
+          || (
+            isVerifiedUser()
+            && existing().authorId == request.auth.uid
+            && existing().isLocked != true
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'body', 'waterCondition', 'baitUsed', 'isActive', 'updatedAt'
+            ])
+          )
+          || (
+            isVerifiedUser()
+            && existing().isActive == true
+            && existing().isLocked != true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['replyCount', 'updatedAt'])
+            && (
+              incoming().replyCount == existing().replyCount + 1
+              || (existing().replyCount > 0 && incoming().replyCount == existing().replyCount - 1)
+            )
+          )
+        );
+      allow delete: if isValidId(postId)
+        && ((isVerifiedUser() && existing().authorId == request.auth.uid) || isAdmin());
+
+      match /replies/{replyId} {
+        allow get: if isValidId(postId)
+          && isValidId(replyId)
+          && exists(/databases/$(database)/documents/forum_posts/$(postId))
+          && (get(/databases/$(database)/documents/forum_posts/$(postId)).data.isActive == true || isAdmin());
+        allow list: if isValidId(postId)
+          && resource.data.postId == postId;
+        allow create: if isValidId(postId)
+          && isValidId(replyId)
+          && isVerifiedUser()
+          && isValidForumReply(incoming(), postId)
+          && incoming().authorId == request.auth.uid
+          && exists(/databases/$(database)/documents/forum_posts/$(postId))
+          && get(/databases/$(database)/documents/forum_posts/$(postId)).data.isActive == true
+          && get(/databases/$(database)/documents/forum_posts/$(postId)).data.isLocked != true
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(postId)
+          && isValidId(replyId)
+          && ((isVerifiedUser() && existing().authorId == request.auth.uid) || isAdmin());
+      }
+    }
+
+    match /ai_moderation_logs/{logId} {
+      allow get, list: if isSignedIn()
+        && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(logId)
+        && isVerifiedUser()
+        && isValidAiModerationLog(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(logId) && isAdmin();
+    }
+
+    match /map_ramps/{rampId} {
+      allow get, list: if resource.data.isActive == true || isAdmin();
+      allow create: if isValidId(rampId)
+        && isVerifiedUser()
+        && isValidMapBoatRamp(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().isActive == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isApprovedWardenOrPresident()
+          || (('assocId' in incoming()) && isAssocOwnerOrDelegate(incoming().assocId))
+          || (('wardenOwnerId' in incoming()) && isWardenOwnerOrDelegate(incoming().wardenOwnerId))
+          || isAdmin()
+        );
+      allow update: if false;
+      allow delete: if isValidId(rampId)
+        && ((isVerifiedUser() && existing().authorId == request.auth.uid) || isAdmin());
+    }
+
+    match /poaching_map_pins/{pinId} {
+      allow get, list: if resource.data.isActive == true || isAdmin();
+      allow create: if isValidId(pinId)
+        && isVerifiedUser()
+        && isValidPublicPoachingPin(incoming())
+        && incoming().status == 'open'
+        && incoming().isActive == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().expiresAt <= request.time + duration.value(8, 'd')
+        && existsAfter(/databases/$(database)/documents/poaching_reports/$(pinId));
+      allow update: if isValidId(pinId)
+        && (isApprovedWardenOrPresident() || isAdmin())
+        && isValidPublicPoachingPin(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().expiresAt == existing().expiresAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'isActive', 'updatedAt']);
+      allow delete: if isValidId(pinId) && (isApprovedWardenOrPresident() || isAdmin());
+    }
+
+    match /app_settings/{docId} {
+      allow get: if docId == 'global';
+      allow list: if false;
+      allow create, update: if docId == 'global'
+        && isAdmin()
+        && isValidAppSiteSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /org_book_records/{recordId} {
+      allow get: if isValidId(recordId) && isSignedIn() && (
+        isAdmin()
+        || existing().ownerId == request.auth.uid
+        || canManageOrgBooks(existing().orgKind, existing().orgId)
+      );
+      allow list: if isSignedIn() && (
+        isAdmin()
+        || resource.data.ownerId == request.auth.uid
+        || ('allowedUids' in resource.data && request.auth.uid in resource.data.allowedUids)
+      );
+      allow create: if isValidId(recordId)
+        && isVerifiedUser()
+        && isValidOrgBookRecord(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && canManageOrgBooks(incoming().orgKind, incoming().orgId);
+      allow update: if isValidId(recordId)
+        && isVerifiedUser()
+        && isValidOrgBookRecord(incoming())
+        && incoming().orgId == existing().orgId
+        && incoming().orgKind == existing().orgKind
+        && incoming().ownerId == existing().ownerId
+        && incoming().recordType == existing().recordType
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: President, authorized deputy, or admin edits a financial/report record with audit trail
+          (
+            existing().recordType in ['ledger', 'sponsor_donor', 'report']
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'direction', 'category', 'title', 'amount', 'currency', 'entryDate',
+              'counterparty', 'contactInfo', 'notes', 'reportBody',
+              'updatedByName', 'updatedByRole', 'auditTrail', 'allowedUids', 'updatedAt'
+            ])
+            && canManageOrgBooks(existing().orgKind, existing().orgId)
+          )
+          // Action 2: User updates their own salted SHA-256 vault_key
+          || (
+            existing().recordType == 'vault_key'
+            && existing().ownerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'notes', 'reportBody', 'updatedByName', 'updatedByRole', 'allowedUids', 'updatedAt'
+            ])
+            && canManageOrgBooks(existing().orgKind, existing().orgId)
+          )
+          // Action 3: President/owner or admin syncs allowedUids when delegates change
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['allowedUids', 'updatedAt'])
+            && isOrgOwnerOnly(existing().orgKind, existing().orgId)
+          )
+        );
+      allow delete: if isValidId(recordId) && (
+        isAdmin()
+        || (
+          isVerifiedUser()
+          && existing().recordType == 'vault_key'
+          && (
+            existing().ownerId == request.auth.uid
+            || isOrgOwnerOnly(existing().orgKind, existing().orgId)
+          )
+        )
+        || (
+          isVerifiedUser()
+          && existing().recordType in ['ledger', 'sponsor_donor', 'report']
+          && isOrgOwnerOnly(existing().orgKind, existing().orgId)
+        )
+      );
+    }
+  }
+}
