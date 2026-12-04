@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpDown,
+  Award,
   Camera,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
@@ -10,13 +12,18 @@ import {
   ChevronUp,
   Clock,
   Copy,
+  Crown,
   Edit3,
+  ExternalLink,
+  Eye,
   Flag,
   Globe2,
+  HeartHandshake,
   Image as ImageIcon,
   Layers,
   Loader2,
   LocateFixed,
+  Lock,
   Mail,
   MapPin,
   MessageCircle,
@@ -24,36 +31,74 @@ import {
   Phone,
   PlayCircle,
   Plus,
+  RefreshCw,
+  RotateCcw,
   Scale,
   Search,
   Send,
   ShieldAlert,
   ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+  Star,
+  Store,
   Tag,
   Trash2,
+  Truck,
   UserCheck,
   X,
 } from 'lucide-react';
-import { EUROPEAN_COUNTRIES, getLocalizedCountryName } from '../data/europeanCountries';
+import { useEnabledCountries } from '../context/EnabledCountriesContext';
+import {
+  EUROPEAN_COUNTRIES,
+  getCountryFlag,
+  getLocalizedCountryName,
+} from '../data/europeanCountries';
+import {
+  getRegionsForCountry,
+  inferRegionFromCity,
+  matchesRegionFilter,
+  resolveItemRegion,
+} from '../data/europeanRegions';
 import { SUPER_ADMIN_EMAIL } from '../firebase';
+import { RegionFilterBar } from './RegionFilterBar';
 import { useI18n } from '../i18n/I18nContext';
 import {
+  ApprovalStatus,
   ClassifiedAd,
   ClassifiedAdCategory,
   ClassifiedAdReportReason,
   ClassifiedAdType,
+  ClassifiedCondition,
   ClassifiedCurrency,
+  ClassifiedDeliveryMethod,
   ClassifiedMessage,
+  ClassifiedTechnique,
+  CommercialWater,
+  LangRecord,
   LanguageCode,
+  TackleShop,
 } from '../types/fishing';
 import { compressImageFile } from '../utils/imageUtils';
+import { normalizeWebsiteUrl } from '../utils/mediaUtils';
+import { containsPhoneNumber, maskPhoneNumber } from '../utils/billingUtils';
+import { CommercialWaterClassifiedsFooterCard } from './CommercialWaterPromoStrip';
 
 interface ClassifiedsViewProps {
   ads: ClassifiedAd[];
+  crossCountryAds?: ClassifiedAd[];
+  shops?: TackleShop[];
+  commercialWaters?: CommercialWater[];
+  onOpenCommercialWaters?: (waterId?: string) => void;
+  onOpenSponsorsTab?: () => void;
   currentUserId?: string;
   isSignedIn: boolean;
   isAdmin: boolean;
   activeCountryCode?: string;
+  myRegion?: string;
+  onChangeMyRegion?: (region: string) => void;
+  sponsorFilter?: { id: string; name: string; ownerId?: string } | null;
+  onClearSponsorFilter?: () => void;
   messagesByAd?: Record<string, ClassifiedMessage[]>;
   onSignIn: () => void;
   onCreateAd: (
@@ -67,6 +112,15 @@ interface ClassifiedsViewProps {
     patch: {
       adType: ClassifiedAdType;
       category?: ClassifiedAdCategory;
+      brand?: string;
+      technique?: ClassifiedTechnique;
+      condition?: ClassifiedCondition;
+      priceNegotiable?: boolean;
+      tradePossible?: boolean;
+      deliveryMethod?: ClassifiedDeliveryMethod;
+      rodLength?: string;
+      castingWeight?: string;
+      reelSize?: string;
       title: string;
       description: string;
       priceRsd: number;
@@ -76,6 +130,7 @@ interface ClassifiedsViewProps {
       hasWhatsApp?: boolean;
       countryCode?: string;
       countryName?: string;
+      region?: string;
       city?: string;
       photoDataUrl?: string;
       photos?: string[];
@@ -85,6 +140,9 @@ interface ClassifiedsViewProps {
     }
   ) => Promise<void>;
   onToggleAdActive: (ad: ClassifiedAd) => Promise<void>;
+  onRenewAd?: (ad: ClassifiedAd) => Promise<void>;
+  onRateSeller?: (ad: ClassifiedAd, stars: number) => Promise<void>;
+  onModerateAd?: (adId: string, status: ApprovalStatus) => Promise<void>;
   onDeleteAd: (adId: string) => Promise<void>;
   onReportAd?: (
     ad: ClassifiedAd,
@@ -95,6 +153,8 @@ interface ClassifiedsViewProps {
     ad: ClassifiedAd,
     payload: { message: string; senderContact?: string; participantId?: string }
   ) => Promise<void>;
+  hasPremiumAccess?: boolean;
+  onRequirePremium?: (reason: string) => void;
 }
 
 interface LegalCopy {
@@ -124,7 +184,7 @@ interface LegalCopy {
   reportCopiedNotice: string;
 }
 
-const LEGAL_COPY: Record<LanguageCode, LegalCopy> = {
+const LEGAL_COPY: LangRecord<LegalCopy> = {
   sr: {
     rulesToggle: 'Pravila oglašavanja i zakonska zaštita (ZET / DSA / GDPR)',
     rulesHeading: 'Pravni okvir i uslovi korišćenja oglasne table Euro Fish Hub',
@@ -531,9 +591,7 @@ function containsProhibitedGear(text: string): boolean {
   return PROHIBITED_GEAR_PATTERNS.some((rx) => rx.test(text));
 }
 
-const EXTRA_COPY: Record<
-  LanguageCode,
-  {
+const EXTRA_COPY: LangRecord<{
     badgeLabel: string;
     negotiable: string;
     noPhoto: string;
@@ -897,9 +955,7 @@ function buildIntlPhoneDigits(rawPhone: string, countryCode?: string): string {
   return digits;
 }
 
-const CONTACT_AND_LOC_COPY: Record<
-  LanguageCode,
-  {
+const CONTACT_AND_LOC_COPY: LangRecord<{
     messengersLabel: string;
     messengersHint: string;
     myLocationBtn: string;
@@ -1014,9 +1070,7 @@ const CONTACT_AND_LOC_COPY: Record<
 
 const RULES_ACK_STORAGE_KEY = 'evrofish_classifieds_rules_read_v1';
 
-const RULES_ACK_COPY: Record<
-  LanguageCode,
-  {
+const RULES_ACK_COPY: LangRecord<{
     checkboxLabel: string;
     openRulesLink: string;
     rulesReadBadge: string;
@@ -1146,12 +1200,161 @@ const RSD_PER_EUR = 117;
 const CATEGORY_ORDER: ClassifiedAdCategory[] = [
   'stapovi',
   'masinice',
-  'camci_pente',
-  'sonari',
+  'varalice_mamci',
   'mamci_prihrana',
-  'garderoba_kamp',
+  'sitni_pribor',
+  'kamp_oprema',
+  'camci_pente',
+  'odeca_obuca',
+  'servis_3d_rucni',
   'ostalo',
 ];
+
+function normalizeCategory(cat?: ClassifiedAdCategory): ClassifiedAdCategory {
+  if (!cat) return 'ostalo';
+  if (cat === 'sonari') return 'camci_pente';
+  if (cat === 'garderoba_kamp') return 'kamp_oprema';
+  return cat;
+}
+
+const TECHNIQUE_ORDER: ClassifiedTechnique[] = [
+  'saran',
+  'fider',
+  'varalica',
+  'plovak',
+  'som',
+  'musica',
+  'ostalo',
+];
+
+const CONDITION_ORDER: ClassifiedCondition[] = ['novo', 'polovno', 'za_delove'];
+const DELIVERY_ORDER: ClassifiedDeliveryMethod[] = ['oboje', 'licno', 'kurir'];
+
+function getAdTypeLabel(type: ClassifiedAdType, lang: LanguageCode, sellLabel: string, buyLabel: string): string {
+  if (type === 'prodajem') return sellLabel;
+  if (type === 'kupujem') return buyLabel;
+  if (type === 'menjam') {
+    if (lang === 'sr') return 'Menjam';
+    if (lang === 'de') return 'Tausche';
+    if (lang === 'hu') return 'Csere';
+    if (lang === 'sk') return 'Vymením';
+    return 'Trade';
+  }
+  if (lang === 'sr') return 'Sponzor';
+  if (lang === 'hu') return 'Szponzor';
+  return 'Sponsor';
+}
+
+function getTechniqueLabel(tech: ClassifiedTechnique, lang: LanguageCode): string {
+  const sr: Record<ClassifiedTechnique, string> = {
+    saran: 'Šaran',
+    fider: 'Fider',
+    varalica: 'Varalica',
+    plovak: 'Plovak',
+    som: 'Som',
+    musica: 'Mušica',
+    ostalo: 'Ostalo',
+  };
+  const en: Record<ClassifiedTechnique, string> = {
+    saran: 'Carp',
+    fider: 'Feeder',
+    varalica: 'Spinning',
+    plovak: 'Float',
+    som: 'Catfish',
+    musica: 'Fly',
+    ostalo: 'Other',
+  };
+  const de: Record<ClassifiedTechnique, string> = {
+    saran: 'Karpfen',
+    fider: 'Feeder',
+    varalica: 'Spinnfischen',
+    plovak: 'Pose',
+    som: 'Wels',
+    musica: 'Fliege',
+    ostalo: 'Sonstiges',
+  };
+  const hu: Record<ClassifiedTechnique, string> = {
+    saran: 'Ponty',
+    fider: 'Feeder',
+    varalica: 'Pergetés',
+    plovak: 'Úszó',
+    som: 'Harcsa',
+    musica: 'Műlégy',
+    ostalo: 'Egyéb',
+  };
+  const sk: Record<ClassifiedTechnique, string> = {
+    saran: 'Kapor',
+    fider: 'Feeder',
+    varalica: 'Prívlač',
+    plovak: 'Plávaná',
+    som: 'Sumec',
+    musica: 'Muškárenie',
+    ostalo: 'Ostatné',
+  };
+  if (lang === 'sr') return sr[tech];
+  if (lang === 'de') return de[tech];
+  if (lang === 'hu') return hu[tech];
+  if (lang === 'sk') return sk[tech];
+  return en[tech];
+}
+
+function getConditionLabel(cond: ClassifiedCondition, lang: LanguageCode): string {
+  const sr: Record<ClassifiedCondition, string> = { novo: 'Novo', polovno: 'Polovno', za_delove: 'Za delove' };
+  const en: Record<ClassifiedCondition, string> = { novo: 'New', polovno: 'Used', za_delove: 'For parts' };
+  const de: Record<ClassifiedCondition, string> = { novo: 'Neu', polovno: 'Gebraucht', za_delove: 'Für Teile' };
+  const hu: Record<ClassifiedCondition, string> = { novo: 'Új', polovno: 'Használt', za_delove: 'Alkatrésznek' };
+  const sk: Record<ClassifiedCondition, string> = { novo: 'Nové', polovno: 'Použité', za_delove: 'Na diely' };
+  if (lang === 'sr') return sr[cond];
+  if (lang === 'de') return de[cond];
+  if (lang === 'hu') return hu[cond];
+  if (lang === 'sk') return sk[cond];
+  return en[cond];
+}
+
+function getDeliveryLabel(deliv: ClassifiedDeliveryMethod, lang: LanguageCode): string {
+  const sr: Record<ClassifiedDeliveryMethod, string> = {
+    licno: 'Lično preuzimanje',
+    kurir: 'Brza pošta',
+    oboje: 'Lično / brza pošta',
+  };
+  const en: Record<ClassifiedDeliveryMethod, string> = {
+    licno: 'Local pickup',
+    kurir: 'Courier shipping',
+    oboje: 'Pickup / Courier',
+  };
+  const de: Record<ClassifiedDeliveryMethod, string> = {
+    licno: 'Abholung',
+    kurir: 'Versand',
+    oboje: 'Abholung / Versand',
+  };
+  const hu: Record<ClassifiedDeliveryMethod, string> = {
+    licno: 'Személyes átvétel',
+    kurir: 'Futárszolgálat',
+    oboje: 'Személyes / Futár',
+  };
+  const sk: Record<ClassifiedDeliveryMethod, string> = {
+    licno: 'Osobný odber',
+    kurir: 'Kuriér',
+    oboje: 'Osobne / Kuriér',
+  };
+  if (lang === 'sr') return sr[deliv];
+  if (lang === 'de') return de[deliv];
+  if (lang === 'hu') return hu[deliv];
+  if (lang === 'sk') return sk[deliv];
+  return en[deliv];
+}
+
+function getDaysRemaining(ad: ClassifiedAd): number | null {
+  const baseMs = ad.expiresAtIso
+    ? Date.parse(ad.expiresAtIso)
+    : ad.renewedAtIso
+      ? Date.parse(ad.renewedAtIso) + 30 * 24 * 60 * 60 * 1000
+      : ad.createdAtIso
+        ? Date.parse(ad.createdAtIso) + 30 * 24 * 60 * 60 * 1000
+        : NaN;
+  if (Number.isNaN(baseMs)) return null;
+  return Math.ceil((baseMs - Date.now()) / (24 * 60 * 60 * 1000));
+}
 
 type ClassifiedSortOption = 'newest' | 'price_asc' | 'price_desc';
 
@@ -1176,18 +1379,38 @@ interface UpgradeCopy {
   nextPhotoLabel: string;
 }
 
-const UPGRADE_COPY: Record<LanguageCode, UpgradeCopy> = {
+const EN_CATS: Record<ClassifiedAdCategory, string> = {
+  stapovi: 'Rods',
+  masinice: 'Reels',
+  varalice_mamci: 'Lures & artificial baits',
+  mamci_prihrana: 'Groundbait, boilies & baits',
+  sitni_pribor: 'Terminal tackle & rigs',
+  kamp_oprema: 'Camp, carp & feeder gear',
+  camci_pente: 'Boats, motors & electronics',
+  odeca_obuca: 'Apparel, footwear & night gear',
+  servis_3d_rucni: 'Service, 3D print & handmade',
+  ostalo: 'Sets, waters & other',
+  sonari: 'Boats, motors & electronics',
+  garderoba_kamp: 'Camp, carp & feeder gear',
+};
+
+const UPGRADE_COPY: LangRecord<UpgradeCopy> = {
   sr: {
     categoryLabel: 'Kategorija opreme',
-    allCategoriesOption: 'Sve kategorije',
+    allCategoriesOption: 'Sve kategorije (10)',
     categories: {
       stapovi: 'Štapovi',
       masinice: 'Mašinice',
-      camci_pente: 'Čamci i pente',
-      sonari: 'Sonari',
-      mamci_prihrana: 'Mamci i prihrana',
-      garderoba_kamp: 'Garderoba i kamp',
-      ostalo: 'Ostalo',
+      varalice_mamci: 'Varalice i veštački mamci',
+      mamci_prihrana: 'Prihrana, boile i mamci',
+      sitni_pribor: 'Sitni pribor i sistemi',
+      kamp_oprema: 'Kamp, šaranska i fider oprema',
+      camci_pente: 'Čamci, motori i elektronika',
+      odeca_obuca: 'Odeća, obuća i noćna oprema',
+      servis_3d_rucni: 'Servis, 3D štampa i ručni rad',
+      ostalo: 'Kompleti, reviri i ostalo',
+      sonari: 'Čamci, motori i elektronika',
+      garderoba_kamp: 'Kamp, šaranska i fider oprema',
     },
     myAdsBtn: 'Moji oglasi',
     sortLabel: 'Sortiraj oglase',
@@ -1202,22 +1425,14 @@ const UPGRADE_COPY: Record<LanguageCode, UpgradeCopy> = {
     maxPhotosHint: 'Možeš dodati do 3 slike (automatski se kompresuju).',
     activeLimitBadge: (c, max) => `Aktivni oglasi: ${c}/${max}`,
     activeLimitReached:
-      'Dostigao si limit od 10 aktivnih oglasa po osobi. Pauziraj ili obriši neki stariji oglas, ili koristi „Oglasi firmi“ za radnje.',
+      'Dostigao si limit od 10 aktivnih oglasa po osobi. Pauziraj ili obriši neki stariji oglas, ili koristi „Sponzori sajta“ za radnje.',
     prevPhotoLabel: 'Prethodna slika',
     nextPhotoLabel: 'Sledeća slika',
   },
   en: {
     categoryLabel: 'Gear category',
-    allCategoriesOption: 'All categories',
-    categories: {
-      stapovi: 'Rods',
-      masinice: 'Reels',
-      camci_pente: 'Boats & motors',
-      sonari: 'Fishfinders & sonar',
-      mamci_prihrana: 'Lures & bait',
-      garderoba_kamp: 'Apparel & camp',
-      ostalo: 'Other',
-    },
+    allCategoriesOption: 'All categories (10)',
+    categories: EN_CATS,
     myAdsBtn: 'My ads',
     sortLabel: 'Sort listings',
     sortNewest: 'Newest',
@@ -1231,21 +1446,26 @@ const UPGRADE_COPY: Record<LanguageCode, UpgradeCopy> = {
     maxPhotosHint: 'Add up to 3 photos (automatically compressed).',
     activeLimitBadge: (c, max) => `Active ads: ${c}/${max}`,
     activeLimitReached:
-      'You reached the limit of 10 active ads per person. Pause or delete an older listing, or use Business Ads for shops.',
+      'You reached the limit of 10 active ads per person. Pause or delete an older listing, or use Site Sponsors for shops.',
     prevPhotoLabel: 'Previous photo',
     nextPhotoLabel: 'Next photo',
   },
   de: {
     categoryLabel: 'Kategorie',
-    allCategoriesOption: 'Alle Kategorien',
+    allCategoriesOption: 'Alle Kategorien (10)',
     categories: {
       stapovi: 'Ruten',
       masinice: 'Rollen',
-      camci_pente: 'Boote & Motoren',
-      sonari: 'Echolote',
-      mamci_prihrana: 'Köder & Futter',
-      garderoba_kamp: 'Kleidung & Camp',
-      ostalo: 'Sonstiges',
+      varalice_mamci: 'Kunstköder & Wobbler',
+      mamci_prihrana: 'Futter, Boilies & Köder',
+      sitni_pribor: 'Kleinteile & Montagen',
+      kamp_oprema: 'Camp, Karpfen- & Feederzubehör',
+      camci_pente: 'Boote, Motoren & Elektronik',
+      odeca_obuca: 'Kleidung, Schuhe & Nachtzubehör',
+      servis_3d_rucni: 'Service, 3D-Druck & Handarbeit',
+      ostalo: 'Sets, Gewässer & Sonstiges',
+      sonari: 'Boote, Motoren & Elektronik',
+      garderoba_kamp: 'Camp, Karpfen- & Feederzubehör',
     },
     myAdsBtn: 'Meine Anzeigen',
     sortLabel: 'Sortieren',
@@ -1260,21 +1480,25 @@ const UPGRADE_COPY: Record<LanguageCode, UpgradeCopy> = {
     maxPhotosHint: 'Bis zu 3 Fotos (werden automatisch komprimiert).',
     activeLimitBadge: (c, max) => `Aktiv: ${c}/${max}`,
     activeLimitReached:
-      'Limit von 10 aktiven Anzeigen erreicht. Pausiere oder lösche eine ältere Anzeige oder nutze Firmenanzeigen.',
+      'Limit von 10 aktiven Anzeigen erreicht. Pausiere oder lösche eine ältere Anzeige oder nutze Sponsoren.',
     prevPhotoLabel: 'Vorheriges Foto',
     nextPhotoLabel: 'Nächstes Foto',
   },
   fr: {
     categoryLabel: 'Catégorie',
-    allCategoriesOption: 'Toutes catégories',
+    allCategoriesOption: 'Toutes catégories (10)',
     categories: {
+      ...EN_CATS,
       stapovi: 'Cannes',
       masinice: 'Moulinets',
-      camci_pente: 'Bateaux & moteurs',
-      sonari: 'Sondeurs',
-      mamci_prihrana: 'Leurres & appâts',
-      garderoba_kamp: 'Vêtements & camp',
-      ostalo: 'Autre',
+      varalice_mamci: 'Leurres & artificiels',
+      mamci_prihrana: 'Amorces, bouillettes & appâts',
+      sitni_pribor: 'Petit matériel & montages',
+      kamp_oprema: 'Camp, carpe & feeder',
+      camci_pente: 'Bateaux, moteurs & électronique',
+      odeca_obuca: 'Vêtements, chaussures & nuit',
+      servis_3d_rucni: 'Service, 3D & artisanal',
+      ostalo: 'Ensembles, parcours & autres',
     },
     myAdsBtn: 'Mes annonces',
     sortLabel: 'Trier',
@@ -1295,15 +1519,19 @@ const UPGRADE_COPY: Record<LanguageCode, UpgradeCopy> = {
   },
   es: {
     categoryLabel: 'Categoría',
-    allCategoriesOption: 'Todas las categorías',
+    allCategoriesOption: 'Todas las categorías (10)',
     categories: {
+      ...EN_CATS,
       stapovi: 'Cañas',
       masinice: 'Carretes',
-      camci_pente: 'Barcos y motores',
-      sonari: 'Sondas',
-      mamci_prihrana: 'Señuelos y cebo',
-      garderoba_kamp: 'Ropa y camping',
-      ostalo: 'Otros',
+      varalice_mamci: 'Señuelos y artificiales',
+      mamci_prihrana: 'Engodos, boilies y cebos',
+      sitni_pribor: 'Accesorios y montajes',
+      kamp_oprema: 'Camping, carpfishing y feeder',
+      camci_pente: 'Barcos, motores y electrónica',
+      odeca_obuca: 'Ropa, calzado y equipo nocturno',
+      servis_3d_rucni: 'Servicio, impresión 3D y artesanal',
+      ostalo: 'Equipos completos, cotos y otros',
     },
     myAdsBtn: 'Mis anuncios',
     sortLabel: 'Ordenar',
@@ -1324,15 +1552,20 @@ const UPGRADE_COPY: Record<LanguageCode, UpgradeCopy> = {
   },
   sk: {
     categoryLabel: 'Kategória',
-    allCategoriesOption: 'Všetky kategórie',
+    allCategoriesOption: 'Všetky kategórie (10)',
     categories: {
       stapovi: 'Prúty',
       masinice: 'Navijaky',
-      camci_pente: 'Člny a motory',
-      sonari: 'Sonary',
-      mamci_prihrana: 'Nástrahy a krmivo',
-      garderoba_kamp: 'Oblečenie a kemp',
-      ostalo: 'Ostatné',
+      varalice_mamci: 'Nástrahy a umelé nástrahy',
+      mamci_prihrana: 'Krmivá, boilies a návnady',
+      sitni_pribor: 'Drobná bižutéria a montáže',
+      kamp_oprema: 'Kemp, kaprárska a feeder výbava',
+      camci_pente: 'Člny, motory a elektronika',
+      odeca_obuca: 'Oblečenie, obuv a nočná výbava',
+      servis_3d_rucni: 'Servis, 3D tlač a ručná práca',
+      ostalo: 'Sety, revíry a ostatné',
+      sonari: 'Člny, motory a elektronika',
+      garderoba_kamp: 'Kemp, kaprárska a feeder výbava',
     },
     myAdsBtn: 'Moje inzeráty',
     sortLabel: 'Zoradiť inzeráty',
@@ -1353,15 +1586,20 @@ const UPGRADE_COPY: Record<LanguageCode, UpgradeCopy> = {
   },
   hu: {
     categoryLabel: 'Kategória',
-    allCategoriesOption: 'Összes kategória',
+    allCategoriesOption: 'Összes kategória (10)',
     categories: {
       stapovi: 'Botok',
       masinice: 'Orsók',
-      camci_pente: 'Csónakok és motorok',
-      sonari: 'Halradarok',
-      mamci_prihrana: 'Csalik és etetőanyag',
-      garderoba_kamp: 'Ruházat és kemping',
-      ostalo: 'Egyéb',
+      varalice_mamci: 'Műcsalik és villantók',
+      mamci_prihrana: 'Etetőanyag, bojli és csalik',
+      sitni_pribor: 'Aprócikk és szerelékek',
+      kamp_oprema: 'Kemping, pontyozó és feeder felszerelés',
+      camci_pente: 'Csónakok, motorok és elektronika',
+      odeca_obuca: 'Ruházat, lábbeli és éjszakai felszerelés',
+      servis_3d_rucni: 'Szerviz, 3D nyomtatás és kézműves',
+      ostalo: 'Szettek, vizek és egyéb',
+      sonari: 'Csónakok, motorok és elektronika',
+      garderoba_kamp: 'Kemping, pontyozó és feeder felszerelés',
     },
     myAdsBtn: 'Saját hirdetések',
     sortLabel: 'Rendezés',
@@ -1382,15 +1620,19 @@ const UPGRADE_COPY: Record<LanguageCode, UpgradeCopy> = {
   },
   it: {
     categoryLabel: 'Categoria',
-    allCategoriesOption: 'Tutte le categorie',
+    allCategoriesOption: 'Tutte le categorie (10)',
     categories: {
+      ...EN_CATS,
       stapovi: 'Canne',
       masinice: 'Mulinelli',
-      camci_pente: 'Barche e motori',
-      sonari: 'Ecoscandagli',
-      mamci_prihrana: 'Esche e pasture',
-      garderoba_kamp: 'Abbigliamento e camp',
-      ostalo: 'Altro',
+      varalice_mamci: 'Artificiali ed esche',
+      mamci_prihrana: 'Pasture, boilies ed esche',
+      sitni_pribor: 'Minuteria e montature',
+      kamp_oprema: 'Camping, carpfishing e feeder',
+      camci_pente: 'Barche, motori ed elettronica',
+      odeca_obuca: 'Abbigliamento, scarpe e notte',
+      servis_3d_rucni: 'Assistenza, stampa 3D e artigianato',
+      ostalo: 'Kit completi, riserve e altro',
     },
     myAdsBtn: 'I miei annunci',
     sortLabel: 'Ordina',
@@ -1409,18 +1651,109 @@ const UPGRADE_COPY: Record<LanguageCode, UpgradeCopy> = {
     prevPhotoLabel: 'Foto precedente',
     nextPhotoLabel: 'Foto successiva',
   },
+  pl: {
+    categoryLabel: 'Kategoria sprzętu',
+    allCategoriesOption: 'Wszystkie kategorie (10)',
+    categories: {
+      ...EN_CATS,
+      stapovi: 'Wędki',
+      masinice: 'Kołowrotki',
+      varalice_mamci: 'Przynęty i woblery',
+      mamci_prihrana: 'Zanęty, kulki i przynęty',
+      sitni_pribor: 'Akcesoria i zestawy',
+      kamp_oprema: 'Biwak, karpiowe i feeder',
+      camci_pente: 'Łodzie, silniki i echosondy',
+      odeca_obuca: 'Odzież, obuwie i sprzęt nocny',
+      servis_3d_rucni: 'Serwis, druk 3D i rękodzieło',
+      ostalo: 'Zestawy, łowiska i inne',
+    },
+    myAdsBtn: 'Moje ogłoszenia',
+    sortLabel: 'Sortowanie',
+    sortNewest: 'Najnowsze',
+    sortPriceAsc: 'Najtańsze',
+    sortPriceDesc: 'Najdroższe',
+    photosLabel: 'Zdjęcia sprzętu (maks. 3)',
+    addPhotosBtn: 'Dodaj zdjęcia',
+    coverBadge: 'Główne',
+    setCoverTitle: 'Ustaw jako główne',
+    removePhotoTitle: 'Usuń zdjęcie',
+    maxPhotosHint: 'Dodaj do 3 zdjęć (automatyczna kompresja).',
+    activeLimitBadge: (c, max) => `Aktywne: ${c}/${max}`,
+    activeLimitReached:
+      'Osiągnięto limit 10 aktywnych ogłoszeń. Wstrzymaj lub usuń starsze ogłoszenie.',
+    prevPhotoLabel: 'Poprzednie zdjęcie',
+    nextPhotoLabel: 'Następne zdjęcie',
+  },
+  nl: {
+    categoryLabel: 'Categorie uitrusting',
+    allCategoriesOption: 'Alle categorieën (10)',
+    categories: {
+      ...EN_CATS,
+      stapovi: 'Hengels',
+      masinice: 'Molens & reels',
+      varalice_mamci: 'Kunstaas & pluggen',
+      mamci_prihrana: 'Lokvoer, boilies & aas',
+      sitni_pribor: 'Kleinmateriaal & rigs',
+      kamp_oprema: 'Karper, feeder & bivvy',
+      camci_pente: 'Boten, motoren & elektronica',
+      odeca_obuca: 'Kleding, laarzen & nachtvisserij',
+      servis_3d_rucni: 'Service, 3D-print & handwerk',
+      ostalo: 'Sets, wateren & overig',
+    },
+    myAdsBtn: 'Mijn advertenties',
+    sortLabel: 'Sorteren',
+    sortNewest: 'Nieuwste',
+    sortPriceAsc: 'Laagste prijs',
+    sortPriceDesc: 'Hoogste prijs',
+    photosLabel: 'Foto’s uitrusting (max. 3)',
+    addPhotosBtn: 'Foto’s toevoegen',
+    coverBadge: 'Hoofdfoto',
+    setCoverTitle: 'Instellen als hoofdfoto',
+    removePhotoTitle: 'Foto verwijderen',
+    maxPhotosHint: 'Voeg tot 3 foto’s toe (automatisch gecomprimeerd).',
+    activeLimitBadge: (c, max) => `Actief: ${c}/${max}`,
+    activeLimitReached:
+      'Je hebt de limiet van 10 actieve advertenties bereikt. Pauzeer of verwijder een oudere advertentie.',
+    prevPhotoLabel: 'Vorige foto',
+    nextPhotoLabel: 'Volgende foto',
+  },
+  ro: {
+    categoryLabel: 'Categorie echipament',
+    allCategoriesOption: 'Toate categoriile (10)',
+    categories: {
+      ...EN_CATS,
+      stapovi: 'Lansete',
+      masinice: 'Mulinete',
+      varalice_mamci: 'Năluci și voblere',
+      mamci_prihrana: 'Nadă, boilies și momeli',
+      sitni_pribor: 'Accesorii și monturi',
+      kamp_oprema: 'Camping, crap și feeder',
+      camci_pente: 'Bărci, motoare și sonare',
+      odeca_obuca: 'Îmbrăcăminte, încălțăminte și noapte',
+      servis_3d_rucni: 'Service, print 3D și artizanat',
+      ostalo: 'Seturi, bălți și altele',
+    },
+    myAdsBtn: 'Anunțurile mele',
+    sortLabel: 'Sortare',
+    sortNewest: 'Cele mai noi',
+    sortPriceAsc: 'Preț crescător',
+    sortPriceDesc: 'Preț descrescător',
+    photosLabel: 'Fotografii echipament (max. 3)',
+    addPhotosBtn: 'Adaugă fotografii',
+    coverBadge: 'Copertă',
+    setCoverTitle: 'Setează ca imagine principală',
+    removePhotoTitle: 'Șterge fotografia',
+    maxPhotosHint: 'Adaugă până la 3 fotografii (compresie automată).',
+    activeLimitBadge: (c, max) => `Active: ${c}/${max}`,
+    activeLimitReached:
+      'Ai atins limita de 10 anunțuri active. Pune pe pauză sau șterge un anunț mai vechi.',
+    prevPhotoLabel: 'Fotografia anterioară',
+    nextPhotoLabel: 'Fotografia următoare',
+  },
   other: {
     categoryLabel: 'Gear category',
-    allCategoriesOption: 'All categories',
-    categories: {
-      stapovi: 'Rods',
-      masinice: 'Reels',
-      camci_pente: 'Boats & motors',
-      sonari: 'Fishfinders & sonar',
-      mamci_prihrana: 'Lures & bait',
-      garderoba_kamp: 'Apparel & camp',
-      ostalo: 'Other',
-    },
+    allCategoriesOption: 'All categories (10)',
+    categories: EN_CATS,
     myAdsBtn: 'My ads',
     sortLabel: 'Sort listings',
     sortNewest: 'Newest',
@@ -1434,9 +1767,259 @@ const UPGRADE_COPY: Record<LanguageCode, UpgradeCopy> = {
     maxPhotosHint: 'Add up to 3 photos (automatically compressed).',
     activeLimitBadge: (c, max) => `Active ads: ${c}/${max}`,
     activeLimitReached:
-      'You reached the limit of 10 active ads per person. Pause or delete an older listing, or use Business Ads for shops.',
+      'You reached the limit of 10 active ads per person. Pause or delete an older listing, or use Site Sponsors for shops.',
     prevPhotoLabel: 'Previous photo',
     nextPhotoLabel: 'Next photo',
+  },
+};
+
+const POPULAR_FISHING_BRANDS = [
+  'Shimano',
+  'Daiwa',
+  'Fox',
+  'Nash',
+  'Korda',
+  'Preston',
+  'Browning',
+  'Trabucco',
+  'Savage Gear',
+  'Rapala',
+  'Westin',
+  'Abu Garcia',
+  'Okuma',
+  'Cormoran',
+  'Spro',
+  'Delphin',
+  'Formax',
+  'Garbolino',
+  'Matrix',
+  'Guru',
+  'Maver',
+  'Tubertini',
+  'Gamakatsu',
+  'Lowrance',
+  'Garmin',
+  'Humminbird',
+  'Minn Kota',
+];
+
+interface MarketCopy {
+  countrySelectLabel: string;
+  searchPlaceholder: string;
+  brandLabel: string;
+  brandPlaceholder: string;
+  brandFilterTip: string;
+  optionalSpecsToggle: string;
+  tradePossibleLabel: string;
+  tradePossibleHint: string;
+  tradeFilterOnlyLabel: string;
+  crossCountryTitle: string;
+  crossCountryLockedTitle: string;
+  crossCountrySwitchHint: string;
+  crossCountryLockedHint: string;
+  backToHomeCountry: (flag: string, name: string) => string;
+  emptyOtherCountriesHint: string;
+  singleCountryScopeLabel: (flag: string, name: string) => string;
+}
+
+const MARKET_COPY: LangRecord<MarketCopy> = {
+  sr: {
+    countrySelectLabel: 'Država oglasa',
+    searchPlaceholder: 'Pretraži artikal, brend (npr. Shimano, Daiwa), grad...',
+    brandLabel: 'Brend / proizvođač',
+    brandPlaceholder: 'npr. Shimano, Daiwa, Fox, Preston...',
+    brandFilterTip: 'Klikni da filtriraš ovaj brend',
+    optionalSpecsToggle: 'Dodatne specifikacije (moguća zamena, tehnika, stanje, dimenzije, dostava, Viber/WhatsApp)',
+    tradePossibleLabel: 'Moguća zamena',
+    tradePossibleHint: 'Označi ako prihvataš i zamenu za drugu ribolovačku opremu.',
+    tradeFilterOnlyLabel: 'Samo gde je moguća zamena',
+    crossCountryTitle: 'Dostupno i u drugim državama:',
+    crossCountryLockedTitle: 'Dostupno i u drugim državama (Evropski paket):',
+    crossCountrySwitchHint: 'Klikni na zastavicu za prelazak jednim klikom (zadržava tvoj filter).',
+    crossCountryLockedHint: 'Pretraga oglasa u drugim evropskim državama otključava se u Evropskom paketu.',
+    backToHomeCountry: (flag, name) => `Nazad na ${flag} ${name}`,
+    emptyOtherCountriesHint: 'U izabranoj državi trenutno nema rezultata za ovaj filter — pogledaj dostupne oglase u drugim državama iznad.',
+    singleCountryScopeLabel: (flag, name) => `Tržište: ${flag} ${name}`,
+  },
+  en: {
+    countrySelectLabel: 'Listing country',
+    searchPlaceholder: 'Search item, brand (e.g. Shimano, Daiwa), city...',
+    brandLabel: 'Brand / manufacturer',
+    brandPlaceholder: 'e.g. Shimano, Daiwa, Fox, Preston...',
+    brandFilterTip: 'Click to filter by this brand',
+    optionalSpecsToggle: 'Optional gear details (trade possible, technique, condition, specs, delivery, Viber/WhatsApp)',
+    tradePossibleLabel: 'Trade possible',
+    tradePossibleHint: 'Check if you are open to trading for other fishing gear.',
+    tradeFilterOnlyLabel: 'Trade possible only',
+    crossCountryTitle: 'Also available in other countries:',
+    crossCountryLockedTitle: 'Also available in other countries (Europe plan):',
+    crossCountrySwitchHint: 'Click any flag to switch country in one click (keeps your filter).',
+    crossCountryLockedHint: 'Browsing listings across other European countries unlocks with the Europe plan.',
+    backToHomeCountry: (flag, name) => `Back to ${flag} ${name}`,
+    emptyOtherCountriesHint: 'No listings match this filter in the selected country yet — check the matches in other countries above.',
+    singleCountryScopeLabel: (flag, name) => `Market: ${flag} ${name}`,
+  },
+  de: {
+    countrySelectLabel: 'Land der Anzeigen',
+    searchPlaceholder: 'Artikel, Marke (z. B. Shimano, Daiwa), Stadt suchen...',
+    brandLabel: 'Marke / Hersteller',
+    brandPlaceholder: 'z. B. Shimano, Daiwa, Fox, Preston...',
+    brandFilterTip: 'Klicken, um nach dieser Marke zu filtern',
+    optionalSpecsToggle: 'Optionale Gerätedetails (Tausch möglich, Technik, Zustand, Maße, Versand, Viber/WhatsApp)',
+    tradePossibleLabel: 'Tausch möglich',
+    tradePossibleHint: 'Aktivieren, wenn ein Tausch gegen andere Angelausrüstung möglich ist.',
+    tradeFilterOnlyLabel: 'Nur mit Tauschoption',
+    crossCountryTitle: 'Auch in anderen Ländern verfügbar:',
+    crossCountryLockedTitle: 'Auch in anderen Ländern verfügbar (Europa-Paket):',
+    crossCountrySwitchHint: 'Flagge anklicken, um mit einem Klick zu wechseln (Filter bleibt erhalten).',
+    crossCountryLockedHint: 'Anzeigen aus anderen europäischen Ländern sind im Europa-Paket verfügbar.',
+    backToHomeCountry: (flag, name) => `Zurück zu ${flag} ${name}`,
+    emptyOtherCountriesHint: 'Keine Treffer im ausgewählten Land — sieh dir oben die verfügbaren Anzeigen in anderen Ländern an.',
+    singleCountryScopeLabel: (flag, name) => `Markt: ${flag} ${name}`,
+  },
+  sk: {
+    countrySelectLabel: 'Krajina inzerátov',
+    searchPlaceholder: 'Hľadať produkt, značku (napr. Shimano, Daiwa), mesto...',
+    brandLabel: 'Značka / výrobca',
+    brandPlaceholder: 'napr. Shimano, Daiwa, Fox, Preston...',
+    brandFilterTip: 'Kliknite pre filtrovanie tejto značky',
+    optionalSpecsToggle: 'Voliteľné parametre (možná výmena, technika, stav, rozmery, doručenie, Viber/WhatsApp)',
+    tradePossibleLabel: 'Možná výmena',
+    tradePossibleHint: 'Označte, ak akceptujete aj výmenu za inú rybársku výbavu.',
+    tradeFilterOnlyLabel: 'Len s možnosťou výmeny',
+    crossCountryTitle: 'Dostupné aj v ďalších krajinách:',
+    crossCountryLockedTitle: 'Dostupné aj v ďalších krajinách (Európsky balík):',
+    crossCountrySwitchHint: 'Kliknutím na vlajku prepnete krajinu jedným klikom (filter zostane zachovaný).',
+    crossCountryLockedHint: 'Prehliadanie inzerátov v ostatných európskych krajinách je dostupné v Európskom balíku.',
+    backToHomeCountry: (flag, name) => `Späť na ${flag} ${name}`,
+    emptyOtherCountriesHint: 'Vo vybranej krajine zatiaľ nie sú zhody — pozrite si dostupné inzeráty v iných krajinách vyššie.',
+    singleCountryScopeLabel: (flag, name) => `Trh: ${flag} ${name}`,
+  },
+  hu: {
+    countrySelectLabel: 'Hirdetések országa',
+    searchPlaceholder: 'Termék, márka (pl. Shimano, Daiwa), város keresése...',
+    brandLabel: 'Márka / gyártó',
+    brandPlaceholder: 'pl. Shimano, Daiwa, Fox, Preston...',
+    brandFilterTip: 'Kattints a márka szűréséhez',
+    optionalSpecsToggle: 'Opcionális részletek (csere lehetséges, technika, állapot, méretek, átvétel, Viber/WhatsApp)',
+    tradePossibleLabel: 'Csere lehetséges',
+    tradePossibleHint: 'Jelöld be, ha más horgászfelszerelésre való csere is érdekel.',
+    tradeFilterOnlyLabel: 'Csak csere lehetőséggel',
+    crossCountryTitle: 'Más országokban is elérhető:',
+    crossCountryLockedTitle: 'Más országokban is elérhető (Európa csomag):',
+    crossCountrySwitchHint: 'Kattints bármelyik zászlóra az azonnali váltáshoz (a szűrő megmarad).',
+    crossCountryLockedHint: 'Más európai országok hirdetéseinek böngészése az Európa csomagban érhető el.',
+    backToHomeCountry: (flag, name) => `Vissza: ${flag} ${name}`,
+    emptyOtherCountriesHint: 'A kiválasztott országban nincs találat — nézd meg fent a többi ország elérhető hirdetéseit.',
+    singleCountryScopeLabel: (flag, name) => `Piac: ${flag} ${name}`,
+  },
+  fr: {
+    countrySelectLabel: 'Pays des annonces',
+    searchPlaceholder: 'Rechercher un article, marque (ex. Shimano, Daiwa), ville...',
+    brandLabel: 'Marque / fabricant',
+    brandPlaceholder: 'ex. Shimano, Daiwa, Fox, Preston...',
+    brandFilterTip: 'Cliquer pour filtrer par cette marque',
+    optionalSpecsToggle: 'Détails optionnels (échange possible, technique, état, dimensions, livraison, Viber/WhatsApp)',
+    tradePossibleLabel: 'Échange possible',
+    tradePossibleHint: 'Cochez si un échange contre d’autre matériel de pêche est envisageable.',
+    tradeFilterOnlyLabel: 'Échange possible uniquement',
+    crossCountryTitle: 'Également disponible dans d’autres pays :',
+    crossCountryLockedTitle: 'Également disponible dans d’autres pays (Pack Europe) :',
+    crossCountrySwitchHint: 'Cliquez sur un drapeau pour basculer en un clic (votre filtre est conservé).',
+    crossCountryLockedHint: 'L’accès aux annonces d’autres pays européens est inclus dans le Pack Europe.',
+    backToHomeCountry: (flag, name) => `Retour vers ${flag} ${name}`,
+    emptyOtherCountriesHint: 'Aucune annonce dans ce pays pour ce filtre — consultez les résultats disponibles ci-dessus.',
+    singleCountryScopeLabel: (flag, name) => `Marché : ${flag} ${name}`,
+  },
+  es: {
+    countrySelectLabel: 'País de anuncios',
+    searchPlaceholder: 'Buscar artículo, marca (ej. Shimano, Daiwa), ciudad...',
+    brandLabel: 'Marca / fabricante',
+    brandPlaceholder: 'ej. Shimano, Daiwa, Fox, Preston...',
+    brandFilterTip: 'Haz clic para filtrar por esta marca',
+    optionalSpecsToggle: 'Detalles opcionales (posible cambio, técnica, estado, medidas, envío, Viber/WhatsApp)',
+    tradePossibleLabel: 'Posible cambio',
+    tradePossibleHint: 'Marca si aceptas intercambio por otro equipo de pesca.',
+    tradeFilterOnlyLabel: 'Solo con opción de cambio',
+    crossCountryTitle: 'Disponible también en otros países:',
+    crossCountryLockedTitle: 'Disponible también en otros países (Plan Europa):',
+    crossCountrySwitchHint: 'Pulsa cualquier bandera para cambiar con un clic (mantiene tu filtro).',
+    crossCountryLockedHint: 'Explorar anuncios en otros países europeos se desbloquea con el Plan Europa.',
+    backToHomeCountry: (flag, name) => `Volver a ${flag} ${name}`,
+    emptyOtherCountriesHint: 'No hay resultados en el país seleccionado — revisa las coincidencias de otros países arriba.',
+    singleCountryScopeLabel: (flag, name) => `Mercado: ${flag} ${name}`,
+  },
+  it: {
+    countrySelectLabel: 'Paese degli annunci',
+    searchPlaceholder: 'Cerca articolo, marca (es. Shimano, Daiwa), città...',
+    brandLabel: 'Marca / produttore',
+    brandPlaceholder: 'es. Shimano, Daiwa, Fox, Preston...',
+    brandFilterTip: 'Clicca per filtrare questa marca',
+    optionalSpecsToggle: 'Dettagli opzionali (scambio possibile, tecnica, stato, misure, consegna, Viber/WhatsApp)',
+    tradePossibleLabel: 'Scambio possibile',
+    tradePossibleHint: 'Seleziona se valuti scambi con altra attrezzatura da pesca.',
+    tradeFilterOnlyLabel: 'Solo con scambio possibile',
+    crossCountryTitle: 'Disponibile anche in altri paesi:',
+    crossCountryLockedTitle: 'Disponibile anche in altri paesi (Piano Europa):',
+    crossCountrySwitchHint: 'Clicca una bandiera per cambiare paese con un clic (mantiene il filtro).',
+    crossCountryLockedHint: 'La navigazione degli annunci negli altri paesi europei si sblocca con il Piano Europa.',
+    backToHomeCountry: (flag, name) => `Torna a ${flag} ${name}`,
+    emptyOtherCountriesHint: 'Nessun risultato nel paese selezionato — guarda gli annunci disponibili negli altri paesi sopra.',
+    singleCountryScopeLabel: (flag, name) => `Mercato: ${flag} ${name}`,
+  },
+  pl: {
+    countrySelectLabel: 'Kraj ogłoszeń',
+    searchPlaceholder: 'Szukaj sprzętu, marki (np. Shimano, Daiwa), miasta...',
+    brandLabel: 'Marka / producent',
+    brandPlaceholder: 'np. Shimano, Daiwa, Fox, Preston...',
+    brandFilterTip: 'Kliknij, aby filtrować tę markę',
+    optionalSpecsToggle: 'Dodatkowe parametry (możliwa zamiana, technika, stan, wymiary, dostawa, Viber/WhatsApp)',
+    tradePossibleLabel: 'Możliwa zamiana',
+    tradePossibleHint: 'Zaznacz, jeśli rozważasz zamianę na inny sprzęt wędkarski.',
+    tradeFilterOnlyLabel: 'Tylko z możliwością zamiany',
+    crossCountryTitle: 'Dostępne również w innych krajach:',
+    crossCountryLockedTitle: 'Dostępne również w innych krajach (Pakiet Europa):',
+    crossCountrySwitchHint: 'Kliknij flagę, aby przełączyć kraj jednym kliknięciem (filtr zostaje zachowany).',
+    crossCountryLockedHint: 'Przeglądanie ogłoszeń z innych krajów Europy odblokowuje Pakiet Europa.',
+    backToHomeCountry: (flag, name) => `Wróć do ${flag} ${name}`,
+    emptyOtherCountriesHint: 'Brak ogłoszeń dla tego filtra w wybranym kraju — sprawdź oferty w innych krajach powyżej.',
+    singleCountryScopeLabel: (flag, name) => `Rynek: ${flag} ${name}`,
+  },
+  nl: {
+    countrySelectLabel: 'Land van advertenties',
+    searchPlaceholder: 'Zoek artikel, merk (bijv. Shimano, Daiwa), stad...',
+    brandLabel: 'Merk / fabrikant',
+    brandPlaceholder: 'bijv. Shimano, Daiwa, Fox, Preston...',
+    brandFilterTip: 'Klik om op dit merk te filteren',
+    optionalSpecsToggle: 'Optionele details (ruilen mogelijk, techniek, staat, maten, levering, Viber/WhatsApp)',
+    tradePossibleLabel: 'Ruilen mogelijk',
+    tradePossibleHint: 'Vink aan als ruilen tegen ander vismateriaal bespreekbaar is.',
+    tradeFilterOnlyLabel: 'Alleen ruilen mogelijk',
+    crossCountryTitle: 'Ook beschikbaar in andere landen:',
+    crossCountryLockedTitle: 'Ook beschikbaar in andere landen (Europa-pakket):',
+    crossCountrySwitchHint: 'Klik op een vlag om direct over te schakelen (je filter blijft behouden).',
+    crossCountryLockedHint: 'Advertenties uit andere Europese landen zijn beschikbaar met het Europa-pakket.',
+    backToHomeCountry: (flag, name) => `Terug naar ${flag} ${name}`,
+    emptyOtherCountriesHint: 'Geen resultaten in het gekozen land — bekijk de treffers in andere landen hierboven.',
+    singleCountryScopeLabel: (flag, name) => `Markt: ${flag} ${name}`,
+  },
+  ro: {
+    countrySelectLabel: 'Țara anunțurilor',
+    searchPlaceholder: 'Caută produs, marcă (ex. Shimano, Daiwa), oraș...',
+    brandLabel: 'Marcă / producător',
+    brandPlaceholder: 'ex. Shimano, Daiwa, Fox, Preston...',
+    brandFilterTip: 'Apasă pentru a filtra această marcă',
+    optionalSpecsToggle: 'Detalii opționale (posibil schimb, tehnică, stare, dimensiuni, livrare, Viber/WhatsApp)',
+    tradePossibleLabel: 'Posibil schimb',
+    tradePossibleHint: 'Bifează dacă accepți și schimb cu alt echipament de pescuit.',
+    tradeFilterOnlyLabel: 'Doar cu opțiune de schimb',
+    crossCountryTitle: 'Disponibil și în alte țări:',
+    crossCountryLockedTitle: 'Disponibil și în alte țări (Pachet Europa):',
+    crossCountrySwitchHint: 'Apasă pe orice steag pentru a schimba țara cu un clic (filtrul rămâne activ).',
+    crossCountryLockedHint: 'Răsfoirea anunțurilor din alte țări europene se deblochează în Pachetul Europa.',
+    backToHomeCountry: (flag, name) => `Înapoi la ${flag} ${name}`,
+    emptyOtherCountriesHint: 'Nu există anunțuri pentru acest filtru în țara selectată — vezi rezultatele din alte țări de mai sus.',
+    singleCountryScopeLabel: (flag, name) => `Piață: ${flag} ${name}`,
   },
 };
 
@@ -1461,33 +2044,69 @@ function resolveDefaultCountry(activeCountryCode?: string): string {
 
 export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
   ads,
+  crossCountryAds,
+  shops = [],
+  commercialWaters = [],
+  onOpenCommercialWaters,
+  onOpenSponsorsTab,
   currentUserId,
   isSignedIn,
   isAdmin,
   activeCountryCode,
+  myRegion = '',
+  onChangeMyRegion,
+  sponsorFilter = null,
+  onClearSponsorFilter,
   messagesByAd = {},
   onSignIn,
   onCreateAd,
   onUpdateAd,
   onToggleAdActive,
+  onRenewAd,
+  onRateSeller,
+  onModerateAd,
   onDeleteAd,
   onReportAd,
   onSubscribeMessages,
   onSendMessage,
+  hasPremiumAccess = true,
+  onRequirePremium,
 }) => {
   const { lang, m, locale } = useI18n();
+  const { enabledCountries, isMultiCountry, defaultCountryCode } = useEnabledCountries();
   const extra = EXTRA_COPY[lang] || EXTRA_COPY.en;
   const legal = LEGAL_COPY[lang] || LEGAL_COPY.en;
   const contactLoc = CONTACT_AND_LOC_COPY[lang] || CONTACT_AND_LOC_COPY.en;
   const rulesAck = RULES_ACK_COPY[lang] || RULES_ACK_COPY.en;
   const upg = UPGRADE_COPY[lang] || UPGRADE_COPY.en;
+  const market = MARKET_COPY[lang] || MARKET_COPY.en;
+
+  const homeCountryCode = useMemo(
+    () => resolveDefaultCountry(isMultiCountry ? activeCountryCode || defaultCountryCode : defaultCountryCode),
+    [activeCountryCode, defaultCountryCode, isMultiCountry]
+  );
 
   const [filterType, setFilterType] = useState<'sve' | ClassifiedAdType>('sve');
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | ClassifiedAdCategory>('ALL');
+  const [techniqueFilter, setTechniqueFilter] = useState<'ALL' | ClassifiedTechnique>('ALL');
+  const [conditionFilter, setConditionFilter] = useState<'ALL' | ClassifiedCondition>('ALL');
+  const [priceModeFilter, setPriceModeFilter] = useState<'ALL' | 'RSD' | 'EUR' | 'NEGOTIABLE'>('ALL');
+  const [deliveryFilter, setDeliveryFilter] = useState<'ALL' | ClassifiedDeliveryMethod>('ALL');
+  const [tradePossibleFilter, setTradePossibleFilter] = useState(false);
+  const [showSmartFilters, setShowSmartFilters] = useState(false);
+  const [specFilterText, setSpecFilterText] = useState('');
   const [onlyMyAds, setOnlyMyAds] = useState(false);
   const [sortBy, setSortBy] = useState<ClassifiedSortOption>('newest');
-  const [countryFilter, setCountryFilter] = useState<string>('ALL');
+  // Strict single-country isolation: always one ISO country code (never 'ALL')
+  const [countryFilter, setCountryFilter] = useState<string>(() =>
+    resolveDefaultCountry(activeCountryCode || defaultCountryCode)
+  );
+  const [userPickedCountry, setUserPickedCountry] = useState(false);
+  const [lockedCrossNotice, setLockedCrossNotice] = useState(false);
+  const [regionFilter, setRegionFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [ratingBusyId, setRatingBusyId] = useState<string | null>(null);
+  const [renewBusyId, setRenewBusyId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [showLegalRules, setShowLegalRules] = useState(false);
   const [showRulesModal, setShowRulesModal] = useState(false);
@@ -1516,8 +2135,10 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
   const [reportError, setReportError] = useState<string | null>(null);
   const [reportCopied, setReportCopied] = useState(false);
 
-  // Direct messages modal state
+  // Direct messages modal state + Moje poruke Inbox + Phone Reveal per ad
   const [msgModalAd, setMsgModalAd] = useState<ClassifiedAd | null>(null);
+  const [showInboxModal, setShowInboxModal] = useState(false);
+  const [revealedPhoneIds, setRevealedPhoneIds] = useState<Record<string, boolean>>({});
   const [msgText, setMsgText] = useState('');
   const [msgContact, setMsgContact] = useState('');
   const [selectedParticipantId, setSelectedParticipantId] = useState('');
@@ -1527,14 +2148,27 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
   // Form state
   const [adType, setAdType] = useState<ClassifiedAdType>('prodajem');
   const [category, setCategory] = useState<ClassifiedAdCategory>('stapovi');
+  const [brand, setBrand] = useState('');
+  const [technique, setTechnique] = useState<ClassifiedTechnique>('saran');
+  const [condition, setCondition] = useState<ClassifiedCondition>('polovno');
+  const [priceNegotiable, setPriceNegotiable] = useState(false);
+  const [tradePossible, setTradePossible] = useState(false);
+  const [deliveryMethod, setDeliveryMethod] = useState<ClassifiedDeliveryMethod>('oboje');
+  const [rodLength, setRodLength] = useState('');
+  const [castingWeight, setCastingWeight] = useState('');
+  const [reelSize, setReelSize] = useState('');
+  const [showOptionalSpecs, setShowOptionalSpecs] = useState(false);
   const [title, setTitle] = useState('');
+  const [adRegion, setAdRegion] = useState('');
   const [description, setDescription] = useState('');
   const [priceInput, setPriceInput] = useState('');
-  const [currency, setCurrency] = useState<ClassifiedCurrency>(lang === 'sr' ? 'RSD' : 'EUR');
+  const [currency, setCurrency] = useState<ClassifiedCurrency>(() =>
+    resolveDefaultCountry(activeCountryCode || defaultCountryCode) === 'RS' && lang === 'sr' ? 'RSD' : 'EUR'
+  );
   const [phone, setPhone] = useState('');
   const [hasViber, setHasViber] = useState(false);
   const [hasWhatsApp, setHasWhatsApp] = useState(false);
-  const [countryCode, setCountryCode] = useState<string>(() => resolveDefaultCountry(activeCountryCode));
+  const [countryCode, setCountryCode] = useState<string>(() => resolveDefaultCountry(activeCountryCode || defaultCountryCode));
   const [city, setCity] = useState('');
   const [photos, setPhotos] = useState<string[]>([]);
   const [legalAccepted, setLegalAccepted] = useState(false);
@@ -1543,6 +2177,19 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
   const [locatingFilter, setLocatingFilter] = useState(false);
   const [locationHint, setLocationHint] = useState<string | null>(null);
   const [locationErr, setLocationErr] = useState<string | null>(null);
+
+  // Keep strict country filter synced with header/locked mode
+  useEffect(() => {
+    if (!isMultiCountry) {
+      const lockedCode = resolveDefaultCountry(defaultCountryCode);
+      setCountryFilter(lockedCode);
+      setUserPickedCountry(false);
+      return;
+    }
+    if (!userPickedCountry) {
+      setCountryFilter(homeCountryCode);
+    }
+  }, [isMultiCountry, defaultCountryCode, homeCountryCode, userPickedCountry]);
 
   const [photoBusy, setPhotoBusy] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -1623,14 +2270,28 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
     setEditingAd(null);
     setAdType('prodajem');
     setCategory('stapovi');
+    setBrand('');
+    setTechnique('saran');
+    setCondition('polovno');
+    setPriceNegotiable(false);
+    setTradePossible(false);
+    setDeliveryMethod('oboje');
+    setRodLength('');
+    setCastingWeight('');
+    setReelSize('');
+    setShowOptionalSpecs(false);
     setTitle('');
     setDescription('');
     setPriceInput('');
-    setCurrency(lang === 'sr' ? 'RSD' : 'EUR');
+    const nextCountry = resolveDefaultCountry(
+      isMultiCountry ? countryFilter || activeCountryCode || defaultCountryCode : defaultCountryCode
+    );
+    setCurrency(nextCountry === 'RS' && lang === 'sr' ? 'RSD' : 'EUR');
     setPhone('');
     setHasViber(false);
     setHasWhatsApp(false);
-    setCountryCode(resolveDefaultCountry(activeCountryCode));
+    setCountryCode(nextCountry);
+    setAdRegion('');
     setCity('');
     setPhotos([]);
     setLegalAccepted(false);
@@ -1639,8 +2300,41 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
     setFormError(null);
   };
 
+  const myInboxThreads = useMemo(() => {
+    const allKnownAds = [...ads, ...(crossCountryAds || [])];
+    const uniqueById = new Map<string, ClassifiedAd>();
+    allKnownAds.forEach((a) => uniqueById.set(a.id, a));
+    const list: { ad: ClassifiedAd; messages: ClassifiedMessage[]; lastMsg: ClassifiedMessage }[] = [];
+    Object.entries(messagesByAd).forEach(([adId, msgs]) => {
+      if (!msgs || msgs.length === 0) return;
+      const ad = uniqueById.get(adId);
+      if (!ad) return;
+      const relevant =
+        isAdmin ||
+        (currentUserId &&
+          (ad.ownerId === currentUserId ||
+            msgs.some((mItem) => mItem.senderId === currentUserId || mItem.participantId === currentUserId)));
+      if (!relevant) return;
+      const sorted = [...msgs].sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
+      list.push({ ad, messages: sorted, lastMsg: sorted[0] });
+    });
+    return list.sort((a, b) =>
+      (b.lastMsg.createdAtIso || '').localeCompare(a.lastMsg.createdAtIso || '')
+    );
+  }, [ads, crossCountryAds, messagesByAd, currentUserId, isAdmin]);
+
   const openCreateForm = () => {
     setActionError(null);
+    if (!hasPremiumAccess && !isAdmin) {
+      if (onRequirePremium) {
+        onRequirePremium(
+          lang === 'sr'
+            ? 'Postavljanje novih malih oglasa dostupno je uz godišnji Premium nalog (pregled oglasa je besplatan).'
+            : 'Posting new classified ads requires an annual Premium membership (browsing ads is free).'
+        );
+      }
+      return;
+    }
     if (atActiveLimit) {
       setActionError(upg.activeLimitReached);
       return;
@@ -1653,8 +2347,21 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
   const openEditForm = (ad: ClassifiedAd) => {
     setActionError(null);
     setEditingAd(ad);
-    setAdType(ad.adType);
-    setCategory(ad.category || 'ostalo');
+    const hasTrade = Boolean(ad.tradePossible || ad.adType === 'menjam');
+    setAdType(ad.adType === 'menjam' ? 'prodajem' : ad.adType);
+    setCategory(normalizeCategory(ad.category));
+    setBrand(ad.brand || '');
+    setTechnique(ad.technique || 'saran');
+    setCondition(ad.condition || 'polovno');
+    setPriceNegotiable(Boolean(ad.priceNegotiable || ad.priceRsd <= 0));
+    setTradePossible(hasTrade);
+    setDeliveryMethod(ad.deliveryMethod || 'oboje');
+    setRodLength(ad.rodLength || '');
+    setCastingWeight(ad.castingWeight || '');
+    setReelSize(ad.reelSize || '');
+    setShowOptionalSpecs(
+      Boolean(hasTrade || ad.rodLength || ad.castingWeight || ad.reelSize || ad.hasViber || ad.hasWhatsApp)
+    );
     setTitle(ad.title);
     setDescription(ad.description);
     setPriceInput(ad.priceRsd > 0 ? String(ad.priceRsd) : '');
@@ -1662,7 +2369,8 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
     setPhone(ad.phone);
     setHasViber(Boolean(ad.hasViber));
     setHasWhatsApp(Boolean(ad.hasWhatsApp));
-    setCountryCode(ad.countryCode || resolveDefaultCountry(activeCountryCode));
+    setCountryCode(ad.countryCode || resolveDefaultCountry(activeCountryCode || defaultCountryCode));
+    setAdRegion(ad.region || '');
     setCity(ad.city || '');
     setPhotos(getAdPhotos(ad));
     setLegalAccepted(false);
@@ -1736,7 +2444,11 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
             }
           } else {
             if (matchedCountry) {
-              setCountryFilter(matchedCountry.code);
+              if (isMultiCountry) {
+                setCountryFilter(matchedCountry.code);
+                setUserPickedCountry(true);
+                setRegionFilter('ALL');
+              }
               if (detectedCity) {
                 setSearchQuery(detectedCity);
               }
@@ -1838,6 +2550,17 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
     const parsedPrice = priceInput.trim() === '' ? 0 : Number(priceInput.replace(',', '.'));
     const chosenCountryName = getLocalizedCountryName(countryCode, 'en') || countryCode;
 
+    if (!hasPremiumAccess && !isAdmin) {
+      if (onRequirePremium) {
+        onRequirePremium(
+          lang === 'sr'
+            ? 'Objavljivanje i izmena oglasa dostupni su uz godišnji Premium nalog.'
+            : 'Publishing and editing ads requires an annual Premium membership.'
+        );
+      }
+      return;
+    }
+
     if (cleanTitle.length < 2) {
       setFormError(extra.errTitle);
       return;
@@ -1848,6 +2571,14 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
     }
     if (containsProhibitedGear(`${cleanTitle} ${cleanDesc}`)) {
       setFormError(legal.errProhibitedGear);
+      return;
+    }
+    if (containsPhoneNumber(`${cleanTitle} ${cleanDesc}`)) {
+      setFormError(
+        lang === 'sr'
+          ? 'Broj telefona ne sme da stoji u naslovu ili opisu oglasa — unesi ga isključivo u namensko polje „Kontakt telefon“.'
+          : 'Do not place phone numbers in the title or description — enter it strictly in the dedicated Contact Phone field.'
+      );
       return;
     }
     if (cleanPhone.length < 3) {
@@ -1867,22 +2598,36 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
       return;
     }
 
+    const cleanBrand = brand.trim().slice(0, 60) || undefined;
     const cleanPhotos = photos.slice(0, MAX_AD_PHOTOS);
+    const effectivePrice = priceNegotiable ? 0 : Math.round(parsedPrice);
     setSubmitting(true);
     try {
       if (editingAd) {
         await onUpdateAd(editingAd.id, {
           adType,
           category,
+          brand: cleanBrand,
+          technique,
+          condition,
+          priceNegotiable: priceNegotiable || effectivePrice <= 0,
+          tradePossible,
+          deliveryMethod,
+          rodLength: rodLength.trim().slice(0, 30) || undefined,
+          castingWeight: castingWeight.trim().slice(0, 30) || undefined,
+          reelSize: reelSize.trim().slice(0, 30) || undefined,
           title: cleanTitle.slice(0, 120),
           description: cleanDesc.slice(0, 600),
-          priceRsd: Math.round(parsedPrice),
+          priceRsd: effectivePrice,
           currency,
           phone: cleanPhone.slice(0, 40),
           hasViber,
           hasWhatsApp,
           countryCode,
           countryName: chosenCountryName,
+          region:
+            (adRegion.trim() || inferRegionFromCity(cleanCity, countryCode) || '').slice(0, 80) ||
+            undefined,
           city: cleanCity ? cleanCity.slice(0, 80) : undefined,
           photos: cleanPhotos,
           photoDataUrl: cleanPhotos[0],
@@ -1895,22 +2640,42 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
         await onCreateAd({
           adType,
           category,
+          brand: cleanBrand,
+          technique,
+          condition,
+          priceNegotiable: priceNegotiable || effectivePrice <= 0,
+          tradePossible,
+          deliveryMethod,
+          rodLength: rodLength.trim().slice(0, 30) || undefined,
+          castingWeight: castingWeight.trim().slice(0, 30) || undefined,
+          reelSize: reelSize.trim().slice(0, 30) || undefined,
           title: cleanTitle.slice(0, 120),
           description: cleanDesc.slice(0, 600),
-          priceRsd: Math.round(parsedPrice),
+          priceRsd: effectivePrice,
           currency,
           phone: cleanPhone.slice(0, 40),
           hasViber,
           hasWhatsApp,
           countryCode,
           countryName: chosenCountryName,
+          region:
+            (adRegion.trim() || inferRegionFromCity(cleanCity, countryCode) || '').slice(0, 80) ||
+            undefined,
           city: cleanCity ? cleanCity.slice(0, 80) : undefined,
           photos: cleanPhotos.length > 0 ? cleanPhotos : undefined,
           photoDataUrl: cleanPhotos[0],
           rulesAccepted: true,
           legalDeclarationAccepted: true,
         });
-        setFormNotice(isSignedIn ? extra.savedCloud : extra.savedLocal);
+        setFormNotice(
+          isSignedIn
+            ? isAdmin
+              ? extra.savedCloud
+              : lang === 'sr'
+                ? 'Oglas je poslat i čeka ručno odobrenje administratora pre javnog prikaza.'
+                : 'Listing submitted and awaiting administrator approval before public display.'
+            : extra.savedLocal
+        );
       }
       resetForm();
       setShowForm(false);
@@ -1949,33 +2714,87 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
     }
   };
 
-  const filteredAds = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const list = ads.filter((ad) => {
-      if (onlyMyAds && !isOwnedByMe(ad)) return false;
-      if (filterType !== 'sve' && ad.adType !== filterType) return false;
-      if (categoryFilter !== 'ALL') {
-        const adCat: ClassifiedAdCategory = ad.category || 'ostalo';
-        if (adCat !== categoryFilter) return false;
+  const visibleBaseAds = useMemo(() => {
+    return ads.filter((ad) => {
+      const mine = isOwnedByMe(ad);
+      const daysLeft = getDaysRemaining(ad);
+      const expired = daysLeft !== null && daysLeft <= 0;
+      const pending = ad.approvalStatus === 'pending';
+      const rejected = ad.approvalStatus === 'rejected';
+      // Auto-hide expired, pending, or rejected ads for non-owners/non-admins
+      if (!isAdmin && !mine) {
+        if (!ad.isActive || expired || pending || rejected) return false;
       }
-      if (countryFilter !== 'ALL') {
-        const adCode = (ad.countryCode || 'RS').toUpperCase();
-        if (adCode !== countryFilter) return false;
-      }
-      if (!q) return true;
-      const localizedCountry = getLocalizedCountryName(ad.countryCode, lang).toLowerCase();
-      const catLabel = (upg.categories[ad.category || 'ostalo'] || '').toLowerCase();
-      return (
-        ad.title.toLowerCase().includes(q) ||
-        ad.description.toLowerCase().includes(q) ||
-        catLabel.includes(q) ||
-        (ad.city || '').toLowerCase().includes(q) ||
-        (ad.countryName || '').toLowerCase().includes(q) ||
-        localizedCountry.includes(q) ||
-        ad.phone.toLowerCase().includes(q) ||
-        ad.authorName.toLowerCase().includes(q)
-      );
+      return true;
     });
+  }, [ads, isAdmin, currentUserId]);
+
+  // Strict single-country base list (never mixes countries)
+  const countryBaseAds = useMemo(() => {
+    const activeCode = countryFilter.toUpperCase();
+    return visibleBaseAds.filter((ad) => (ad.countryCode || 'RS').toUpperCase() === activeCode);
+  }, [visibleBaseAds, countryFilter]);
+
+  const matchesSearchAndGearFilters = (ad: ClassifiedAd, ignoreCountryAndRegion: boolean): boolean => {
+    const q = searchQuery.trim().toLowerCase();
+    const specQ = specFilterText.trim().toLowerCase();
+    if (sponsorFilter) {
+      const matchesShop =
+        (ad.sponsorShopId && ad.sponsorShopId === sponsorFilter.id) ||
+        (sponsorFilter.ownerId && ad.ownerId === sponsorFilter.ownerId) ||
+        ad.authorName.toLowerCase().includes(sponsorFilter.name.toLowerCase());
+      if (!matchesShop) return false;
+    }
+    if (onlyMyAds && !isOwnedByMe(ad)) return false;
+    if (filterType !== 'sve' && ad.adType !== filterType) return false;
+    if (categoryFilter !== 'ALL') {
+      const adCat = normalizeCategory(ad.category);
+      if (adCat !== categoryFilter) return false;
+    }
+    if (techniqueFilter !== 'ALL' && ad.technique !== techniqueFilter) return false;
+    if (conditionFilter !== 'ALL' && ad.condition !== conditionFilter) return false;
+    if (priceModeFilter === 'RSD' && (ad.currency !== 'RSD' || ad.priceRsd <= 0)) return false;
+    if (priceModeFilter === 'EUR' && (ad.currency !== 'EUR' || ad.priceRsd <= 0)) return false;
+    if (priceModeFilter === 'NEGOTIABLE' && !(ad.priceNegotiable || ad.priceRsd <= 0)) return false;
+    if (deliveryFilter !== 'ALL') {
+      const del = ad.deliveryMethod || 'oboje';
+      if (deliveryFilter === 'licno' && del !== 'licno' && del !== 'oboje') return false;
+      if (deliveryFilter === 'kurir' && del !== 'kurir' && del !== 'oboje') return false;
+      if (deliveryFilter === 'oboje' && del !== 'oboje') return false;
+    }
+    if (tradePossibleFilter && !(ad.tradePossible || ad.adType === 'menjam')) return false;
+    if (!ignoreCountryAndRegion) {
+      const adCode = (ad.countryCode || 'RS').toUpperCase();
+      if (adCode !== countryFilter.toUpperCase()) return false;
+      if (!matchesRegionFilter(ad, regionFilter)) return false;
+    }
+    if (specQ) {
+      const specBlob = `${ad.brand || ''} ${ad.rodLength || ''} ${ad.castingWeight || ''} ${ad.reelSize || ''} ${ad.title} ${ad.description}`.toLowerCase();
+      if (!specBlob.includes(specQ)) return false;
+    }
+    if (!q) return true;
+    const localizedCountry = getLocalizedCountryName(ad.countryCode, lang).toLowerCase();
+    const catLabel = (upg.categories[normalizeCategory(ad.category)] || '').toLowerCase();
+    const resolvedReg = resolveItemRegion(ad).toLowerCase();
+    return (
+      (ad.brand || '').toLowerCase().includes(q) ||
+      ad.title.toLowerCase().includes(q) ||
+      ad.description.toLowerCase().includes(q) ||
+      catLabel.includes(q) ||
+      (ad.city || '').toLowerCase().includes(q) ||
+      resolvedReg.includes(q) ||
+      (ad.countryName || '').toLowerCase().includes(q) ||
+      localizedCountry.includes(q) ||
+      (ad.rodLength || '').toLowerCase().includes(q) ||
+      (ad.castingWeight || '').toLowerCase().includes(q) ||
+      (ad.reelSize || '').toLowerCase().includes(q) ||
+      ad.phone.toLowerCase().includes(q) ||
+      ad.authorName.toLowerCase().includes(q)
+    );
+  };
+
+  const filteredAds = useMemo(() => {
+    const list = countryBaseAds.filter((ad) => matchesSearchAndGearFilters(ad, false));
 
     if (sortBy === 'price_asc' || sortBy === 'price_desc') {
       return [...list].sort((a, b) => {
@@ -1989,13 +2808,288 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
     }
 
     return [...list].sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
-  }, [ads, onlyMyAds, filterType, categoryFilter, countryFilter, searchQuery, sortBy, lang, currentUserId, upg]);
+  }, [
+    countryBaseAds,
+    sponsorFilter,
+    onlyMyAds,
+    filterType,
+    categoryFilter,
+    techniqueFilter,
+    conditionFilter,
+    priceModeFilter,
+    deliveryFilter,
+    tradePossibleFilter,
+    countryFilter,
+    regionFilter,
+    specFilterText,
+    searchQuery,
+    sortBy,
+    lang,
+    currentUserId,
+    upg,
+  ]);
 
-  const sellCount = useMemo(() => ads.filter((a) => a.adType === 'prodajem').length, [ads]);
-  const buyCount = useMemo(() => ads.filter((a) => a.adType === 'kupujem').length, [ads]);
+  // Cross-country smart match detection: triggers when category is selected OR search/spec/trade filter is active
+  const hasCrossCountryTrigger =
+    categoryFilter !== 'ALL' ||
+    searchQuery.trim().length > 0 ||
+    specFilterText.trim().length > 0 ||
+    tradePossibleFilter;
+
+  const crossCountryMatches = useMemo(() => {
+    if (!hasCrossCountryTrigger || onlyMyAds) return [];
+    const pool = crossCountryAds && crossCountryAds.length > 0 ? crossCountryAds : ads;
+    const activeCode = countryFilter.toUpperCase();
+    const countsByCountry = new Map<string, number>();
+
+    for (const ad of pool) {
+      const daysLeft = getDaysRemaining(ad);
+      const expired = daysLeft !== null && daysLeft <= 0;
+      const pending = ad.approvalStatus === 'pending';
+      const rejected = ad.approvalStatus === 'rejected';
+      if (!ad.isActive || ad.isDeleted || expired || pending || rejected) continue;
+
+      const adCode = (ad.countryCode || 'RS').toUpperCase();
+      if (adCode === activeCode) continue;
+      if (!EUROPEAN_COUNTRIES.some((c) => c.code === adCode)) continue;
+
+      if (!matchesSearchAndGearFilters(ad, true)) continue;
+      countsByCountry.set(adCode, (countsByCountry.get(adCode) || 0) + 1);
+    }
+
+    return Array.from(countsByCountry.entries())
+      .map(([code, count]) => ({
+        code,
+        count,
+        flag: getCountryFlag(code),
+        name: getLocalizedCountryName(code, lang) || code,
+      }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  }, [
+    hasCrossCountryTrigger,
+    onlyMyAds,
+    crossCountryAds,
+    ads,
+    countryFilter,
+    sponsorFilter,
+    filterType,
+    categoryFilter,
+    techniqueFilter,
+    conditionFilter,
+    priceModeFilter,
+    deliveryFilter,
+    tradePossibleFilter,
+    specFilterText,
+    searchQuery,
+    lang,
+    upg,
+  ]);
+
+  const sellCount = useMemo(() => countryBaseAds.filter((a) => a.adType === 'prodajem').length, [countryBaseAds]);
+  const buyCount = useMemo(() => countryBaseAds.filter((a) => a.adType === 'kupujem').length, [countryBaseAds]);
+  const sponsorCount = useMemo(() => countryBaseAds.filter((a) => a.adType === 'sponzor').length, [countryBaseAds]);
+
+  const generalSponsors = useMemo(() => {
+    return shops.filter(
+      (s) =>
+        (s.adApprovalStatus === 'approved' || s.isBuiltin) &&
+        s.sponsorTier === 'generalni'
+    );
+  }, [shops]);
+
+  const [generalSlideIdx, setGeneralSlideIdx] = useState(0);
+
+  useEffect(() => {
+    setGeneralSlideIdx(0);
+  }, [generalSponsors.length]);
+
+  useEffect(() => {
+    if (generalSponsors.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setGeneralSlideIdx((prev) => (prev + 1) % generalSponsors.length);
+    }, 8000);
+    return () => window.clearInterval(timer);
+  }, [generalSponsors.length]);
+
+  const activeGeneralSponsor =
+    generalSponsors.length > 0
+      ? generalSponsors[generalSlideIdx % generalSponsors.length]
+      : null;
 
   return (
     <div className="space-y-6">
+      {/* Generalni sponzor na vrhu Malih oglasa */}
+      {activeGeneralSponsor ? (
+        <section
+          aria-label={lang === 'sr' ? 'Generalni sponzor — Mali oglasi' : 'General Sponsor — Classifieds'}
+          className="rounded-2xl border border-[#D97706]/45 bg-gradient-to-r from-[#141E19] via-[#134E3A] to-[#1B3A2C] p-4 sm:p-5 text-white shadow-sm space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 rounded-md bg-[#F59E0B] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#141E19]">
+                <Crown className="h-3 w-3" aria-hidden="true" />
+                {lang === 'sr' ? 'Generalni sponzor' : 'General Sponsor'}
+              </span>
+              <span className="font-semibold text-[#FDE68A]">
+                {[
+                  activeGeneralSponsor.city,
+                  activeGeneralSponsor.countryCode
+                    ? getLocalizedCountryName(activeGeneralSponsor.countryCode, lang)
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+              {generalSponsors.length > 1 && (
+                <span className="font-mono text-[10px] text-white/70">
+                  {(generalSlideIdx % generalSponsors.length) + 1}/{generalSponsors.length}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5">
+              {generalSponsors.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    aria-label={lang === 'sr' ? 'Prethodni sponzor' : 'Previous sponsor'}
+                    onClick={() =>
+                      setGeneralSlideIdx(
+                        (prev) => (prev - 1 + generalSponsors.length) % generalSponsors.length
+                      )
+                    }
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-white/20 bg-white/10 text-white hover:bg-white/20"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={lang === 'sr' ? 'Sledeći sponzor' : 'Next sponsor'}
+                    onClick={() =>
+                      setGeneralSlideIdx((prev) => (prev + 1) % generalSponsors.length)
+                    }
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-white/20 bg-white/10 text-white hover:bg-white/20"
+                  >
+                    <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </>
+              )}
+              {onOpenSponsorsTab && (
+                <button
+                  type="button"
+                  onClick={onOpenSponsorsTab}
+                  className="inline-flex h-7 items-center gap-1 rounded-lg border border-white/25 bg-white/10 px-2.5 text-[11px] font-semibold text-white hover:bg-white/20"
+                >
+                  <Store className="h-3 w-3" aria-hidden="true" />
+                  {lang === 'sr' ? 'Svi sponzori' : 'All sponsors'}
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-3.5 min-w-0">
+              {activeGeneralSponsor.photoDataUrl ? (
+                <img
+                  src={activeGeneralSponsor.photoDataUrl}
+                  alt={activeGeneralSponsor.name}
+                  referrerPolicy="no-referrer"
+                  className="h-16 w-20 shrink-0 rounded-xl border border-white/20 object-cover bg-white/10"
+                />
+              ) : (
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[#F59E0B] font-display text-lg font-extrabold text-[#141E19]">
+                  {activeGeneralSponsor.name.slice(0, 2).toUpperCase()}
+                </div>
+              )}
+              <div className="min-w-0">
+                <h2 className="font-display text-base sm:text-lg font-bold text-white truncate">
+                  {activeGeneralSponsor.name}
+                </h2>
+                {(activeGeneralSponsor.memberBenefit ||
+                  activeGeneralSponsor.dailyOffer ||
+                  activeGeneralSponsor.shortDescription) && (
+                  <p className="mt-0.5 text-xs sm:text-sm text-white/85 line-clamp-2">
+                    {activeGeneralSponsor.memberBenefit ||
+                      activeGeneralSponsor.dailyOffer ||
+                      activeGeneralSponsor.shortDescription}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {activeGeneralSponsor.phone && (
+                <a
+                  href={`tel:${activeGeneralSponsor.phone.replace(/\s+/g, '')}`}
+                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-white/15 border border-white/25 px-3.5 text-xs font-bold text-white hover:bg-white/25 whitespace-nowrap"
+                >
+                  <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                  {lang === 'sr' ? 'Pozovi' : 'Call'}
+                </a>
+              )}
+              {(() => {
+                const safeUrl = normalizeWebsiteUrl(activeGeneralSponsor.websiteUrl);
+                if (!safeUrl) return null;
+                return (
+                  <a
+                    href={safeUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#F59E0B] px-4 text-xs font-extrabold text-[#141E19] hover:bg-[#D97706] hover:text-white whitespace-nowrap"
+                  >
+                    <span>{lang === 'sr' ? 'Poseti sajt' : 'Visit site'}</span>
+                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  </a>
+                );
+              })()}
+            </div>
+          </div>
+        </section>
+      ) : (
+        <section
+          aria-label={lang === 'sr' ? 'Generalni sponzor — Mali oglasi' : 'General Sponsor — Classifieds'}
+          className="rounded-2xl border border-[#D97706]/35 bg-gradient-to-r from-[#141E19] via-[#134E3A] to-[#1D3B2E] p-4 sm:p-5 text-white shadow-sm"
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#F59E0B] text-[#141E19] shadow-xs">
+                <Crown className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-md bg-[#F59E0B] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#141E19]">
+                    {lang === 'sr' ? 'Generalni sponzor' : 'General Sponsor'}
+                  </span>
+                  <span className="rounded-md bg-white/15 px-2 py-0.5 text-[10px] font-bold text-[#FDE68A]">
+                    {lang === 'sr' ? 'Slobodno mesto' : 'Open slot'}
+                  </span>
+                </div>
+                <h2 className="mt-1.5 font-display text-sm sm:text-base font-bold text-white">
+                  {lang === 'sr'
+                    ? 'Generalni sponzor — Mali oglasi (Kupujem / Prodajem)'
+                    : 'General Sponsor — Classifieds (Buy / Sell)'}
+                </h2>
+                <p className="mt-0.5 text-xs text-white/80">
+                  {lang === 'sr'
+                    ? 'Ekskluzivno mesto na vrhu malih oglasa za glavnog pokrovitelja EuroFishHub zajednice.'
+                    : 'Exclusive top placement in Classifieds for the main patron of the EuroFishHub community.'}
+                </p>
+              </div>
+            </div>
+
+            {onOpenSponsorsTab && (
+              <button
+                type="button"
+                onClick={onOpenSponsorsTab}
+                className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#F59E0B] px-4 text-xs font-extrabold text-[#141E19] hover:bg-[#D97706] hover:text-white whitespace-nowrap"
+              >
+                <Store className="h-3.5 w-3.5" aria-hidden="true" />
+                {lang === 'sr' ? 'Postani generalni sponzor' : 'Become General Sponsor'}
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+
       {/* Header & Controls */}
       <section className="rounded-2xl border border-[#DDE3DA] bg-white p-5 sm:p-6 shadow-xs">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -2022,68 +3116,254 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            {!isSignedIn && (
+            {isSignedIn && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (!hasPremiumAccess && !isAdmin && myInboxThreads.length === 0) {
+                    if (onRequirePremium) {
+                      onRequirePremium(
+                        lang === 'sr'
+                          ? 'Slanje poruka prodavcima i „Moje poruke“ dostupni su uz godišnji Premium nalog.'
+                          : 'Seller messaging and My Messages inbox require an annual Premium membership.'
+                      );
+                    }
+                    return;
+                  }
+                  setShowInboxModal(true);
+                }}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#134E3A]/35 bg-[#EEF2EC] px-3.5 py-2 text-sm font-semibold text-[#134E3A] hover:bg-[#E1EAE0] cursor-pointer"
+              >
+                <Mail className="h-4 w-4" aria-hidden="true" />
+                <span>{lang === 'sr' ? 'Moje poruke' : 'My Messages'}</span>
+                {myInboxThreads.length > 0 && (
+                  <span className="rounded-md bg-[#134E3A] px-1.5 py-0.5 text-[11px] font-bold text-white tabular-nums">
+                    {myInboxThreads.length}
+                  </span>
+                )}
+              </button>
+            )}
+            {!isSignedIn ? (
               <button
                 type="button"
                 onClick={onSignIn}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-4 py-2 text-xs font-semibold text-[#134E3A] hover:bg-[#EEF2EC]"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#134E3A] px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-[#0F3F2F] cursor-pointer"
               >
-                {m.classifieds.signInPrompt}
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                {lang === 'sr'
+                  ? 'Prijavi se da postaviš oglas'
+                  : 'Sign in to post an ad'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  if (showForm && !editingAd) {
+                    setShowForm(false);
+                  } else {
+                    openCreateForm();
+                  }
+                }}
+                className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-white shadow-xs transition-colors ${
+                  atActiveLimit && !(showForm && !editingAd)
+                    ? 'bg-[#5C6B63] hover:bg-[#47554E]'
+                    : 'bg-[#134E3A] hover:bg-[#0F3F2F]'
+                }`}
+              >
+                {showForm && !editingAd ? (
+                  <>
+                    <X className="h-4 w-4" aria-hidden="true" />
+                    {extra.formClose}
+                  </>
+                ) : (
+                  <>
+                    {!hasPremiumAccess && !isAdmin ? (
+                      <Lock className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                    )}
+                    {m.classifieds.newAdBtn}
+                  </>
+                )}
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => {
-                if (showForm && !editingAd) {
-                  setShowForm(false);
-                } else {
-                  openCreateForm();
-                }
-              }}
-              className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-white shadow-xs transition-colors ${
-                atActiveLimit && !(showForm && !editingAd)
-                  ? 'bg-[#5C6B63] hover:bg-[#47554E]'
-                  : 'bg-[#134E3A] hover:bg-[#0F3F2F]'
-              }`}
-            >
-              {showForm && !editingAd ? (
-                <>
-                  <X className="h-4 w-4" aria-hidden="true" />
-                  {extra.formClose}
-                </>
-              ) : (
-                <>
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  {m.classifieds.newAdBtn}
-                </>
-              )}
-            </button>
           </div>
         </div>
 
-        {/* Filters: Type + My Ads + Category + Country + Location + Sort + Search */}
-        <div className="mt-5 flex flex-col gap-3">
+        {!isSignedIn && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#134E3A]/30 bg-[#EEF4F0] px-3.5 py-2.5 text-xs text-[#141E19]">
+            <span>
+              {lang === 'sr'
+                ? 'Možeš slobodno da pregledaš oglase. Za kontakt telefon, poruke prodavcima i postavljanje oglasa potrebna je prijava (30 dana besplatno).'
+                : 'You can freely browse listings. Sign in (30-day free trial) to view phone contacts, message sellers, or post ads.'}
+            </span>
+            <button
+              type="button"
+              onClick={onSignIn}
+              className="rounded-lg bg-[#134E3A] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#0F3F2F] shrink-0 cursor-pointer"
+            >
+              {lang === 'sr' ? 'Prijavi se' : 'Sign in'}
+            </button>
+          </div>
+        )}
+
+        {/* Safe Trading Warning & Active Sponsor Filter Banner */}
+        <div className="mt-4 flex items-start gap-2 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3.5 py-2.5 text-xs text-[#92400E]">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#B45309]" aria-hidden="true" />
+          <p className="leading-snug">{legal.buyerSafetyNotice}</p>
+        </div>
+
+        {sponsorFilter && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#7C3AED]/30 bg-[#F5F3FF] px-3.5 py-2.5 text-xs font-semibold text-[#5B21B6]">
+            <span>
+              {lang === 'sr'
+                ? `Prikazani oglasi sponzora: ${sponsorFilter.name}`
+                : `Showing listings by sponsor: ${sponsorFilter.name}`}
+            </span>
+            {onClearSponsorFilter && (
+              <button
+                type="button"
+                onClick={onClearSponsorFilter}
+                className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-[#5B21B6] border border-[#DDD6FE] hover:bg-[#EDE9FE]"
+              >
+                <X className="h-3 w-3" aria-hidden="true" />
+                {lang === 'sr' ? 'Prikaži sve oglase' : 'Show all listings'}
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Primary Market Bar: Country (with flag, strict 1-country isolation) + Category + Search */}
+        <div className="mt-4 flex flex-col gap-3">
+          <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-12">
+            {/* 1. Strict Single-Country Selector with Flag */}
+            <div className="lg:col-span-4 flex items-center gap-2">
+              {isMultiCountry ? (
+                <div className="flex flex-1 items-center gap-2 rounded-xl border border-[#134E3A]/35 bg-[#ECFDF5]/60 px-3 transition-colors focus-within:border-[#134E3A] focus-within:bg-white">
+                  <span className="text-base leading-none shrink-0" aria-hidden="true">
+                    {getCountryFlag(countryFilter)}
+                  </span>
+                  <select
+                    aria-label={market.countrySelectLabel}
+                    value={countryFilter}
+                    onChange={(e) => {
+                      setCountryFilter(e.target.value);
+                      setUserPickedCountry(true);
+                      setRegionFilter('ALL');
+                      setLockedCrossNotice(false);
+                    }}
+                    className="min-h-[44px] w-full bg-transparent py-2 pr-1 text-xs sm:text-sm font-bold text-[#134E3A] focus:outline-none"
+                  >
+                    {enabledCountries.map((cItem) => (
+                      <option key={cItem.code} value={cItem.code}>
+                        {getCountryFlag(cItem.code)} {cItem.names[lang] || cItem.names.en} ({cItem.code})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div
+                  aria-label={market.countrySelectLabel}
+                  className="inline-flex min-h-[44px] flex-1 items-center justify-between gap-2 rounded-xl border border-[#134E3A]/30 bg-[#ECFDF5]/60 px-3 text-xs sm:text-sm font-bold text-[#134E3A]"
+                >
+                  <span className="inline-flex items-center gap-2 truncate">
+                    <span className="text-base leading-none" aria-hidden="true">
+                      {getCountryFlag(countryFilter)}
+                    </span>
+                    <span className="truncate">
+                      {getLocalizedCountryName(countryFilter, lang) || countryFilter}
+                    </span>
+                  </span>
+                  <Lock className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
+                </div>
+              )}
+
+              {isMultiCountry && countryFilter !== homeCountryCode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCountryFilter(homeCountryCode);
+                    setUserPickedCountry(false);
+                    setRegionFilter('ALL');
+                  }}
+                  title={market.backToHomeCountry(
+                    getCountryFlag(homeCountryCode),
+                    getLocalizedCountryName(homeCountryCode, lang) || homeCountryCode
+                  )}
+                  className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-2.5 text-xs font-semibold text-[#134E3A] transition-colors hover:bg-[#EEF2EC]"
+                >
+                  <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="hidden sm:inline">{getCountryFlag(homeCountryCode)}</span>
+                </button>
+              )}
+            </div>
+
+            {/* 2. Language-Independent Category Selector */}
+            <div className="lg:col-span-3 flex items-center gap-2 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 focus-within:border-[#134E3A] focus-within:bg-white">
+              <Layers className="h-4 w-4 text-[#134E3A] shrink-0" aria-hidden="true" />
+              <select
+                aria-label={upg.categoryLabel}
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value as 'ALL' | ClassifiedAdCategory)}
+                className="min-h-[44px] w-full bg-transparent py-2 pr-1 text-xs sm:text-sm font-semibold text-[#141E19] focus:outline-none"
+              >
+                <option value="ALL">{upg.allCategoriesOption}</option>
+                {CATEGORY_ORDER.map((catKey) => (
+                  <option key={catKey} value={catKey}>
+                    {upg.categories[catKey]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* 3. Item / Brand / City Search */}
+            <div className="lg:col-span-5 relative">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5C6B63]"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={market.searchPlaceholder}
+                className="min-h-[44px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] pl-9 pr-9 py-2 text-sm text-[#141E19] placeholder:text-[#5C6B63] focus:border-[#134E3A] focus:bg-white focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-[#5C6B63] hover:bg-[#EEF2EC] hover:text-[#141E19]"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Secondary Row: Ad Type + My Ads + Region (for selected country) + Smart Filters + GPS + Sort */}
           <div className="flex flex-wrap items-center gap-2">
             <div
               role="group"
               aria-label={m.classifieds.adTypeLabel}
-              className="inline-flex flex-wrap gap-1.5 rounded-xl bg-[#F7F8F5] p-1 border border-[#DDE3DA]"
+              className="inline-flex flex-wrap gap-1 rounded-xl bg-[#F7F8F5] p-1 border border-[#DDE3DA]"
             >
               <button
                 type="button"
                 onClick={() => setFilterType('sve')}
-                className={`min-h-[40px] rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors tabular-nums ${
+                className={`min-h-[38px] rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors tabular-nums ${
                   filterType === 'sve'
                     ? 'bg-[#134E3A] text-white shadow-xs'
                     : 'text-[#47554E] hover:text-[#141E19]'
                 }`}
               >
-                {extra.allAdsCountPrefix} ({ads.length})
+                {extra.allAdsCountPrefix} ({countryBaseAds.length})
               </button>
               <button
                 type="button"
                 onClick={() => setFilterType('prodajem')}
-                className={`min-h-[40px] rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors tabular-nums ${
+                className={`min-h-[38px] rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors tabular-nums ${
                   filterType === 'prodajem'
                     ? 'bg-[#134E3A] text-white shadow-xs'
                     : 'text-[#47554E] hover:text-[#141E19]'
@@ -2094,13 +3374,24 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
               <button
                 type="button"
                 onClick={() => setFilterType('kupujem')}
-                className={`min-h-[40px] rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors tabular-nums ${
+                className={`min-h-[38px] rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors tabular-nums ${
                   filterType === 'kupujem'
                     ? 'bg-[#B45309] text-white shadow-xs'
                     : 'text-[#47554E] hover:text-[#141E19]'
                 }`}
               >
                 {m.classifieds.buyType} ({buyCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilterType('sponzor')}
+                className={`min-h-[38px] rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors tabular-nums ${
+                  filterType === 'sponzor'
+                    ? 'bg-[#7C3AED] text-white shadow-xs'
+                    : 'text-[#47554E] hover:text-[#141E19]'
+                }`}
+              >
+                {getAdTypeLabel('sponzor', lang, m.classifieds.sellType, m.classifieds.buyType)} ({sponsorCount})
               </button>
             </div>
 
@@ -2120,39 +3411,34 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
               </span>
             </button>
 
-            <div className="inline-flex items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-2.5">
-              <Layers className="h-4 w-4 text-[#134E3A] shrink-0" aria-hidden="true" />
-              <select
-                aria-label={upg.categoryLabel}
-                value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value as 'ALL' | ClassifiedAdCategory)}
-                className="min-h-[40px] bg-transparent py-1.5 pr-2 text-xs font-semibold text-[#141E19] focus:outline-none"
-              >
-                <option value="ALL">{upg.allCategoriesOption}</option>
-                {CATEGORY_ORDER.map((catKey) => (
-                  <option key={catKey} value={catKey}>
-                    {upg.categories[catKey]}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <RegionFilterBar
+              countryCode={countryFilter}
+              enabledCountryCodes={enabledCountries.map((c) => c.code)}
+              regionFilter={regionFilter}
+              onChangeRegionFilter={setRegionFilter}
+              myRegion={myRegion}
+              onChangeMyRegion={onChangeMyRegion}
+              isSr={lang === 'sr'}
+            />
 
-            <div className="inline-flex items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-2.5">
-              <Globe2 className="h-4 w-4 text-[#134E3A] shrink-0" aria-hidden="true" />
-              <select
-                aria-label={m.classifieds.countryFilterLabel}
-                value={countryFilter}
-                onChange={(e) => setCountryFilter(e.target.value)}
-                className="min-h-[40px] bg-transparent py-1.5 pr-2 text-xs font-semibold text-[#141E19] focus:outline-none"
-              >
-                <option value="ALL">{m.classifieds.allCountriesOption}</option>
-                {EUROPEAN_COUNTRIES.map((cItem) => (
-                  <option key={cItem.code} value={cItem.code}>
-                    {cItem.names[lang] || cItem.names.en} ({cItem.code})
-                  </option>
-                ))}
-              </select>
-            </div>
+            <button
+              type="button"
+              onClick={() => setShowSmartFilters((v) => !v)}
+              className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                showSmartFilters ||
+                techniqueFilter !== 'ALL' ||
+                conditionFilter !== 'ALL' ||
+                priceModeFilter !== 'ALL' ||
+                deliveryFilter !== 'ALL' ||
+                tradePossibleFilter ||
+                specFilterText.trim()
+                  ? 'border-[#134E3A] bg-[#ECFDF5] text-[#134E3A]'
+                  : 'border-[#DDE3DA] bg-[#F7F8F5] text-[#47554E] hover:bg-[#EEF2EC]'
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{lang === 'sr' ? 'Pametni filteri' : 'Smart filters'}</span>
+            </button>
 
             <button
               type="button"
@@ -2168,30 +3454,14 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
               )}
               <span>{locatingFilter ? contactLoc.locatingBtn : contactLoc.myLocationBtn}</span>
             </button>
-          </div>
 
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="relative flex-1 sm:max-w-md">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5C6B63]"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={m.classifieds.searchPlaceholder}
-                className="min-h-[44px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] pl-9 pr-3 py-2 text-sm text-[#141E19] placeholder:text-[#5C6B63] focus:border-[#134E3A] focus:bg-white focus:outline-none"
-              />
-            </div>
-
-            <div className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-2.5">
+            <div className="inline-flex items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-2.5 ml-auto">
               <ArrowUpDown className="h-4 w-4 text-[#134E3A] shrink-0" aria-hidden="true" />
               <select
                 aria-label={upg.sortLabel}
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as ClassifiedSortOption)}
-                className="min-h-[42px] bg-transparent py-1.5 pr-2 text-xs font-semibold text-[#141E19] focus:outline-none"
+                className="min-h-[40px] bg-transparent py-1.5 pr-2 text-xs font-semibold text-[#141E19] focus:outline-none"
               >
                 <option value="newest">{upg.sortNewest}</option>
                 <option value="price_asc">{upg.sortPriceAsc}</option>
@@ -2199,6 +3469,92 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
               </select>
             </div>
           </div>
+
+          {/* 5 Smart Filters + Fishing Specs Panel */}
+          {showSmartFilters && (
+            <div className="grid grid-cols-1 gap-2.5 rounded-2xl border border-[#DDE3DA] bg-[#F7F8F5] p-3 sm:grid-cols-2 lg:grid-cols-5">
+              <select
+                aria-label={lang === 'sr' ? 'Tehnika ribolova' : 'Fishing technique'}
+                value={techniqueFilter}
+                onChange={(e) => setTechniqueFilter(e.target.value as 'ALL' | ClassifiedTechnique)}
+                className="min-h-[38px] rounded-xl border border-[#DDE3DA] bg-white px-2.5 text-xs font-semibold text-[#141E19]"
+              >
+                <option value="ALL">{lang === 'sr' ? 'Sve tehnike' : 'All techniques'}</option>
+                {TECHNIQUE_ORDER.map((t) => (
+                  <option key={t} value={t}>
+                    {getTechniqueLabel(t, lang)}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label={lang === 'sr' ? 'Stanje opreme' : 'Condition'}
+                value={conditionFilter}
+                onChange={(e) => setConditionFilter(e.target.value as 'ALL' | ClassifiedCondition)}
+                className="min-h-[38px] rounded-xl border border-[#DDE3DA] bg-white px-2.5 text-xs font-semibold text-[#141E19]"
+              >
+                <option value="ALL">{lang === 'sr' ? 'Sva stanja' : 'All conditions'}</option>
+                {CONDITION_ORDER.map((cond) => (
+                  <option key={cond} value={cond}>
+                    {getConditionLabel(cond, lang)}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label={lang === 'sr' ? 'Cena / valuta' : 'Price / currency'}
+                value={priceModeFilter}
+                onChange={(e) =>
+                  setPriceModeFilter(e.target.value as 'ALL' | 'RSD' | 'EUR' | 'NEGOTIABLE')
+                }
+                className="min-h-[38px] rounded-xl border border-[#DDE3DA] bg-white px-2.5 text-xs font-semibold text-[#141E19]"
+              >
+                <option value="ALL">{lang === 'sr' ? 'Sve cene (RSD / EUR)' : 'All prices'}</option>
+                <option value="RSD">RSD</option>
+                <option value="EUR">EUR (€)</option>
+                <option value="NEGOTIABLE">{extra.negotiable}</option>
+              </select>
+
+              <select
+                aria-label={lang === 'sr' ? 'Preuzimanje / dostava' : 'Delivery'}
+                value={deliveryFilter}
+                onChange={(e) => setDeliveryFilter(e.target.value as 'ALL' | ClassifiedDeliveryMethod)}
+                className="min-h-[38px] rounded-xl border border-[#DDE3DA] bg-white px-2.5 text-xs font-semibold text-[#141E19]"
+              >
+                <option value="ALL">{lang === 'sr' ? 'Sve dostave' : 'All delivery options'}</option>
+                {DELIVERY_ORDER.map((d) => (
+                  <option key={d} value={d}>
+                    {getDeliveryLabel(d, lang)}
+                  </option>
+                ))}
+              </select>
+
+              <input
+                type="text"
+                value={specFilterText}
+                onChange={(e) => setSpecFilterText(e.target.value)}
+                placeholder={lang === 'sr' ? 'Dužina / gramaža / mašinica (npr. 3.6m, 4000)' : 'Rod length / weight / reel size'}
+                className="min-h-[38px] rounded-xl border border-[#DDE3DA] bg-white px-2.5 text-xs text-[#141E19]"
+              />
+
+              <label
+                className={`sm:col-span-2 lg:col-span-5 inline-flex min-h-[38px] cursor-pointer items-center gap-2 self-start rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors select-none ${
+                  tradePossibleFilter
+                    ? 'border-[#0369A1] bg-[#E0F2FE] text-[#0369A1]'
+                    : 'border-[#DDE3DA] bg-white text-[#47554E] hover:border-[#0369A1]/50'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={tradePossibleFilter}
+                  onChange={(e) => setTradePossibleFilter(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-[#0369A1] cursor-pointer"
+                />
+                <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{market.tradeFilterOnlyLabel}</span>
+              </label>
+            </div>
+          )}
         </div>
 
         {/* Legal Rules & Safe-Harbor Compliance Toggle */}
@@ -2294,7 +3650,7 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
       </section>
 
       {/* Create / Edit Ad Form */}
-      {showForm && (
+      {isSignedIn && showForm && (
         <section className="rounded-2xl border border-[#134E3A]/30 bg-white p-5 sm:p-6 shadow-xs">
           <div className="flex items-center justify-between gap-3 border-b border-[#DDE3DA] pb-3">
             <h2 className="font-display text-lg font-bold text-[#141E19]">
@@ -2319,11 +3675,11 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
                 <span className="block text-xs font-semibold uppercase tracking-wider text-[#5C6B63]">
                   {m.classifieds.adTypeLabel}
                 </span>
-                <div className="mt-1.5 grid grid-cols-2 gap-2">
+                <div className="mt-1.5 grid grid-cols-3 gap-2">
                   <button
                     type="button"
                     onClick={() => setAdType('prodajem')}
-                    className={`min-h-[44px] rounded-xl border px-4 py-2 text-sm font-bold transition-colors ${
+                    className={`min-h-[42px] rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
                       adType === 'prodajem'
                         ? 'border-[#134E3A] bg-[#134E3A] text-white'
                         : 'border-[#DDE3DA] bg-[#F7F8F5] text-[#47554E] hover:bg-[#EEF2EC]'
@@ -2334,7 +3690,7 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setAdType('kupujem')}
-                    className={`min-h-[44px] rounded-xl border px-4 py-2 text-sm font-bold transition-colors ${
+                    className={`min-h-[42px] rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
                       adType === 'kupujem'
                         ? 'border-[#B45309] bg-[#B45309] text-white'
                         : 'border-[#DDE3DA] bg-[#F7F8F5] text-[#47554E] hover:bg-[#FEF3C7]/40'
@@ -2342,28 +3698,66 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
                   >
                     {m.classifieds.buyType}
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setAdType('sponzor')}
+                    className={`min-h-[42px] rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
+                      adType === 'sponzor'
+                        ? 'border-[#7C3AED] bg-[#7C3AED] text-white'
+                        : 'border-[#DDE3DA] bg-[#F7F8F5] text-[#47554E] hover:bg-[#F5F3FF]'
+                    }`}
+                  >
+                    {getAdTypeLabel('sponzor', lang, m.classifieds.sellType, m.classifieds.buyType)}
+                  </button>
                 </div>
               </div>
 
-              <div>
-                <label
-                  htmlFor="ad-category"
-                  className="block text-xs font-semibold uppercase tracking-wider text-[#5C6B63]"
-                >
-                  {upg.categoryLabel}
-                </label>
-                <select
-                  id="ad-category"
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value as ClassifiedAdCategory)}
-                  className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3.5 py-2 text-sm font-semibold text-[#141E19] focus:border-[#134E3A] focus:bg-white focus:outline-none"
-                >
-                  {CATEGORY_ORDER.map((catKey) => (
-                    <option key={catKey} value={catKey}>
-                      {upg.categories[catKey]}
-                    </option>
-                  ))}
-                </select>
+              {/* Fast Essential Row: Category + Brand */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="ad-category"
+                    className="block text-xs font-semibold uppercase tracking-wider text-[#5C6B63]"
+                  >
+                    {upg.categoryLabel}
+                  </label>
+                  <select
+                    id="ad-category"
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value as ClassifiedAdCategory)}
+                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-2.5 py-2 text-xs sm:text-sm font-semibold text-[#141E19] focus:border-[#134E3A] focus:bg-white focus:outline-none"
+                  >
+                    {CATEGORY_ORDER.map((catKey) => (
+                      <option key={catKey} value={catKey}>
+                        {upg.categories[catKey]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="ad-brand"
+                    className="block text-xs font-semibold uppercase tracking-wider text-[#5C6B63]"
+                  >
+                    {market.brandLabel}
+                  </label>
+                  <input
+                    id="ad-brand"
+                    type="text"
+                    list="fishing-brand-suggestions"
+                    maxLength={60}
+                    value={brand}
+                    onChange={(e) => setBrand(e.target.value)}
+                    placeholder={market.brandPlaceholder}
+                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3.5 py-2 text-sm text-[#141E19] focus:border-[#134E3A] focus:bg-white focus:outline-none"
+                  />
+                  <datalist id="fishing-brand-suggestions">
+                    {POPULAR_FISHING_BRANDS.map((b) => (
+                      <option key={b} value={b} />
+                    ))}
+                  </datalist>
+                </div>
               </div>
 
               <div>
@@ -2386,12 +3780,12 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="sm:col-span-2">
+                <div>
                   <label
                     htmlFor="ad-price"
                     className="block text-xs font-semibold uppercase tracking-wider text-[#5C6B63]"
                   >
-                    {m.classifieds.priceLabel} ({extra.negotiable})
+                    {m.classifieds.priceLabel}
                   </label>
                   <input
                     id="ad-price"
@@ -2399,11 +3793,21 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
                     min={0}
                     max={10000000}
                     step="1"
-                    value={priceInput}
+                    disabled={priceNegotiable}
+                    value={priceNegotiable ? '' : priceInput}
                     onChange={(e) => setPriceInput(e.target.value)}
-                    placeholder="120"
-                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3.5 py-2 text-sm tabular-nums text-[#141E19] focus:border-[#134E3A] focus:bg-white focus:outline-none"
+                    placeholder={priceNegotiable ? extra.negotiable : '120'}
+                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3.5 py-2 text-sm tabular-nums text-[#141E19] disabled:opacity-60 focus:border-[#134E3A] focus:bg-white focus:outline-none"
                   />
+                  <label className="mt-1 inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#47554E] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={priceNegotiable}
+                      onChange={(e) => setPriceNegotiable(e.target.checked)}
+                      className="h-3.5 w-3.5 accent-[#134E3A]"
+                    />
+                    {extra.negotiable}
+                  </label>
                 </div>
                 <div>
                   <label
@@ -2422,12 +3826,30 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
                     <option value="RSD">RSD</option>
                   </select>
                 </div>
+                <div>
+                  <label
+                    htmlFor="ad-phone"
+                    className="block text-xs font-semibold uppercase tracking-wider text-[#5C6B63]"
+                  >
+                    {m.classifieds.phoneLabel}
+                  </label>
+                  <input
+                    id="ad-phone"
+                    type="tel"
+                    required
+                    maxLength={40}
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder={m.classifieds.phonePlaceholder}
+                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3.5 py-2 text-sm tabular-nums text-[#141E19] focus:border-[#134E3A] focus:bg-white focus:outline-none"
+                  />
+                </div>
               </div>
 
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-semibold uppercase tracking-wider text-[#5C6B63]">
-                    {m.classifieds.countryLabel} & {m.classifieds.cityLabel}
+                    {isMultiCountry ? `${m.classifieds.countryLabel} & ${m.classifieds.cityLabel}` : m.classifieds.cityLabel}
                   </span>
                   <button
                     type="button"
@@ -2454,27 +3876,36 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
                   <p className="text-xs font-medium text-[#B45309]">{locationErr}</p>
                 )}
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <div>
-                    <label
-                      htmlFor="ad-country"
-                      className="block text-xs font-semibold uppercase tracking-wider text-[#5C6B63]"
-                    >
-                      {m.classifieds.countryLabel}
-                    </label>
-                    <select
-                      id="ad-country"
-                      value={countryCode}
-                      onChange={(e) => setCountryCode(e.target.value)}
-                      className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 py-2 text-sm font-semibold text-[#141E19] focus:border-[#134E3A] focus:bg-white focus:outline-none"
-                    >
-                      {EUROPEAN_COUNTRIES.map((cItem) => (
-                        <option key={cItem.code} value={cItem.code}>
-                          {cItem.names[lang] || cItem.names.en}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                <div className={`grid grid-cols-1 gap-3 ${isMultiCountry ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+                  {isMultiCountry && (
+                    <div>
+                      <label
+                        htmlFor="ad-country"
+                        className="block text-xs font-semibold uppercase tracking-wider text-[#5C6B63]"
+                      >
+                        {m.classifieds.countryLabel}
+                      </label>
+                      <select
+                        id="ad-country"
+                        value={countryCode}
+                        onChange={(e) => {
+                          const nextCode = e.target.value;
+                          setCountryCode(nextCode);
+                          setAdRegion('');
+                          if (!editingAd) {
+                            setCurrency(nextCode === 'RS' && lang === 'sr' ? 'RSD' : 'EUR');
+                          }
+                        }}
+                        className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 py-2 text-sm font-semibold text-[#141E19] focus:border-[#134E3A] focus:bg-white focus:outline-none"
+                      >
+                        {enabledCountries.map((cItem) => (
+                          <option key={cItem.code} value={cItem.code}>
+                            {getCountryFlag(cItem.code)} {cItem.names[lang] || cItem.names.en}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                   <div>
                     <label
                       htmlFor="ad-city"
@@ -2494,65 +3925,223 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
                   </div>
                   <div>
                     <label
-                      htmlFor="ad-phone"
+                      htmlFor="ad-region"
                       className="block text-xs font-semibold uppercase tracking-wider text-[#5C6B63]"
                     >
-                      {m.classifieds.phoneLabel}
+                      {lang === 'sr' ? 'Region (opciono)' : 'Region (optional)'}
                     </label>
-                    <input
-                      id="ad-phone"
-                      type="tel"
-                      required
-                      maxLength={40}
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder={m.classifieds.phonePlaceholder}
-                      className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3.5 py-2 text-sm tabular-nums text-[#141E19] focus:border-[#134E3A] focus:bg-white focus:outline-none"
-                    />
+                    <select
+                      id="ad-region"
+                      value={adRegion}
+                      onChange={(e) => setAdRegion(e.target.value)}
+                      className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3.5 py-2 text-sm text-[#141E19] focus:border-[#134E3A] focus:bg-white focus:outline-none"
+                    >
+                      <option value="">
+                        {lang === 'sr' ? 'Automatski po gradu' : 'Auto by city'}
+                      </option>
+                      {getRegionsForCountry(countryCode).map((r) => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
+              </div>
 
-                {/* Optional Viber & WhatsApp Contact Toggles */}
-                <div className="rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] p-3">
-                  <span className="block text-xs font-semibold text-[#141E19]">
-                    {contactLoc.messengersLabel}
+              {/* Collapsible Optional Gear Specifications + Messengers */}
+              <div className="rounded-xl border border-[#DDE3DA] bg-[#F7F8F5]">
+                <button
+                  type="button"
+                  onClick={() => setShowOptionalSpecs((prev) => !prev)}
+                  aria-expanded={showOptionalSpecs}
+                  className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs font-semibold text-[#134E3A] hover:bg-[#EEF2EC]/70 rounded-xl transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{market.optionalSpecsToggle}</span>
                   </span>
-                  <p className="mt-0.5 text-[11px] text-[#5C6B63]">
-                    {contactLoc.messengersHint}
-                  </p>
-                  <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
+                  {showOptionalSpecs ? (
+                    <ChevronUp className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  )}
+                </button>
+
+                {showOptionalSpecs && (
+                  <div className="space-y-3 border-t border-[#DDE3DA] p-3.5">
+                    {/* Trade Possible (Moguća zamena) toggle */}
                     <label
-                      className={`inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-xl border px-3.5 py-1.5 text-xs font-bold transition-colors select-none ${
-                        hasViber
-                          ? 'border-[#7360F2] bg-[#7360F2] text-white'
-                          : 'border-[#DDE3DA] bg-white text-[#47554E] hover:border-[#7360F2]/60'
+                      className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 transition-colors select-none ${
+                        tradePossible
+                          ? 'border-[#0369A1] bg-[#E0F2FE]/70'
+                          : 'border-[#DDE3DA] bg-white hover:border-[#0369A1]/45'
                       }`}
                     >
                       <input
                         type="checkbox"
-                        checked={hasViber}
-                        onChange={(e) => setHasViber(e.target.checked)}
-                        className="h-4 w-4 accent-[#7360F2] cursor-pointer"
+                        checked={tradePossible}
+                        onChange={(e) => setTradePossible(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 accent-[#0369A1] cursor-pointer"
                       />
-                      <span>Viber</span>
+                      <span className="space-y-0.5">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#141E19]">
+                          <RefreshCw className="h-3.5 w-3.5 text-[#0369A1] shrink-0" aria-hidden="true" />
+                          <span>{market.tradePossibleLabel}</span>
+                        </span>
+                        <span className="block text-[11px] text-[#5C6B63]">
+                          {market.tradePossibleHint}
+                        </span>
+                      </span>
                     </label>
-                    <label
-                      className={`inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-xl border px-3.5 py-1.5 text-xs font-bold transition-colors select-none ${
-                        hasWhatsApp
-                          ? 'border-[#16A34A] bg-[#16A34A] text-white'
-                          : 'border-[#DDE3DA] bg-white text-[#47554E] hover:border-[#16A34A]/60'
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={hasWhatsApp}
-                        onChange={(e) => setHasWhatsApp(e.target.checked)}
-                        className="h-4 w-4 accent-[#16A34A] cursor-pointer"
-                      />
-                      <span>WhatsApp</span>
-                    </label>
+
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                      <div>
+                        <label
+                          htmlFor="ad-technique"
+                          className="block text-[11px] font-semibold text-[#5C6B63]"
+                        >
+                          {lang === 'sr' ? 'Tehnika' : 'Technique'}
+                        </label>
+                        <select
+                          id="ad-technique"
+                          value={technique}
+                          onChange={(e) => setTechnique(e.target.value as ClassifiedTechnique)}
+                          className="mt-1 min-h-[38px] w-full rounded-xl border border-[#DDE3DA] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#141E19]"
+                        >
+                          {TECHNIQUE_ORDER.map((t) => (
+                            <option key={t} value={t}>
+                              {getTechniqueLabel(t, lang)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="ad-condition"
+                          className="block text-[11px] font-semibold text-[#5C6B63]"
+                        >
+                          {lang === 'sr' ? 'Stanje' : 'Condition'}
+                        </label>
+                        <select
+                          id="ad-condition"
+                          value={condition}
+                          onChange={(e) => setCondition(e.target.value as ClassifiedCondition)}
+                          className="mt-1 min-h-[38px] w-full rounded-xl border border-[#DDE3DA] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#141E19]"
+                        >
+                          {CONDITION_ORDER.map((cond) => (
+                            <option key={cond} value={cond}>
+                              {getConditionLabel(cond, lang)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="ad-delivery"
+                          className="block text-[11px] font-semibold text-[#5C6B63]"
+                        >
+                          {lang === 'sr' ? 'Dostava' : 'Delivery'}
+                        </label>
+                        <select
+                          id="ad-delivery"
+                          value={deliveryMethod}
+                          onChange={(e) => setDeliveryMethod(e.target.value as ClassifiedDeliveryMethod)}
+                          className="mt-1 min-h-[38px] w-full rounded-xl border border-[#DDE3DA] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#141E19]"
+                        >
+                          {DELIVERY_ORDER.map((d) => (
+                            <option key={d} value={d}>
+                              {getDeliveryLabel(d, lang)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-[#5C6B63]">
+                          {lang === 'sr' ? 'Dužina štapa (opc.)' : 'Rod length (opt.)'}
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={30}
+                          value={rodLength}
+                          onChange={(e) => setRodLength(e.target.value)}
+                          placeholder="npr. 3.60 m"
+                          className="mt-1 min-h-[38px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-xs text-[#141E19]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-[#5C6B63]">
+                          {lang === 'sr' ? 'Gramaža / akcija (opc.)' : 'Casting weight (opt.)'}
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={30}
+                          value={castingWeight}
+                          onChange={(e) => setCastingWeight(e.target.value)}
+                          placeholder="npr. 30-80g / 3.5lb"
+                          className="mt-1 min-h-[38px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-xs text-[#141E19]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-[#5C6B63]">
+                          {lang === 'sr' ? 'Veličina mašinice (opc.)' : 'Reel size (opt.)'}
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={30}
+                          value={reelSize}
+                          onChange={(e) => setReelSize(e.target.value)}
+                          placeholder="npr. 4000 / 10000"
+                          className="mt-1 min-h-[38px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-xs text-[#141E19]"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-[#DDE3DA] bg-white p-3">
+                      <span className="block text-xs font-semibold text-[#141E19]">
+                        {contactLoc.messengersLabel}
+                      </span>
+                      <p className="mt-0.5 text-[11px] text-[#5C6B63]">
+                        {contactLoc.messengersHint}
+                      </p>
+                      <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
+                        <label
+                          className={`inline-flex min-h-[38px] cursor-pointer items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors select-none ${
+                            hasViber
+                              ? 'border-[#7360F2] bg-[#7360F2] text-white'
+                              : 'border-[#DDE3DA] bg-[#F7F8F5] text-[#47554E] hover:border-[#7360F2]/60'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={hasViber}
+                            onChange={(e) => setHasViber(e.target.checked)}
+                            className="h-4 w-4 accent-[#7360F2] cursor-pointer"
+                          />
+                          <span>Viber</span>
+                        </label>
+                        <label
+                          className={`inline-flex min-h-[38px] cursor-pointer items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors select-none ${
+                            hasWhatsApp
+                              ? 'border-[#16A34A] bg-[#16A34A] text-white'
+                              : 'border-[#DDE3DA] bg-[#F7F8F5] text-[#47554E] hover:border-[#16A34A]/60'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={hasWhatsApp}
+                            onChange={(e) => setHasWhatsApp(e.target.checked)}
+                            className="h-4 w-4 accent-[#16A34A] cursor-pointer"
+                          />
+                          <span>WhatsApp</span>
+                        </label>
+                      </div>
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
             </div>
 
@@ -2760,6 +4349,103 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
         </section>
       )}
 
+      {/* Smart Glowing Cross-Country Match Strip */}
+      {crossCountryMatches.length > 0 && (
+        <section
+          aria-live="polite"
+          className="rounded-2xl border border-[#134E3A]/35 bg-gradient-to-r from-[#ECFDF5] via-[#F7FBF8] to-[#FEF9EC] px-4 py-3.5 shadow-[0_0_24px_rgba(19,78,58,0.14)] ring-1 ring-[#134E3A]/10"
+        >
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2.5">
+              <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#134E3A] text-[#FDE68A] shadow-xs">
+                {isMultiCountry ? (
+                  <Sparkles className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+              </span>
+              <div className="space-y-0.5">
+                <p className="text-xs sm:text-sm font-bold text-[#141E19]">
+                  {isMultiCountry ? market.crossCountryTitle : market.crossCountryLockedTitle}
+                </p>
+                <p className="text-[11px] text-[#47554E]">
+                  {isMultiCountry ? market.crossCountrySwitchHint : market.crossCountryLockedHint}
+                </p>
+              </div>
+            </div>
+
+            {isMultiCountry && countryFilter !== homeCountryCode && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCountryFilter(homeCountryCode);
+                  setUserPickedCountry(false);
+                  setRegionFilter('ALL');
+                }}
+                className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 self-start sm:self-auto rounded-lg border border-[#DDE3DA] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#134E3A] hover:bg-[#EEF2EC]"
+              >
+                <RotateCcw className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>
+                  {market.backToHomeCountry(
+                    getCountryFlag(homeCountryCode),
+                    getLocalizedCountryName(homeCountryCode, lang) || homeCountryCode
+                  )}
+                </span>
+              </button>
+            )}
+          </div>
+
+          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+            {crossCountryMatches.map((match) =>
+              isMultiCountry ? (
+                <button
+                  key={match.code}
+                  type="button"
+                  onClick={() => {
+                    setCountryFilter(match.code);
+                    setUserPickedCountry(true);
+                    setRegionFilter('ALL');
+                    setLockedCrossNotice(false);
+                  }}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#134E3A]/30 bg-white px-3 py-1.5 text-xs font-bold text-[#141E19] shadow-xs transition-all hover:border-[#134E3A] hover:bg-[#134E3A] hover:text-white"
+                >
+                  <span className="text-sm leading-none" aria-hidden="true">
+                    {match.flag}
+                  </span>
+                  <span>{match.name}</span>
+                  <span className="rounded-md bg-[#ECFDF5] px-1.5 py-0.5 text-[11px] font-extrabold text-[#134E3A] tabular-nums">
+                    {match.count}
+                  </span>
+                </button>
+              ) : (
+                <button
+                  key={match.code}
+                  type="button"
+                  onClick={() => setLockedCrossNotice(true)}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#D97706]/35 bg-white/90 px-3 py-1.5 text-xs font-semibold text-[#47554E] transition-colors hover:border-[#D97706]"
+                >
+                  <Lock className="h-3 w-3 text-[#B45309] shrink-0" aria-hidden="true" />
+                  <span className="text-sm leading-none" aria-hidden="true">
+                    {match.flag}
+                  </span>
+                  <span>{match.name}</span>
+                  <span className="rounded-md bg-[#FEF3C7] px-1.5 py-0.5 text-[11px] font-bold text-[#92400E] tabular-nums">
+                    {match.count}
+                  </span>
+                </button>
+              )
+            )}
+          </div>
+
+          {!isMultiCountry && lockedCrossNotice && (
+            <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-[#92400E]">
+              <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{market.crossCountryLockedHint}</span>
+            </p>
+          )}
+        </section>
+      )}
+
       {/* Ads Grid */}
       {filteredAds.length === 0 ? (
         <section className="rounded-2xl border border-dashed border-[#DDE3DA] bg-white p-10 text-center">
@@ -2767,7 +4453,9 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
           <h2 className="mt-3 font-display text-lg font-bold text-[#141E19]">
             {m.classifieds.emptyState}
           </h2>
-          <p className="mt-1 text-sm text-[#5C6B63]">{extra.emptyFilterHint}</p>
+          <p className="mt-1 text-sm text-[#5C6B63]">
+            {crossCountryMatches.length > 0 ? market.emptyOtherCountriesHint : extra.emptyFilterHint}
+          </p>
           {!showForm && (
             <button
               type="button"
@@ -2800,13 +4488,24 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
             const adPhotos = getAdPhotos(ad);
             const activePhotoIndex = Math.min(cardPhotoIdx[ad.id] || 0, Math.max(0, adPhotos.length - 1));
             const activePhotoSrc = adPhotos[activePhotoIndex];
-            const adCategoryLabel = upg.categories[ad.category || 'ostalo'];
+            const adCategoryLabel = upg.categories[normalizeCategory(ad.category)];
+            const daysLeft = getDaysRemaining(ad);
+            const isExpired = daysLeft !== null && daysLeft <= 0;
+            const isPendingApproval = ad.approvalStatus === 'pending';
+            const isRejectedApproval = ad.approvalStatus === 'rejected';
+            const ratingCount = ad.sellerRatingCount || 0;
+            const avgRating =
+              ratingCount > 0 && typeof ad.sellerRatingSum === 'number'
+                ? Number((ad.sellerRatingSum / ratingCount).toFixed(1))
+                : null;
 
             return (
               <article
                 key={ad.id}
                 className={`flex flex-col overflow-hidden rounded-2xl border bg-white shadow-xs transition-shadow hover:shadow-sm ${
-                  ad.isActive ? 'border-[#DDE3DA]' : 'border-[#D97706]/50 opacity-85'
+                  ad.isActive && !isExpired && !isRejectedApproval
+                    ? 'border-[#DDE3DA]'
+                    : 'border-[#D97706]/50 opacity-90'
                 }`}
               >
                 {/* Media header with multi-photo gallery (up to 3 photos) */}
@@ -2839,17 +4538,22 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
                   )}
 
                   <span
-                    className={`absolute left-3 top-3 rounded-lg px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider shadow-xs ${
+                    className={`absolute left-3 top-3 rounded-lg px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider shadow-xs text-white ${
                       ad.adType === 'prodajem'
-                        ? 'bg-[#134E3A] text-white'
-                        : 'bg-[#B45309] text-white'
+                        ? 'bg-[#134E3A]'
+                        : ad.adType === 'kupujem'
+                          ? 'bg-[#B45309]'
+                          : ad.adType === 'menjam'
+                            ? 'bg-[#0369A1]'
+                            : 'bg-[#7C3AED]'
                     }`}
                   >
-                    {ad.adType === 'prodajem' ? m.classifieds.sellType : m.classifieds.buyType}
+                    {getAdTypeLabel(ad.adType, lang, m.classifieds.sellType, m.classifieds.buyType)}
                   </span>
 
-                  <span className="absolute right-3 top-3 rounded-lg bg-[#141E19]/80 px-2.5 py-1 text-[11px] font-semibold text-white">
-                    {countryDisplay}
+                  <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-lg bg-[#141E19]/80 px-2.5 py-1 text-[11px] font-semibold text-white">
+                    <span aria-hidden="true">{getCountryFlag(ad.countryCode || 'RS')}</span>
+                    <span>{countryDisplay}</span>
                   </span>
 
                   {adPhotos.length > 1 && (
@@ -2904,9 +4608,9 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
                     </>
                   )}
 
-                  {!ad.isActive && (
-                    <span className="absolute bottom-3 right-3 rounded-lg bg-[#141E19]/85 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-white">
-                      {m.classifieds.inactiveBadge}
+                  {(!ad.isActive || isExpired) && (
+                    <span className="absolute bottom-3 right-3 rounded-lg bg-[#991B1B]/90 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-white">
+                      {isExpired ? (lang === 'sr' ? 'Istekao' : 'Expired') : m.classifieds.inactiveBadge}
                     </span>
                   )}
                 </div>
@@ -2915,39 +4619,91 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
                 <div className="flex flex-1 flex-col p-4">
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="text-lg font-bold tracking-tight text-[#134E3A] tabular-nums">
-                      {formatAdPrice(ad.priceRsd, ad.currency)}
+                      {ad.priceNegotiable ? extra.negotiable : formatAdPrice(ad.priceRsd, ad.currency)}
                     </span>
-                    <div className="flex items-center gap-2 text-[11px] font-medium text-[#5C6B63]">
-                      {ad.createdAtLabel && <span>{ad.createdAtLabel}</span>}
-                      {(() => {
-                        const expMs = ad.expiresAtIso
-                          ? Date.parse(ad.expiresAtIso)
-                          : ad.createdAtIso
-                            ? Date.parse(ad.createdAtIso) + 30 * 24 * 60 * 60 * 1000
-                            : NaN;
-                        if (Number.isNaN(expMs)) return null;
-                        const daysLeft = Math.ceil((expMs - Date.now()) / (24 * 60 * 60 * 1000));
-                        if (daysLeft <= 0) return null;
-                        return (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-[#F7F8F5] border border-[#DDE3DA] px-1.5 py-0.5 text-[10px] font-semibold text-[#47554E] tabular-nums">
-                            <Clock className="h-3 w-3 text-[#134E3A]" aria-hidden="true" />
-                            <span>
-                              {daysLeft <= 1
-                                ? rulesAck.expiresToday
-                                : rulesAck.expiresInDays(Math.min(30, daysLeft))}
-                            </span>
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 text-[11px] font-medium text-[#5C6B63]">
+                      {isPendingApproval ? (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-[#FEF3C7] border border-[#F59E0B]/40 px-1.5 py-0.5 text-[10px] font-bold text-[#92400E]">
+                          <Clock className="h-3 w-3" aria-hidden="true" />
+                          {lang === 'sr' ? 'Čeka odobrenje' : 'Pending approval'}
+                        </span>
+                      ) : isExpired ? (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-[#FEE2E2] px-1.5 py-0.5 text-[10px] font-bold text-[#991B1B]">
+                          {lang === 'sr' ? 'Istekao' : 'Expired'}
+                        </span>
+                      ) : daysLeft !== null && daysLeft > 0 ? (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-[#ECFDF5] border border-[#A7F3D0] px-1.5 py-0.5 text-[10px] font-bold text-[#065F46] tabular-nums">
+                          <Clock className="h-3 w-3 text-[#059669]" aria-hidden="true" />
+                          <span>
+                            {lang === 'sr'
+                              ? `Aktivan · još ${Math.min(30, daysLeft)} d.`
+                              : `Active · ${Math.min(30, daysLeft)}d left`}
                           </span>
-                        );
-                      })()}
+                        </span>
+                      ) : null}
                     </div>
                   </div>
 
-                  <div className="mt-1.5 flex items-center gap-1.5">
+                  {/* Category + Brand + Smart Metadata Badges */}
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                     <span className="inline-flex items-center gap-1 rounded-md border border-[#DDE3DA] bg-[#F7F8F5] px-2 py-0.5 text-[11px] font-semibold text-[#134E3A]">
                       <Layers className="h-3 w-3 shrink-0" aria-hidden="true" />
                       <span>{adCategoryLabel}</span>
                     </span>
+                    {ad.brand && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery(ad.brand || '')}
+                        title={market.brandFilterTip}
+                        className="inline-flex items-center gap-1 rounded-md border border-[#134E3A]/30 bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-bold text-[#134E3A] hover:bg-[#134E3A] hover:text-white transition-colors"
+                      >
+                        <Tag className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                        <span>{ad.brand}</span>
+                      </button>
+                    )}
+                    {(ad.tradePossible || ad.adType === 'menjam') && (
+                      <span className="inline-flex items-center gap-1 rounded-md border border-[#0369A1]/30 bg-[#E0F2FE] px-2 py-0.5 text-[11px] font-bold text-[#0369A1]">
+                        <RefreshCw className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                        <span>{market.tradePossibleLabel}</span>
+                      </span>
+                    )}
+                    {ad.technique && (
+                      <span className="rounded-md bg-[#EEF2EC] px-2 py-0.5 text-[10px] font-semibold text-[#141E19]">
+                        {getTechniqueLabel(ad.technique, lang)}
+                      </span>
+                    )}
+                    {ad.condition && (
+                      <span className="rounded-md bg-[#F7F8F5] border border-[#DDE3DA] px-2 py-0.5 text-[10px] font-semibold text-[#47554E]">
+                        {getConditionLabel(ad.condition, lang)}
+                      </span>
+                    )}
+                    {ad.deliveryMethod && (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-[#F7F8F5] px-2 py-0.5 text-[10px] font-medium text-[#5C6B63]">
+                        <Truck className="h-3 w-3" aria-hidden="true" />
+                        {getDeliveryLabel(ad.deliveryMethod, lang)}
+                      </span>
+                    )}
                   </div>
+
+                  {(ad.rodLength || ad.castingWeight || ad.reelSize) && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-[#3F4D45]">
+                      {ad.rodLength && (
+                        <span className="rounded bg-[#F0F7F4] px-1.5 py-0.5">
+                          {lang === 'sr' ? 'Dužina:' : 'Length:'} <strong>{ad.rodLength}</strong>
+                        </span>
+                      )}
+                      {ad.castingWeight && (
+                        <span className="rounded bg-[#F0F7F4] px-1.5 py-0.5">
+                          {lang === 'sr' ? 'Gramaža:' : 'Weight:'} <strong>{ad.castingWeight}</strong>
+                        </span>
+                      )}
+                      {ad.reelSize && (
+                        <span className="rounded bg-[#F0F7F4] px-1.5 py-0.5">
+                          {lang === 'sr' ? 'Mašinica:' : 'Reel:'} <strong>{ad.reelSize}</strong>
+                        </span>
+                      )}
+                    </div>
+                  )}
 
                   <h3 className="mt-1.5 font-display text-base font-bold leading-snug text-[#141E19]">
                     {ad.title}
@@ -2957,70 +4713,221 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
                     {ad.description}
                   </p>
 
-                  <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#5C6B63]">
-                    <span className="inline-flex items-center gap-1 font-medium text-[#141E19]">
-                      <MapPin className="h-3.5 w-3.5 text-[#134E3A]" aria-hidden="true" />
-                      {[ad.city, countryDisplay].filter(Boolean).join(', ')}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span>{ad.authorName}</span>
-                    {ad.ownerId === 'local' && (
-                      <>
-                        <span aria-hidden="true">·</span>
+                  {/* Location + Author + Verified Member + Seller Rating */}
+                  <div className="mt-3 space-y-1.5 text-xs text-[#5C6B63]">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="inline-flex items-center gap-1 font-medium text-[#141E19]">
+                        <MapPin className="h-3.5 w-3.5 text-[#134E3A]" aria-hidden="true" />
+                        {[ad.city, isMultiCountry ? countryDisplay : undefined].filter(Boolean).join(', ') || countryDisplay}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-semibold text-[#141E19]">{ad.authorName}</span>
+                      {(ad.verifiedMember || (ad.ownerId !== 'local' && ad.legalDeclarationAccepted)) && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-[#ECFDF5] border border-[#A7F3D0] px-1.5 py-0.5 text-[10px] font-bold text-[#065F46]">
+                          <Award className="h-3 w-3 text-[#059669]" aria-hidden="true" />
+                          {lang === 'sr' ? 'Verifikovan član' : 'Verified member'}
+                        </span>
+                      )}
+                      {ad.ownerId === 'local' && (
                         <span className="font-semibold text-[#B45309]">{extra.localAdBadge}</span>
-                      </>
-                    )}
+                      )}
+                    </div>
+
+                    {/* Seller Rating Row */}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#47554E] tabular-nums">
+                        <Star className="h-3.5 w-3.5 fill-[#F59E0B] text-[#F59E0B]" aria-hidden="true" />
+                        {avgRating !== null
+                          ? `${avgRating}/5 (${ratingCount})`
+                          : lang === 'sr'
+                            ? 'Bez ocena prodavca'
+                            : 'No seller ratings yet'}
+                      </span>
+                      {onRateSeller && isSignedIn && !isOwner && ad.ownerId !== 'local' && (
+                        <div className="inline-flex items-center gap-0.5">
+                          {[1, 2, 3, 4, 5].map((star) => (
+                            <button
+                              key={star}
+                              type="button"
+                              disabled={ratingBusyId === ad.id}
+                              onClick={async () => {
+                                setRatingBusyId(ad.id);
+                                try {
+                                  await onRateSeller(ad, star);
+                                } finally {
+                                  setRatingBusyId(null);
+                                }
+                              }}
+                              title={`${lang === 'sr' ? 'Oceni prodavca' : 'Rate seller'}: ${star}/5`}
+                              className="p-0.5 text-[#D1D5DB] hover:text-[#F59E0B] disabled:opacity-50"
+                            >
+                              <Star className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </div>
+
+                  {/* Renew Ad button for Expired / Expiring Ads (Owner / Admin) */}
+                  {canManage && (isExpired || !ad.isActive) && onRenewAd && (
+                    <button
+                      type="button"
+                      disabled={renewBusyId === ad.id}
+                      onClick={async () => {
+                        setRenewBusyId(ad.id);
+                        try {
+                          await onRenewAd(ad);
+                        } finally {
+                          setRenewBusyId(null);
+                        }
+                      }}
+                      className="mt-3 inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#B45309] px-3 text-xs font-bold text-white hover:bg-[#92400E] disabled:opacity-60"
+                    >
+                      <RefreshCw className={`h-3.5 w-3.5 ${renewBusyId === ad.id ? 'animate-spin' : ''}`} aria-hidden="true" />
+                      {lang === 'sr' ? 'Obnovi oglas (+30 dana)' : 'Renew listing (+30 days)'}
+                    </button>
+                  )}
+
+                  {/* Admin Quick Approve / Reject for pending classifieds */}
+                  {isAdmin && isPendingApproval && onModerateAd && (
+                    <div className="mt-2.5 flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onModerateAd(ad.id, 'approved')}
+                        className="inline-flex flex-1 min-h-[36px] items-center justify-center gap-1 rounded-xl bg-[#134E3A] px-2.5 text-xs font-bold text-white hover:bg-[#0F3F2F]"
+                      >
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                        {lang === 'sr' ? 'Odobri oglas' : 'Approve ad'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onModerateAd(ad.id, 'rejected')}
+                        className="inline-flex min-h-[36px] items-center justify-center rounded-xl border border-[#FCA5A5] bg-white px-3 text-xs font-bold text-[#991B1B] hover:bg-[#FEF2F2]"
+                      >
+                        {lang === 'sr' ? 'Odbij' : 'Reject'}
+                      </button>
+                    </div>
+                  )}
 
                   {/* Contact + Direct Messages + Manage Footer */}
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#DDE3DA] pt-3">
-                    <a
-                      href={telHref}
-                      className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#134E3A] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0F3F2F] tabular-nums"
-                    >
-                      <Phone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span className="truncate">{ad.phone}</span>
-                    </a>
+                    {(() => {
+                      const canRevealContact = Boolean((isSignedIn && hasPremiumAccess) || isOwner || isAdmin);
+                      const isPhoneRevealed = isOwner || Boolean(revealedPhoneIds[ad.id]);
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMsgError(null);
-                        setMsgModalAd(ad);
-                      }}
-                      className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#134E3A]/35 bg-[#EEF2EC] px-3 py-2 text-xs font-semibold text-[#134E3A] hover:bg-[#E1EAE0] whitespace-nowrap"
-                    >
-                      <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>
-                        {m.classifieds.messagesBtn}
-                        {msgCount > 0 ? ` (${msgCount})` : ''}
-                      </span>
-                    </button>
+                      if (!canRevealContact) {
+                        return (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!isSignedIn) {
+                                  onSignIn();
+                                } else if (onRequirePremium) {
+                                  onRequirePremium(
+                                    lang === 'sr'
+                                      ? 'Aktiviraj godišnji Premium da vidiš pun broj telefona prodavca (zaštita od spama).'
+                                      : 'Activate annual Premium to reveal the full seller phone number (anti-spam protection).'
+                                  );
+                                }
+                              }}
+                              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl border border-[#D97706]/40 bg-[#FFFBEB] px-3 py-2 text-xs font-semibold text-[#92400E] hover:bg-[#FEF3C7] tabular-nums"
+                            >
+                              <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              <span className="truncate">
+                                {maskPhoneNumber(ad.phone)} ·{' '}
+                                {lang === 'sr' ? 'Premium' : 'Premium'}
+                              </span>
+                            </button>
 
-                    {(ad.hasViber || ad.hasWhatsApp) && intlDigits && (
-                      <div className="flex w-full flex-wrap items-center gap-2">
-                        {ad.hasViber && (
-                          <a
-                            href={viberHref}
-                            className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#7360F2] px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-[#5E4BD8]"
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!isSignedIn) {
+                                  onSignIn();
+                                } else if (onRequirePremium) {
+                                  onRequirePremium(
+                                    lang === 'sr'
+                                      ? 'Slanje direktnih poruka prodavcu dostupno je uz godišnji Premium nalog.'
+                                      : 'Sending direct messages to sellers requires an annual Premium membership.'
+                                  );
+                                }
+                              }}
+                              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 py-2 text-xs font-semibold text-[#47554E] hover:bg-[#EEF2EC] whitespace-nowrap"
+                            >
+                              <Lock className="h-3.5 w-3.5 shrink-0 text-[#B45309]" aria-hidden="true" />
+                              <span>{lang === 'sr' ? 'Pošalji poruku' : 'Message seller'}</span>
+                            </button>
+                          </>
+                        );
+                      }
+
+                      return (
+                        <>
+                          {!isPhoneRevealed ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setRevealedPhoneIds((prev) => ({ ...prev, [ad.id]: true }))
+                              }
+                              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#134E3A] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0F3F2F]"
+                            >
+                              <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              <span>{lang === 'sr' ? 'Prikaži telefon' : 'Show phone'}</span>
+                            </button>
+                          ) : (
+                            <a
+                              href={telHref}
+                              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#134E3A] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0F3F2F] tabular-nums"
+                            >
+                              <Phone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              <span className="truncate">{ad.phone}</span>
+                            </a>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMsgError(null);
+                              setMsgModalAd(ad);
+                            }}
+                            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#134E3A]/35 bg-[#EEF2EC] px-3 py-2 text-xs font-semibold text-[#134E3A] hover:bg-[#E1EAE0] whitespace-nowrap"
                           >
-                            <Phone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                            <span>Viber</span>
-                          </a>
-                        )}
-                        {ad.hasWhatsApp && (
-                          <a
-                            href={whatsappHref}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#16A34A] px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-[#15803D]"
-                          >
-                            <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                            <span>WhatsApp</span>
-                          </a>
-                        )}
-                      </div>
-                    )}
+                            <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                            <span>
+                              {m.classifieds.messagesBtn}
+                              {msgCount > 0 ? ` (${msgCount})` : ''}
+                            </span>
+                          </button>
+
+                          {isPhoneRevealed && (ad.hasViber || ad.hasWhatsApp) && intlDigits && (
+                            <div className="flex w-full flex-wrap items-center gap-2">
+                              {ad.hasViber && (
+                                <a
+                                  href={viberHref}
+                                  className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#7360F2] px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-[#5E4BD8]"
+                                >
+                                  <Phone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                  <span>Viber</span>
+                                </a>
+                              )}
+                              {ad.hasWhatsApp && (
+                                <a
+                                  href={whatsappHref}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#16A34A] px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-[#15803D]"
+                                >
+                                  <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                  <span>WhatsApp</span>
+                                </a>
+                              )}
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
 
                     {canManage && (
                       <div className="flex items-center gap-1.5">
@@ -3107,6 +5014,199 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
             );
           })}
         </section>
+      )}
+
+      {/* Sponzori sajta i Prijatelji / simpatizeri sajta (dno Kupujem / Prodajem) */}
+      {(() => {
+        const approvedSponsors = shops.filter(
+          (s) => s.adApprovalStatus === 'approved' || s.isBuiltin
+        );
+        const siteSponsors = approvedSponsors.filter(
+          (s) => (s.sponsorTier || 'partner') === 'partner'
+        );
+        const siteFriends = approvedSponsors.filter((s) => s.sponsorTier === 'prijatelj');
+
+        return (
+          <section className="rounded-3xl border border-[#DDE3DA] bg-white p-4 sm:p-5 space-y-5">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-[#EEF2EC] pb-3">
+              <div>
+                <h2 className="font-display text-lg font-bold text-[#141E19] flex items-center gap-2">
+                  <Award className="h-5 w-5 text-[#134E3A]" aria-hidden="true" />
+                  {lang === 'sr'
+                    ? 'Sponzori sajta i Prijatelji sajta'
+                    : 'Site Sponsors & Friends of EuroFishHub'}
+                </h2>
+                <p className="text-xs text-[#5C6B63]">
+                  {lang === 'sr'
+                    ? 'Radnje, domaći majstori, servisi, reviri i simpatizeri koji podržavaju rad EuroFishHub zajednice.'
+                    : 'Shops, craftsmen, services, waters, and supporters helping sustain EuroFishHub.'}
+                </p>
+              </div>
+              {onOpenSponsorsTab && (
+                <button
+                  type="button"
+                  onClick={onOpenSponsorsTab}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#134E3A] px-3.5 text-xs font-bold text-white hover:bg-[#0F3F2F] whitespace-nowrap self-start sm:self-auto"
+                >
+                  <Store className="h-3.5 w-3.5" aria-hidden="true" />
+                  {lang === 'sr' ? 'Svi sponzori / Prijavi se' : 'All sponsors / Join'}
+                </button>
+              )}
+            </div>
+
+            {/* 1. Sponzori sajta */}
+            <div className="space-y-2.5">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#134E3A]">
+                <Award className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>
+                  {lang === 'sr' ? 'Sponzori sajta' : 'Site Sponsors'} ({siteSponsors.length})
+                </span>
+              </div>
+              {siteSponsors.length === 0 ? (
+                <p className="rounded-2xl border border-dashed border-[#DDE3DA] bg-[#F7F8F5] px-4 py-3 text-xs text-[#5C6B63]">
+                  {lang === 'sr'
+                    ? 'Trenutno nema aktivnih sponzora za prikaz. Prijavi svoj profil u sekciji Sponzori sajta.'
+                    : 'No active site sponsors yet. Register in the Site Sponsors section.'}
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {siteSponsors.slice(0, 6).map((sp) => {
+                    const safeUrl = normalizeWebsiteUrl(sp.websiteUrl);
+                    return (
+                      <div
+                        key={sp.id}
+                        className="flex flex-col justify-between gap-2.5 rounded-2xl border border-[#DDE3DA] bg-[#F7F8F5] p-3.5"
+                      >
+                        <div className="flex items-start gap-3">
+                          {sp.photoDataUrl ? (
+                            <img
+                              src={sp.photoDataUrl}
+                              alt={sp.name}
+                              referrerPolicy="no-referrer"
+                              className="h-12 w-12 shrink-0 rounded-xl border border-[#DDE3DA] bg-white object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#134E3A] font-display text-sm font-bold text-white">
+                              {sp.name.slice(0, 2).toUpperCase()}
+                            </div>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate font-display text-sm font-bold text-[#141E19]">
+                              {sp.name}
+                            </p>
+                            <p className="truncate text-[11px] text-[#5C6B63]">
+                              {[sp.city, sp.countryCode ? getLocalizedCountryName(sp.countryCode, lang) : null]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </p>
+                            {(sp.memberBenefit || sp.dailyOffer || sp.shortDescription) && (
+                              <p className="mt-1 line-clamp-2 text-xs text-[#36443D]">
+                                {sp.memberBenefit || sp.dailyOffer || sp.shortDescription}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                          {sp.phone && (
+                            <a
+                              href={`tel:${sp.phone.replace(/\s+/g, '')}`}
+                              className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-[#134E3A] px-2.5 text-[11px] font-semibold text-white hover:bg-[#0F3F2F]"
+                            >
+                              <Phone className="h-3 w-3" aria-hidden="true" />
+                              {lang === 'sr' ? 'Pozovi' : 'Call'}
+                            </a>
+                          )}
+                          {safeUrl && (
+                            <a
+                              href={safeUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#DDE3DA] bg-white px-2.5 text-[11px] font-semibold text-[#134E3A] hover:bg-[#EEF2EC]"
+                            >
+                              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                              {lang === 'sr' ? 'Sajt' : 'Website'}
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* 2. Prijatelji i simpatizeri sajta */}
+            <div className="space-y-2.5 border-t border-[#EEF2EC] pt-4">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#5B21B6]">
+                <HeartHandshake className="h-4 w-4 text-[#7C3AED] shrink-0" aria-hidden="true" />
+                <span>
+                  {lang === 'sr' ? 'Prijatelji i simpatizeri sajta' : 'Friends & Supporters'} ({siteFriends.length})
+                </span>
+              </div>
+              {siteFriends.length === 0 ? (
+                <p className="rounded-2xl border border-dashed border-[#DDD6FE] bg-[#F5F3FF]/50 px-4 py-3 text-xs text-[#5B21B6]/80">
+                  {lang === 'sr'
+                    ? 'Pridruži se kao prijatelj ili simpatizer sajta u sekciji Sponzori sajta.'
+                    : 'Join as a friend or supporter in the Site Sponsors section.'}
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {siteFriends.slice(0, 6).map((fr) => {
+                    const safeUrl = normalizeWebsiteUrl(fr.websiteUrl);
+                    return (
+                      <div
+                        key={fr.id}
+                        className="flex items-center justify-between gap-2.5 rounded-2xl border border-[#DDD6FE] bg-[#F5F3FF]/50 p-3"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {fr.photoDataUrl ? (
+                            <img
+                              src={fr.photoDataUrl}
+                              alt={fr.name}
+                              referrerPolicy="no-referrer"
+                              className="h-10 w-10 shrink-0 rounded-xl border border-[#DDD6FE] bg-white object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#7C3AED] font-display text-xs font-bold text-white">
+                              {fr.name.slice(0, 2).toUpperCase()}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-bold text-[#141E19]">{fr.name}</p>
+                            <p className="truncate text-[11px] text-[#5B21B6]">
+                              {[fr.city, fr.countryCode ? getLocalizedCountryName(fr.countryCode, lang) : null]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </p>
+                          </div>
+                        </div>
+                        {safeUrl && (
+                          <a
+                            href={safeUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-lg border border-[#DDD6FE] bg-white px-2.5 text-[11px] font-semibold text-[#5B21B6] hover:bg-[#EDE9FE]"
+                          >
+                            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                          </a>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+        );
+      })()}
+
+      {/* Odmor za dušu · Privredna jezera (in-flow footer card) */}
+      {onOpenCommercialWaters && (
+        <CommercialWaterClassifiedsFooterCard
+          waters={commercialWaters}
+          lang={lang}
+          onOpenWaters={onOpenCommercialWaters}
+        />
       )}
 
       {/* Direct Messages Modal */}
@@ -3597,6 +5697,74 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
                     <ChevronRight className="h-6 w-6" aria-hidden="true" />
                   </button>
                 </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Moje poruke (Classifieds Inbox Modal) */}
+      {showInboxModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+          onClick={() => setShowInboxModal(false)}
+        >
+          <div
+            className="w-full max-w-lg max-h-[85vh] overflow-hidden rounded-2xl border border-[#DDE3DA] bg-white shadow-xl flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#DDE3DA] px-5 py-4">
+              <div className="flex items-center gap-2">
+                <Mail className="h-5 w-5 text-[#134E3A]" aria-hidden="true" />
+                <div>
+                  <h2 className="font-display text-base font-bold text-[#141E19]">
+                    {lang === 'sr' ? 'Moje poruke — Mali oglasi' : 'My Messages — Classifieds'}
+                  </h2>
+                  <p className="text-xs text-[#5C6B63]">
+                    {lang === 'sr'
+                      ? 'Sva dopisivanja oko oglasa bez otkrivanja broja telefona'
+                      : 'All your classified ad conversations in one place'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowInboxModal(false)}
+                className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-xl border border-[#DDE3DA] text-[#47554E] hover:bg-[#F7F8F5]"
+                aria-label="Close"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-4 space-y-2.5 bg-[#F7F8F5]">
+              {myInboxThreads.length === 0 ? (
+                <div className="rounded-xl border border-[#DDE3DA] bg-white p-6 text-center text-xs text-[#5C6B63]">
+                  {lang === 'sr'
+                    ? 'Trenutno nemaš aktivnih poruka za male oglase. Otvori bilo koji oglas i klikni „Pošalji poruku“ da započneš dopisivanje.'
+                    : 'No active classified ad conversations yet. Open any listing and click Message to start a chat.'}
+                </div>
+              ) : (
+                myInboxThreads.map(({ ad, messages: threadMsgs, lastMsg }) => (
+                  <button
+                    key={ad.id}
+                    type="button"
+                    onClick={() => {
+                      setShowInboxModal(false);
+                      setMsgError(null);
+                      setMsgModalAd(ad);
+                    }}
+                    className="w-full rounded-xl border border-[#DDE3DA] bg-white p-3.5 text-left hover:border-[#134E3A] hover:bg-[#EEF2EC]/50 transition-colors"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-bold text-[#141E19] truncate">{ad.title}</p>
+                      <span className="shrink-0 rounded-md bg-[#EEF2EC] px-2 py-0.5 text-[11px] font-bold text-[#134E3A] tabular-nums">
+                        {threadMsgs.length}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-[#47554E] line-clamp-2">
+                      <span className="font-semibold">{lastMsg.senderName}:</span> {lastMsg.message}
+                    </p>
+                  </button>
+                ))
               )}
             </div>
           </div>

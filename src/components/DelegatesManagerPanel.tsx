@@ -125,26 +125,42 @@ export const DelegatesManagerPanel: React.FC<DelegatesManagerPanelProps> = ({
   const handleAddManual = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const cleanUid = manualUid.trim();
     const cleanName = manualName.trim();
-    if (!/^[a-zA-Z0-9_-]{6,128}$/.test(cleanUid)) {
-      setError('Unesi ispravan ID korisnika (najmanje 6 znakova, samo slova, brojevi, _ ili -).');
+    if (cleanName.length < 2) {
+      setError('Unesi ime i prezime pomoćnika.');
+      return;
+    }
+    const rawUid = manualUid.trim();
+    let cleanUid = rawUid;
+    if (!cleanUid) {
+      // Match existing registered candidate by name if available, else create a clean helper ID without requiring any code
+      const matched = filteredCandidates.find(
+        (c) => c.displayName.trim().toLowerCase() === cleanName.toLowerCase()
+      );
+      if (matched) {
+        cleanUid = matched.uid;
+      } else {
+        const slug = cleanName
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '_')
+          .replace(/^_+|_+$/g, '')
+          .slice(0, 24);
+        cleanUid = `helper_${slug || 'pomocnik'}_${Date.now().toString(36)}`;
+      }
+    } else if (!/^[a-zA-Z0-9_-]{4,128}$/.test(cleanUid)) {
+      setError('Opcioni ID naloga može sadržati samo slova, brojeve, _ ili - (ili ostavi prazno).');
       return;
     }
     if (cleanUid === ownerUid) {
-      setError('Ne možeš dodati sebe kao zamenika jer si već glavni nosilac naloga.');
-      return;
-    }
-    if (cleanName.length < 2) {
-      setError('Unesi ime i prezime opunomoćene osobe.');
+      setError('Ne možeš dodati sebe kao pomoćnika jer si već glavni nosilac naloga.');
       return;
     }
     if (draft.some((d) => d.uid === cleanUid)) {
-      setError('Ova osoba je već dodata kao opunomoćeno lice.');
+      setError('Ova osoba je već dodata kao pomoćnik.');
       return;
     }
     if (draft.length >= MAX_DELEGATES) {
-      setError(`Maksimalno je dozvoljeno ${MAX_DELEGATES} opunomoćena lica.`);
+      setError(`Maksimalno je dozvoljeno ${MAX_DELEGATES} pomoćnika.`);
       return;
     }
     const next: EntityDelegate[] = [
@@ -156,7 +172,7 @@ export const DelegatesManagerPanel: React.FC<DelegatesManagerPanelProps> = ({
         addedAtIso: new Date().toISOString(),
       },
     ];
-    await persist(next, `${cleanName} je dodat kao opunomoćeno lice.`);
+    await persist(next, `${cleanName} je dodat kao pomoćnik (bez koda i bez čekanja admina).`);
     setManualUid('');
     setManualName('');
   };
@@ -188,10 +204,10 @@ export const DelegatesManagerPanel: React.FC<DelegatesManagerPanelProps> = ({
           />
           <div>
             <h3 className="text-sm font-bold text-[#141E19]">
-              Zamenici / Opunomoćena lica — {entityLabel} ({draft.length}/{MAX_DELEGATES})
+              Dodaj zamenike / pomoćnike — {entityLabel} ({draft.length}/{MAX_DELEGATES})
             </h3>
             <p className="text-[11px] text-[#5C6B63]">
-              Štikliraj do {MAX_DELEGATES} osobe koje smeju da vrše izmene i pristupaju podacima. Zamenik ne može obrisati profil niti dodavati druge zamenike.
+              Štikliraj sa spiska ili upiši do {MAX_DELEGATES} pomoćnika bez koda i bez saglasnosti admina. Zamenik ne može obrisati profil niti dodavati druge zamenike.
             </p>
           </div>
         </div>
@@ -314,12 +330,12 @@ export const DelegatesManagerPanel: React.FC<DelegatesManagerPanelProps> = ({
         </div>
       )}
 
-      {/* Manual UID Addition (Federations / Commercial Organizers / External Colleague) */}
+      {/* Manual Addition — by name alone (no code or admin approval needed), optional account ID */}
       {allowManualUid && draft.length < MAX_DELEGATES && (
         <form onSubmit={handleAddManual} className="space-y-2 border-t border-[#DDE3DA] pt-3">
           <p className="flex items-center gap-1.5 text-[11px] font-bold text-[#141E19]">
             <UserPlus className="h-3.5 w-3.5 text-[#134E3A]" aria-hidden="true" />
-            Dodaj opunomoćeno lice putem ID-a naloga (bez otkrivanja emaila)
+            Dodaj pomoćnika direktno (bez koda i bez saglasnosti admina)
           </p>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             <input
@@ -328,16 +344,15 @@ export const DelegatesManagerPanel: React.FC<DelegatesManagerPanelProps> = ({
               maxLength={80}
               value={manualName}
               onChange={(e) => setManualName(e.target.value)}
-              placeholder="Ime i prezime zamenika"
+              placeholder="Ime i prezime pomoćnika *"
               className="min-h-[40px] rounded-xl border border-[#DDE3DA] bg-white px-3 text-xs text-[#141E19]"
             />
             <input
               type="text"
-              required
               maxLength={128}
               value={manualUid}
               onChange={(e) => setManualUid(e.target.value)}
-              placeholder="Korisnički ID zamenika"
+              placeholder="ID naloga (opciono — ostavi prazno)"
               className="min-h-[40px] rounded-xl border border-[#DDE3DA] bg-white px-3 font-mono text-xs text-[#141E19]"
             />
             <button
@@ -345,7 +360,7 @@ export const DelegatesManagerPanel: React.FC<DelegatesManagerPanelProps> = ({
               disabled={saving}
               className={`min-h-[40px] rounded-xl px-3.5 text-xs font-semibold text-white transition-colors disabled:opacity-50 ${btnBg}`}
             >
-              {saving ? 'Čuvam...' : 'Ovlasti osobu'}
+              {saving ? 'Čuvam...' : 'Dodaj pomoćnika'}
             </button>
           </div>
         </form>

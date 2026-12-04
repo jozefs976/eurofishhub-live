@@ -22,15 +22,30 @@ import {
   WIND_DIRECTIONS_EXTRA,
 } from './translationsLatinOther';
 
+import {
+  CLARITY_LABELS_PL_NL_RO,
+  EXPENSE_CATEGORY_LABELS_PL_NL_RO,
+  GEAR_KIND_LABELS_PL_NL_RO,
+  PlNlRoLang,
+  PRESSURE_TREND_LABELS_PL_NL_RO,
+  REGION_LABELS_PL_NL_RO,
+  SPECIES_TRANSLATIONS_PL_NL_RO,
+  SPOT_CATEGORY_LABELS_PL_NL_RO,
+  TRANSLATIONS_PL_NL_RO,
+  WATER_TREND_LABELS_PL_NL_RO,
+  WIND_DIRECTIONS_PL_NL_RO,
+} from './translationsPlNlRo';
+
 type BaseLang = 'sr' | 'en' | 'de' | 'sk' | 'hu';
 
 function mergeLangEntries<K extends string>(
   base: Record<K, Record<BaseLang, string>>,
-  extra: Record<K, Record<LatinOtherLang, string>>
+  extra: Record<K, Record<LatinOtherLang, string>>,
+  plNlRo: Record<K, Record<PlNlRoLang, string>>
 ): Record<K, Record<LanguageCode, string>> {
   const result = {} as Record<K, Record<LanguageCode, string>>;
   for (const key of Object.keys(base) as K[]) {
-    result[key] = { ...base[key], ...extra[key] };
+    result[key] = { ...base[key], ...extra[key], ...plNlRo[key] };
   }
   return result;
 }
@@ -51,6 +66,9 @@ export const LANGUAGES: LanguageOption[] = [
   { code: 'fr', shortLabel: 'FR', nativeName: 'Français', locale: 'fr-FR' },
   { code: 'es', shortLabel: 'ES', nativeName: 'Español', locale: 'es-ES' },
   { code: 'it', shortLabel: 'IT', nativeName: 'Italiano', locale: 'it-IT' },
+  { code: 'pl', shortLabel: 'PL', nativeName: 'Polski', locale: 'pl-PL' },
+  { code: 'nl', shortLabel: 'NL', nativeName: 'Nederlands', locale: 'nl-NL' },
+  { code: 'ro', shortLabel: 'RO', nativeName: 'Română', locale: 'ro-RO' },
   { code: 'other', shortLabel: 'EU', nativeName: 'Ostali / Other', locale: 'en-GB' },
 ];
 
@@ -78,7 +96,8 @@ const SPECIES_TRANSLATIONS: Record<string, Record<LanguageCode, string>> = merge
     'Klen i Mrena': { sr: 'Klen i Mrena', en: 'Chub & Barbel', de: 'Döbel & Barbe', sk: 'Jalec & Mrena', hu: 'Domolykó és Márna' },
     Ostalo: { sr: 'Ostalo', en: 'Other', de: 'Andere', sk: 'Iné', hu: 'Egyéb' },
   },
-  SPECIES_TRANSLATIONS_EXTRA
+  SPECIES_TRANSLATIONS_EXTRA,
+  SPECIES_TRANSLATIONS_PL_NL_RO
 );
 
 export function translateSpecies(species: string, lang: LanguageCode): string {
@@ -95,7 +114,8 @@ const REGION_LABELS = mergeLangEntries<EuropeRegion | 'all'>(
     southern: { sr: 'Južna Evropa', en: 'Southern Europe', de: 'Südeuropa', sk: 'Južná Európa', hu: 'Dél-Európa' },
     northern_eastern: { sr: 'Severna i Istočna Evropa', en: 'North & East Europe', de: 'Nord- & Osteuropa', sk: 'Severná a východná Európa', hu: 'Észak- és Kelet-Európa' },
   },
-  REGION_LABELS_EXTRA
+  REGION_LABELS_EXTRA,
+  REGION_LABELS_PL_NL_RO
 );
 
 export function translateRegion(region: EuropeRegion | 'all', lang: LanguageCode): string {
@@ -108,7 +128,8 @@ const CLARITY_LABELS = mergeLangEntries<WaterClarity>(
     'Blago zamućena': { sr: 'Blago zamućena', en: 'Slightly turbid', de: 'Leicht trüb', sk: 'Mierne zakalená', hu: 'Enyhén zavaros' },
     Mutna: { sr: 'Mutna', en: 'Murky', de: 'Trüb', sk: 'Kalená', hu: 'Zavaros' },
   },
-  CLARITY_LABELS_EXTRA
+  CLARITY_LABELS_EXTRA,
+  CLARITY_LABELS_PL_NL_RO
 );
 
 export function translateClarity(clarity: WaterClarity, lang: LanguageCode): string {
@@ -121,7 +142,8 @@ const WATER_TREND_LABELS = mergeLangEntries<WaterTrend>(
     opadanje: { sr: 'U opadanju', en: 'Falling', de: 'Fallend', sk: 'Klesá', hu: 'Apad / Csökken' },
     stagnira: { sr: 'Stagnira', en: 'Steady', de: 'Gleichbleibend', sk: 'Ustálená', hu: 'Stagnál' },
   },
-  WATER_TREND_LABELS_EXTRA
+  WATER_TREND_LABELS_EXTRA,
+  WATER_TREND_LABELS_PL_NL_RO
 );
 
 export function translateWaterTrend(trend: WaterTrend, lang: LanguageCode): string {
@@ -134,7 +156,8 @@ const PRESSURE_TREND_LABELS = mergeLangEntries<PressureTrend>(
     stabilan: { sr: 'stabilan', en: 'steady', de: 'stabil', sk: 'stabilný', hu: 'stabil' },
     pada: { sr: 'pada', en: 'falling', de: 'fallend', sk: 'klesá', hu: 'csökken' },
   },
-  PRESSURE_TREND_LABELS_EXTRA
+  PRESSURE_TREND_LABELS_EXTRA,
+  PRESSURE_TREND_LABELS_PL_NL_RO
 );
 
 export function translatePressureTrend(trend: PressureTrend, lang: LanguageCode): string {
@@ -150,7 +173,8 @@ const SPOT_CATEGORY_LABELS = mergeLangEntries<SpotCategory>(
     'Pristup čamcem': { sr: 'Pristup čamcem', en: 'Boat launch', de: 'Bootszugang', sk: 'Prístup loďou', hu: 'Csónak leengedő' },
     'Opasnost / Panj': { sr: 'Opasnost / Panj', en: 'Snag / Hazard', de: 'Hindernis / Gefahr', sk: 'Prekážka / Nebezpečenstvo', hu: 'Akadó / Veszély' },
   },
-  SPOT_CATEGORY_LABELS_EXTRA
+  SPOT_CATEGORY_LABELS_EXTRA,
+  SPOT_CATEGORY_LABELS_PL_NL_RO
 );
 
 export function translateSpotCategory(cat: SpotCategory, lang: LanguageCode): string {
@@ -167,16 +191,24 @@ const GEAR_KIND_LABELS = mergeLangEntries<GearKind>(
     sistem: { sr: 'Sistem / montaža', en: 'Rig / System', de: 'Montage / System', sk: 'Montáž / systém', hu: 'Szerelék / rendszer' },
     mamac: { sr: 'Mamac', en: 'Bait / Lure', de: 'Köder', sk: 'Nástraha', hu: 'Csali' },
     prihrana: { sr: 'Prihrana', en: 'Groundbait', de: 'Futter', sk: 'Krmivo', hu: 'Etetőanyag' },
-    komplet: { sr: 'Dnevni komplet', en: 'Daily Setup', de: 'Tages-Setup', sk: 'Denná zostava', hu: 'Napi összeállítás' },
+    komplet: { sr: 'Komplet za vodu', en: 'Water Setup', de: 'Gewässer-Setup', sk: 'Zostava k vode', hu: 'Vízparti szett' },
+    sator_kamp: { sr: 'Šator / kamp', en: 'Tent / Bivvy', de: 'Zelt / Bivvy', sk: 'Stan / bivak', hu: 'Sátor / bivak' },
+    rodpod_indikatori: { sr: 'Rod-pod / indikatori', en: 'Rod-pod & Alarms', de: 'Rod-Pod & Bissanzeiger', sk: 'Rod-pod a signalizátory', hu: 'Rod-pod / kapásjelzők' },
+    meredov_dusek: { sr: 'Meredov / dušek / čuvarka', en: 'Net / Mat / Keepnet', de: 'Kescher / Matte', sk: 'Podberák / podložka', hu: 'Merítő / matrac' },
+    stolica_krevet: { sr: 'Stolica / krevet', en: 'Chair / Bedchair', de: 'Stuhl / Liege', sk: 'Stolička / lehátko', hu: 'Szék / ágy' },
+    rasveta_elektronika: { sr: 'Lampa / sonar / elektronika', en: 'Lamp / Sonar / Power', de: 'Lampe / Echolot', sk: 'Lampa / sonar', hu: 'Lámpa / halradar' },
+    camac_prateca: { sr: 'Čamac / torbe / kante', en: 'Boat / Bags / Buckets', de: 'Boot / Taschen', sk: 'Čln / tašky', hu: 'Csónak / táskák' },
+    ostala_oprema: { sr: 'Ostala prateća oprema', en: 'Other bankside gear', de: 'Sonstige Ausrüstung', sk: 'Ostatná výbava', hu: 'Egyéb felszerelés' },
   },
-  GEAR_KIND_LABELS_EXTRA
+  GEAR_KIND_LABELS_EXTRA,
+  GEAR_KIND_LABELS_PL_NL_RO
 );
 
 export function translateGearKind(kind: GearKind, lang: LanguageCode): string {
   return GEAR_KIND_LABELS[kind]?.[lang] || GEAR_KIND_LABELS[kind]?.en || kind;
 }
 
-const EXPENSE_CATEGORY_LABELS = mergeLangEntries<ExpenseCategory>(
+const EXPENSE_CATEGORY_LABELS: Record<string, Record<LanguageCode, string>> = mergeLangEntries<string>(
   {
     Oprema: { sr: 'Oprema', en: 'Gear', de: 'Ausrüstung', sk: 'Výbava', hu: 'Felszerelés' },
     Mamci: { sr: 'Mamci', en: 'Bait', de: 'Köder', sk: 'Nástrahy', hu: 'Csalik' },
@@ -187,7 +219,8 @@ const EXPENSE_CATEGORY_LABELS = mergeLangEntries<ExpenseCategory>(
     Piće: { sr: 'Piće', en: 'Drinks', de: 'Getränke', sk: 'Nápoje', hu: 'Italok' },
     'Gorivo / Ostalo': { sr: 'Ostalo', en: 'Other', de: 'Sonstiges', sk: 'Ostatné', hu: 'Egyéb' },
   },
-  EXPENSE_CATEGORY_LABELS_EXTRA
+  EXPENSE_CATEGORY_LABELS_EXTRA,
+  EXPENSE_CATEGORY_LABELS_PL_NL_RO
 );
 
 export function translateExpenseCategory(cat: ExpenseCategory, lang: LanguageCode): string {
@@ -201,6 +234,7 @@ export const WIND_DIRECTIONS_BY_LANG: Record<LanguageCode, string[]> = {
   sk: ['S', 'SV', 'V', 'JV', 'J', 'JZ', 'Z', 'SZ'],
   hu: ['É', 'ÉK', 'K', 'DK', 'D', 'DNy', 'Ny', 'ÉNy'],
   ...WIND_DIRECTIONS_EXTRA,
+  ...WIND_DIRECTIONS_PL_NL_RO,
 };
 
 export interface AppStrings {
@@ -610,7 +644,7 @@ export interface AppStrings {
 
 export const TRANSLATIONS: Record<LanguageCode, AppStrings> = {
   sr: {
-    appName: 'EvroFishHub',
+    appName: 'EuroFishHub',
     nav: {
       prognoza: 'Prognoza',
       vodostaj: 'Vodostaj',
@@ -626,15 +660,15 @@ export const TRANSLATIONS: Record<LanguageCode, AppStrings> = {
       languageLabel: 'Jezik aplikacije',
     },
     auth: {
-      signInPopupFailed: 'Prijava putem Google naloga nije uspela. Dozvolite iskačuće prozore (pop-up) i pokušajte ponovo.',
+      signInPopupFailed: 'Prijava nije uspela. Dozvolite iskačuće prozore (pop-up) i pokušajte ponovo.',
       migratedPrefix: 'Uspešno sinhronizovano',
-      migratedSuffix: 'lokalnih zapisa sa vašim Google nalogom',
+      migratedSuffix: 'lokalnih zapisa sa vašim nalogom',
       ok: 'U redu',
       offlineBanner: 'Offline režim — mape, dozvola i sačuvani podaci su dostupni.',
-      signedOutLocalHint: 'Podaci se trenutno čuvaju lokalno na ovom uređaju. Prijavite se Google nalogom da ih trajno sinhronizujete.',
-      signInWithGoogle: 'Prijava Google nalogom',
+      signedOutLocalHint: 'Podaci se trenutno čuvaju lokalno na ovom uređaju. Prijavite se nalogom da ih trajno sinhronizujete.',
+      signInWithGoogle: 'Prijavi se nalogom',
       verifSentPrefix: 'Nalog je kreiran. Verifikacioni link je poslat na',
-      errNeedSignInAndEmail: 'Prvo potvrdi email adresu ili se prijavi preko Google / Facebook naloga.',
+      errNeedSignInAndEmail: 'Prvo potvrdi email adresu ili se prijavi na svoj nalog.',
     },
     pwa: {
       installApp: 'Instaliraj app',
@@ -1024,7 +1058,7 @@ export const TRANSLATIONS: Record<LanguageCode, AppStrings> = {
     },
   },
   en: {
-    appName: 'EvroFishHub',
+    appName: 'EuroFishHub',
     nav: {
       prognoza: 'Forecast',
       vodostaj: 'Rivers',
@@ -1040,15 +1074,15 @@ export const TRANSLATIONS: Record<LanguageCode, AppStrings> = {
       languageLabel: 'App language',
     },
     auth: {
-      signInPopupFailed: 'Google sign-in failed. Allow browser pop-ups and try again.',
+      signInPopupFailed: 'Sign-in failed. Allow browser pop-ups and try again.',
       migratedPrefix: 'Successfully synced',
-      migratedSuffix: 'local records with your Google account',
+      migratedSuffix: 'local records with your account',
       ok: 'OK',
       offlineBanner: 'Offline mode — maps, license, and saved records remain available.',
-      signedOutLocalHint: 'Data is currently stored locally on this device. Sign in with Google to sync across devices.',
-      signInWithGoogle: 'Sign in with Google',
+      signedOutLocalHint: 'Data is currently stored locally on this device. Sign in to sync across devices.',
+      signInWithGoogle: 'Sign in with account',
       verifSentPrefix: 'Account created. A verification link was sent to',
-      errNeedSignInAndEmail: 'Confirm your email address or sign in via Google / Facebook.',
+      errNeedSignInAndEmail: 'Confirm your email address or sign in with your account.',
     },
     pwa: {
       installApp: 'Install App',
@@ -1438,7 +1472,7 @@ export const TRANSLATIONS: Record<LanguageCode, AppStrings> = {
     },
   },
   de: {
-    appName: 'EvroFishHub',
+    appName: 'EuroFishHub',
     nav: {
       prognoza: 'Vorhersage',
       vodostaj: 'Pegelstände',
@@ -1454,15 +1488,15 @@ export const TRANSLATIONS: Record<LanguageCode, AppStrings> = {
       languageLabel: 'App-Sprache',
     },
     auth: {
-      signInPopupFailed: 'Google-Anmeldung fehlgeschlagen. Bitte Pop-ups erlauben und erneut versuchen.',
+      signInPopupFailed: 'Anmeldung fehlgeschlagen. Bitte Pop-ups erlauben und erneut versuchen.',
       migratedPrefix: 'Erfolgreich synchronisiert:',
-      migratedSuffix: 'lokale Einträge mit Ihrem Google-Konto',
+      migratedSuffix: 'lokale Einträge mit Ihrem Konto',
       ok: 'OK',
       offlineBanner: 'Offline-Modus — Karten, Angelschein und gespeicherte Daten verfügbar.',
-      signedOutLocalHint: 'Daten werden lokal gespeichert. Mit Google anmelden für Cloud-Synchronisation.',
-      signInWithGoogle: 'Mit Google anmelden',
+      signedOutLocalHint: 'Daten werden lokal gespeichert. Melden Sie sich mit Ihrem Konto für Cloud-Synchronisation an.',
+      signInWithGoogle: 'Mit Konto anmelden',
       verifSentPrefix: 'Konto erstellt. Bestätigungslink gesendet an',
-      errNeedSignInAndEmail: 'Bitte E-Mail bestätigen oder per Google / Facebook anmelden.',
+      errNeedSignInAndEmail: 'Bitte E-Mail bestätigen oder mit Ihrem Konto anmelden.',
     },
     pwa: {
       installApp: 'App installieren',
@@ -1852,7 +1886,7 @@ export const TRANSLATIONS: Record<LanguageCode, AppStrings> = {
     },
   },
   sk: {
-    appName: 'EvroFishHub',
+    appName: 'EuroFishHub',
     nav: {
       prognoza: 'Predpoveď',
       vodostaj: 'Vodný stav',
@@ -1868,15 +1902,15 @@ export const TRANSLATIONS: Record<LanguageCode, AppStrings> = {
       languageLabel: 'Jazyk aplikácie',
     },
     auth: {
-      signInPopupFailed: 'Prihlásenie cez Google zlyhalo. Povoľte vyskakovacie okná a skúste znova.',
+      signInPopupFailed: 'Prihlásenie zlyhalo. Povoľte vyskakovacie okná a skúste znova.',
       migratedPrefix: 'Úspešne synchronizovaných',
-      migratedSuffix: 'miestnych záznamov s vaším účtom Google',
+      migratedSuffix: 'miestnych záznamov s vaším účtom',
       ok: 'OK',
       offlineBanner: 'Offline režim — mapy, povolenie a uložené údaje sú dostupné.',
-      signedOutLocalHint: 'Údaje sa ukladajú lokálne. Prihláste sa cez Google pre synchronizáciu.',
-      signInWithGoogle: 'Prihlásiť cez Google',
+      signedOutLocalHint: 'Údaje sa ukladajú lokálne. Prihláste sa účtom pre synchronizáciu.',
+      signInWithGoogle: 'Prihlásiť sa účtom',
       verifSentPrefix: 'Účet vytvorený. Overovací odkaz odoslaný na',
-      errNeedSignInAndEmail: 'Najprv potvrďte e-mail alebo sa prihláste cez Google / Facebook.',
+      errNeedSignInAndEmail: 'Najprv potvrďte e-mail alebo sa prihláste svojím účtom.',
     },
     pwa: {
       installApp: 'Inštalovať appku',
@@ -2266,7 +2300,7 @@ export const TRANSLATIONS: Record<LanguageCode, AppStrings> = {
     },
   },
   hu: {
-    appName: 'EvroFishHub',
+    appName: 'EuroFishHub',
     nav: {
       prognoza: 'Előrejelzés',
       vodostaj: 'Vízállás',
@@ -2282,15 +2316,15 @@ export const TRANSLATIONS: Record<LanguageCode, AppStrings> = {
       languageLabel: 'Alkalmazás nyelve',
     },
     auth: {
-      signInPopupFailed: 'A Google-bejelentkezés sikertelen. Engedélyezze a felugró ablakokat.',
+      signInPopupFailed: 'A bejelentkezés sikertelen. Engedélyezze a felugró ablakokat.',
       migratedPrefix: 'Sikeresen szinkronizálva',
-      migratedSuffix: 'helyi bejegyzés a Google-fiókjával',
+      migratedSuffix: 'helyi bejegyzés a fiókjával',
       ok: 'Rendben',
       offlineBanner: 'Offline mód — térképek, engedély és mentett adatok elérhetők.',
-      signedOutLocalHint: 'Az adatok helyben tárolódnak. Jelentkezzen be Google-fiókkal a felhőszinkronizáláshoz.',
-      signInWithGoogle: 'Belépés Google-fiókkal',
+      signedOutLocalHint: 'Az adatok helyben tárolódnak. Jelentkezzen be fiókjával a felhőszinkronizáláshoz.',
+      signInWithGoogle: 'Belépés fiókkal',
       verifSentPrefix: 'Fiók létrehozva. Megerősítő link elküldve:',
-      errNeedSignInAndEmail: 'Először erősítse meg az e-mail címét, vagy lépjen be Google / Facebook fiókkal.',
+      errNeedSignInAndEmail: 'Először erősítse meg az e-mail címét, vagy lépjen be fiókjával.',
     },
     pwa: {
       installApp: 'Telepítés',
@@ -2680,4 +2714,5 @@ export const TRANSLATIONS: Record<LanguageCode, AppStrings> = {
     },
   },
   ...TRANSLATIONS_LATIN_OTHER,
+  ...TRANSLATIONS_PL_NL_RO,
 };

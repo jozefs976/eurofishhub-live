@@ -5,7 +5,7 @@ import { useI18n } from '../i18n/I18nContext';
 import { translateSpecies } from '../i18n/translations';
 import {
   FishingLicense,
-  LanguageCode,
+  LangRecord,
   RiverStation,
   WeatherSnapshot,
 } from '../types/fishing';
@@ -38,7 +38,7 @@ interface AlertsCopy {
   dismissAria: string;
 }
 
-const COPY: Record<LanguageCode, AlertsCopy> = {
+const COPY: LangRecord<AlertsCopy> = {
   sr: {
     rapidWaterRise: 'Nagao porast vodostaja',
     rapidWaterDrop: 'Nagao pad vodostaja',

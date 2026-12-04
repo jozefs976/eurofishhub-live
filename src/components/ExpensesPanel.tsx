@@ -1,11 +1,14 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
   ChevronLeft,
   ChevronRight,
   PieChart,
+  Plus,
+  RotateCcw,
   Trash2,
   Wallet,
+  X,
 } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 import { EXTRA_TRANSLATIONS } from '../i18n/communityAndFieldTranslations';
@@ -27,10 +30,12 @@ export const EXPENSE_CATEGORIES: ExpenseCategory[] = [
   'Mamci',
   'Oprema',
   'Dozvole',
-  'Gorivo / Ostalo',
 ];
 
-const CATEGORY_COLORS: Record<ExpenseCategory, string> = {
+const CUSTOM_CATEGORIES_STORAGE_KEY = 'efh_custom_expense_categories_v1';
+const OTHER_SENTINEL = '__OTHER_CUSTOM__';
+
+const KNOWN_CATEGORY_COLORS: Record<string, string> = {
   'Gorivo auto': '#0284C7',
   Penta: '#1D4ED8',
   Hrana: '#B45309',
@@ -40,6 +45,28 @@ const CATEGORY_COLORS: Record<ExpenseCategory, string> = {
   Dozvole: '#0F766E',
   'Gorivo / Ostalo': '#64748B',
 };
+
+const DYNAMIC_PALETTE = [
+  '#0E7490',
+  '#4338CA',
+  '#BE185D',
+  '#B45309',
+  '#047857',
+  '#7C2D12',
+  '#6D28D9',
+  '#0369A1',
+  '#3F6212',
+  '#9A3412',
+];
+
+function getCategoryColor(category: string): string {
+  if (KNOWN_CATEGORY_COLORS[category]) return KNOWN_CATEGORY_COLORS[category];
+  let hash = 0;
+  for (let i = 0; i < category.length; i += 1) {
+    hash = (hash * 31 + category.charCodeAt(i)) >>> 0;
+  }
+  return DYNAMIC_PALETTE[hash % DYNAMIC_PALETTE.length];
+}
 
 function getCurrentMonthKey(): string {
   return new Date().toISOString().slice(0, 7);
@@ -80,17 +107,102 @@ export const ExpensesPanel: React.FC<ExpensesPanelProps> = ({
 }) => {
   const { t, lang, locale } = useI18n();
   const extra = EXTRA_TRANSLATIONS[lang] || EXTRA_TRANSLATIONS.sr;
+  const isSr = lang === 'sr';
   const currentMonth = getCurrentMonthKey();
 
   const [selectedMonth, setSelectedMonth] = useState<string>(currentMonth);
   const [chartMode, setChartMode] = useState<'categories' | 'monthly'>('categories');
   const [listScope, setListScope] = useState<'month' | 'all'>('month');
 
+  // Fully user-managed category list (every offered category can be deleted & custom categories added)
+  const [categories, setCategories] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(CUSTOM_CATEGORIES_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return parsed
+            .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+            .map((x) => x.trim().slice(0, 60));
+        }
+      }
+    } catch {
+      // ignore corrupted storage
+    }
+    return [...EXPENSE_CATEGORIES];
+  });
+
   const [expTitle, setExpTitle] = useState('');
-  const [expCategory, setExpCategory] = useState<ExpenseCategory>('Gorivo auto');
+  const [expCategory, setExpCategory] = useState<string>(() =>
+    categories[0] || OTHER_SENTINEL
+  );
+  const [customCategoryInput, setCustomCategoryInput] = useState('');
   const [expAmount, setExpAmount] = useState('');
   const [expDate, setExpDate] = useState<string>(getTodayDateKey());
   const [expSaving, setExpSaving] = useState(false);
+  const [categoryNotice, setCategoryNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CUSTOM_CATEGORIES_STORAGE_KEY, JSON.stringify(categories));
+    } catch {
+      // ignore quota
+    }
+  }, [categories]);
+
+  // Keep selected category valid if user deletes the active one
+  useEffect(() => {
+    if (expCategory !== OTHER_SENTINEL && !categories.includes(expCategory)) {
+      setExpCategory(categories[0] || OTHER_SENTINEL);
+    }
+  }, [categories, expCategory]);
+
+  const handleAddCustomCategory = (rawName?: string): string | null => {
+    const clean = (rawName ?? customCategoryInput).trim().slice(0, 60);
+    if (!clean) return null;
+    const existing = categories.find((c) => c.toLowerCase() === clean.toLowerCase());
+    if (existing) {
+      setExpCategory(existing);
+      setCustomCategoryInput('');
+      return existing;
+    }
+    setCategories((prev) => [...prev, clean]);
+    setExpCategory(clean);
+    setCustomCategoryInput('');
+    setCategoryNotice(
+      isSr
+        ? `Kategorija „${clean}“ je dodata u tvoju listu.`
+        : `Category "${clean}" added to your list.`
+    );
+    return clean;
+  };
+
+  const handleDeleteCategory = (catToRemove: string) => {
+    setCategories((prev) => prev.filter((c) => c !== catToRemove));
+    setCategoryNotice(
+      isSr
+        ? `Uklonjena kategorija „${translateExpenseCategory(catToRemove, lang)}“ iz ponude (stari troškovi ostaju sačuvani).`
+        : `Removed "${translateExpenseCategory(catToRemove, lang)}" from options (past expenses stay saved).`
+    );
+  };
+
+  const handleClearAllCategories = () => {
+    setCategories([]);
+    setExpCategory(OTHER_SENTINEL);
+    setCategoryNotice(
+      isSr
+        ? 'Lista ponuđenih kategorija je ispražnjena — dodaj samo svoje kategorije ispod.'
+        : 'Category list cleared — add your own categories below.'
+    );
+  };
+
+  const handleRestoreDefaultCategories = () => {
+    setCategories([...EXPENSE_CATEGORIES]);
+    setExpCategory(EXPENSE_CATEGORIES[0]);
+    setCategoryNotice(
+      isSr ? 'Vraćene su početne podrazumevane kategorije.' : 'Default categories restored.'
+    );
+  };
 
   const totalAllTimeRsd = useMemo(
     () => expenses.reduce((sum, e) => sum + e.amountRsd, 0),
@@ -107,28 +219,29 @@ export const ExpensesPanel: React.FC<ExpensesPanelProps> = ({
     [monthExpenses]
   );
 
+  // Dynamically aggregate ALL categories present in monthExpenses (including custom or deleted ones!)
   const monthlyBreakdown = useMemo(() => {
-    const map = new Map<ExpenseCategory, number>();
+    const map = new Map<string, number>();
     for (const e of monthExpenses) {
-      map.set(e.category, (map.get(e.category) || 0) + e.amountRsd);
+      const key = (e.category || 'Ostalo').trim();
+      map.set(key, (map.get(key) || 0) + e.amountRsd);
     }
-    return EXPENSE_CATEGORIES.map((category) => {
-      const total = map.get(category) || 0;
-      const pct = monthlyTotalRsd > 0 ? Math.round((total / monthlyTotalRsd) * 100) : 0;
-      return {
-        category,
-        total,
-        pct,
-        color: CATEGORY_COLORS[category] || '#64748B',
-      };
-    })
+    return Array.from(map.entries())
+      .map(([category, total]) => {
+        const pct = monthlyTotalRsd > 0 ? Math.round((total / monthlyTotalRsd) * 100) : 0;
+        return {
+          category,
+          total,
+          pct,
+          color: getCategoryColor(category),
+        };
+      })
       .filter((x) => x.total > 0)
       .sort((a, b) => b.total - a.total);
   }, [monthExpenses, monthlyTotalRsd]);
 
   const topCategory = monthlyBreakdown[0] || null;
 
-  // 6-month trend ending at selectedMonth (or currentMonth if selectedMonth is earlier? Let's anchor on selectedMonth so browsing older months still plots context)
   const sixMonthSeries = useMemo(() => {
     const totalsByMonth = new Map<string, number>();
     for (const e of expenses) {
@@ -151,7 +264,6 @@ export const ExpensesPanel: React.FC<ExpensesPanelProps> = ({
     return { months, maxVal };
   }, [expenses, selectedMonth, currentMonth, locale]);
 
-  // Donut chart geometry
   const donutSegments = useMemo(() => {
     const r = 44;
     const circumference = 2 * Math.PI * r;
@@ -178,12 +290,25 @@ export const ExpensesPanel: React.FC<ExpensesPanelProps> = ({
     e.preventDefault();
     const parsedAmount = Number(expAmount.replace(',', '.'));
     if (!expTitle.trim() || !parsedAmount || parsedAmount <= 0) return;
+
+    let finalCategory = expCategory;
+    if (expCategory === OTHER_SENTINEL) {
+      const added = handleAddCustomCategory(customCategoryInput);
+      finalCategory = added || (isSr ? 'Ostalo' : 'Other');
+      if (!added) {
+        // Also add fallback "Ostalo" if user didn't type a custom name
+        if (!categories.includes(finalCategory)) {
+          setCategories((prev) => [...prev, finalCategory]);
+        }
+      }
+    }
+
     const safeDate = expDate && expDate.length >= 10 ? expDate : getTodayDateKey();
     setExpSaving(true);
     try {
       await onAddExpense({
         title: expTitle.trim().slice(0, 120),
-        category: expCategory,
+        category: finalCategory.slice(0, 60),
         amountRsd: Math.round(parsedAmount),
         spentAt: safeDate,
       });
@@ -333,10 +458,7 @@ export const ExpensesPanel: React.FC<ExpensesPanelProps> = ({
                 compact ? '' : 'md:grid-cols-12'
               }`}
             >
-              {/* SVG Donut Chart */}
-              <div
-                className={`flex justify-center ${compact ? '' : 'md:col-span-4'}`}
-              >
+              <div className={`flex justify-center ${compact ? '' : 'md:col-span-4'}`}>
                 <div className="relative h-36 w-36">
                   <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90">
                     <circle
@@ -375,7 +497,6 @@ export const ExpensesPanel: React.FC<ExpensesPanelProps> = ({
                 </div>
               </div>
 
-              {/* Ranked Horizontal Bars with explicit labels */}
               <div className={`space-y-2.5 ${compact ? '' : 'md:col-span-8'}`}>
                 {monthlyBreakdown.map((item) => (
                   <div key={item.category} className="space-y-1">
@@ -408,7 +529,6 @@ export const ExpensesPanel: React.FC<ExpensesPanelProps> = ({
             </div>
           )
         ) : (
-          /* 6-Month Bar Chart (SVG) */
           <div className="w-full overflow-x-auto">
             <svg
               viewBox="0 0 420 175"
@@ -416,7 +536,6 @@ export const ExpensesPanel: React.FC<ExpensesPanelProps> = ({
               role="img"
               aria-label={extra.expensesUi.chartTitle}
             >
-              {/* Baseline gridlines */}
               <line x1="16" y1="28" x2="404" y2="28" stroke="#E2E8DF" strokeDasharray="3 3" />
               <line x1="16" y1="80" x2="404" y2="80" stroke="#E2E8DF" strokeDasharray="3 3" />
               <line x1="16" y1="132" x2="404" y2="132" stroke="#CBD5C7" />
@@ -481,34 +600,131 @@ export const ExpensesPanel: React.FC<ExpensesPanelProps> = ({
         )}
       </div>
 
-      {/* Add Expense Form */}
+      {/* Add Expense Form + Fully Editable Categories */}
       <form
         onSubmit={handleExpenseSubmit}
         className="space-y-3 rounded-xl border border-[#EEF2EC] bg-[#F7F8F5] p-3.5"
       >
-        <div>
-          <p className="text-xs font-semibold text-[#47554E] mb-1.5">
-            {extra.expensesUi.quickCategoryHint}
-          </p>
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-[#47554E]">
+              {isSr
+                ? 'Tvoje kategorije troškova (svaku možeš obrisati na × ili dodati novu kroz „Ostalo“)'
+                : 'Your expense categories (delete any with × or add new via "Other")'}
+            </p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {categories.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleClearAllCategories}
+                  className="inline-flex min-h-[28px] items-center gap-1 rounded-lg border border-[#DDE3DA] bg-white px-2 text-[11px] font-semibold text-[#5C6B63] hover:border-[#DC2626]/40 hover:text-[#991B1B]"
+                >
+                  <Trash2 className="h-3 w-3" aria-hidden="true" />
+                  {isSr ? 'Obriši sve ponuđene' : 'Clear all'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleRestoreDefaultCategories}
+                className="inline-flex min-h-[28px] items-center gap-1 rounded-lg border border-[#DDE3DA] bg-white px-2 text-[11px] font-semibold text-[#134E3A] hover:bg-[#EEF2EC]"
+              >
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                {isSr ? 'Vrati podrazumevane' : 'Restore defaults'}
+              </button>
+            </div>
+          </div>
+
           <div className="flex flex-wrap gap-1.5">
-            {EXPENSE_CATEGORIES.map((cat) => {
+            {categories.map((cat) => {
               const active = expCategory === cat;
               return (
-                <button
+                <div
                   key={cat}
-                  type="button"
-                  onClick={() => setExpCategory(cat)}
-                  className={`min-h-[34px] rounded-lg border px-2.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                  className={`inline-flex min-h-[34px] items-center overflow-hidden rounded-lg border text-xs font-semibold transition-colors ${
                     active
                       ? 'border-[#134E3A] bg-[#134E3A] text-white'
                       : 'border-[#DDE3DA] bg-white text-[#141E19] hover:bg-[#EEF2EC]'
                   }`}
                 >
-                  {translateExpenseCategory(cat, lang)}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExpCategory(cat);
+                      setCategoryNotice(null);
+                    }}
+                    className="px-2.5 py-1.5 whitespace-nowrap"
+                  >
+                    {translateExpenseCategory(cat, lang)}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteCategory(cat)}
+                    title={isSr ? `Obriši kategoriju „${cat}“` : `Delete "${cat}"`}
+                    aria-label={isSr ? `Obriši kategoriju ${cat}` : `Delete category ${cat}`}
+                    className={`inline-flex h-full items-center px-1.5 border-l ${
+                      active
+                        ? 'border-white/25 text-white/80 hover:bg-white/15 hover:text-white'
+                        : 'border-[#EEF2EC] text-[#5C6B63] hover:bg-[#FEE2E2] hover:text-[#991B1B]'
+                    }`}
+                  >
+                    <X className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                </div>
               );
             })}
+
+            {/* Always-available "Ostalo (+ nova kategorija)" option */}
+            <button
+              type="button"
+              onClick={() => {
+                setExpCategory(OTHER_SENTINEL);
+                setCategoryNotice(null);
+              }}
+              className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                expCategory === OTHER_SENTINEL
+                  ? 'border-[#134E3A] bg-[#134E3A] text-white'
+                  : 'border-dashed border-[#134E3A]/50 bg-white text-[#134E3A] hover:bg-[#EEF2EC]'
+              }`}
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              {isSr ? 'Ostalo / Nova kategorija' : 'Other / New category'}
+            </button>
           </div>
+
+          {expCategory === OTHER_SENTINEL && (
+            <div className="flex flex-col gap-2 rounded-xl border border-[#134E3A]/30 bg-white p-2.5 sm:flex-row sm:items-center">
+              <input
+                type="text"
+                value={customCategoryInput}
+                onChange={(e) => setCustomCategoryInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddCustomCategory();
+                  }
+                }}
+                placeholder={
+                  isSr
+                    ? 'Upiši novu kategoriju (npr. Kotizacija, Čamac, Prenoćište, Dnevna dozvola)...'
+                    : 'Type new category (e.g. Entry fee, Boat, Accommodation)...'
+                }
+                className="min-h-[38px] flex-1 rounded-lg border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-xs text-[#141E19]"
+              />
+              <button
+                type="button"
+                disabled={!customCategoryInput.trim()}
+                onClick={() => handleAddCustomCategory()}
+                className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-lg bg-[#134E3A] px-3.5 text-xs font-bold text-white hover:bg-[#0F3F2F] disabled:opacity-50 whitespace-nowrap"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                {isSr ? 'Dodaj u kategorije' : 'Add category'}
+              </button>
+            </div>
+          )}
+
+          {categoryNotice && (
+            <p className="text-[11px] font-medium text-[#134E3A]">{categoryNotice}</p>
+          )}
         </div>
 
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
@@ -612,7 +828,7 @@ export const ExpensesPanel: React.FC<ExpensesPanelProps> = ({
                   <p className="flex items-center gap-1.5 text-[#5C6B63]">
                     <span
                       className="inline-block h-2 w-2 shrink-0 rounded-sm"
-                      style={{ backgroundColor: CATEGORY_COLORS[exp.category] || '#64748B' }}
+                      style={{ backgroundColor: getCategoryColor(exp.category) }}
                       aria-hidden="true"
                     />
                     <span>{translateExpenseCategory(exp.category, lang)}</span>

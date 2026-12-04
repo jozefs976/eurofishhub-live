@@ -26,6 +26,7 @@ import {
   Trophy,
   Upload,
   Utensils,
+  Video,
   X,
 } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
@@ -36,15 +37,17 @@ import {
   searchEuropeanLocations,
 } from '../services/europeanRiversService';
 import {
+  ApprovedUserOrgOption,
   CatchEntry,
   CommercialWater,
   FeedingLog,
   FishingCompetition,
   FishingSpot,
-  LanguageCode,
+  LangRecord,
   MapBoatRamp,
   PoachingIncidentType,
   PoachingReport,
+  PrivateCamera,
   PublicPoachingPin,
   RestrictedZone,
   RestrictedZoneKind,
@@ -53,6 +56,7 @@ import {
   SponsorBanner,
   SpotCategory,
   TackleShop,
+  WaterCamera,
 } from '../types/fishing';
 import {
   buildSampleSonarCsv,
@@ -61,9 +65,12 @@ import {
   haversineDistanceKm,
   parseSonarData,
 } from '../utils/geoAndSonar';
+import { CamerasPanel } from './CamerasPanel';
+import { LiveCameraViewerModal, ViewableCamera } from './LiveCameraViewerModal';
 import { PoachingReportPanel } from './PoachingReportPanel';
+import { PremiumGateCard } from './PremiumGateCard';
 
-export type MapsLowerTab = 'spots' | 'ramps' | 'zones' | 'poaching' | 'sonar';
+export type MapsLowerTab = 'spots' | 'cameras' | 'ramps' | 'zones' | 'poaching' | 'sonar';
 type BaseMapLayer = 'standard' | 'satellite' | 'topo';
 type RampSurface = MapBoatRamp['surfaceType'];
 
@@ -119,11 +126,33 @@ interface MapsViewProps {
   }) => Promise<void>;
   onMarkPoachingReviewed?: (id: string) => Promise<void>;
   onDeletePoachingReport?: (id: string) => Promise<void>;
+  privateCameras?: PrivateCamera[];
+  waterCameras?: WaterCamera[];
+  isAdmin?: boolean;
+  onSavePrivateCamera?: (
+    cam: Omit<PrivateCamera, 'id' | 'ownerId' | 'createdAtIso'>
+  ) => Promise<void>;
+  onDeletePrivateCamera?: (id: string) => Promise<void>;
+  onSubmitWaterCamera?: (
+    cam: Omit<
+      WaterCamera,
+      'id' | 'ownerId' | 'authorName' | 'approvalStatus' | 'isPublic' | 'createdAtIso'
+    >
+  ) => Promise<void>;
+  onDeleteWaterCamera?: (id: string) => Promise<void>;
+  approvedUserOrgs?: ApprovedUserOrgOption[];
+  lockedModules?: {
+    privateCameras?: boolean;
+    sonar?: boolean;
+    privateSpots?: boolean;
+  };
+  onOpenCodeModal?: () => void;
   initialLowerTab?: MapsLowerTab;
+  hasPremiumAccess?: boolean;
+  onRequirePremium?: (reason: string) => void;
 }
 
-const ZONE_COPY: Record<
-  LanguageCode,
+const ZONE_COPY: LangRecord<
   {
     toggle: string;
     addTitle: string;
@@ -292,7 +321,7 @@ const ZONE_COPY: Record<
   },
 };
 
-const POACHING_PIN_LABELS: Record<LanguageCode, Record<PoachingIncidentType, string>> = {
+const POACHING_PIN_LABELS: LangRecord<Record<PoachingIncidentType, string>> = {
   sr: {
     krivolov: 'Prijavljen krivolov',
     nezakonite_mreze: 'Nezakonite mreže / struja',
@@ -448,7 +477,19 @@ export const MapsView: React.FC<MapsViewProps> = ({
   onSubmitPoachingReport,
   onMarkPoachingReviewed,
   onDeletePoachingReport,
+  privateCameras = [],
+  waterCameras = [],
+  isAdmin = false,
+  onSavePrivateCamera,
+  onDeletePrivateCamera,
+  onSubmitWaterCamera,
+  onDeleteWaterCamera,
+  approvedUserOrgs = [],
+  lockedModules,
+  onOpenCodeModal,
   initialLowerTab,
+  hasPremiumAccess = true,
+  onRequirePremium,
 }) => {
   const { t, c, lang, locale } = useI18n();
   const pb = getPhaseBText(lang);
@@ -491,6 +532,8 @@ export const MapsView: React.FC<MapsViewProps> = ({
   const [showSponsors, setShowSponsors] = useState(true);
   const [showRestrictedZones, setShowRestrictedZones] = useState(true);
   const [showPoachingPins, setShowPoachingPins] = useState(true);
+  const [showCameras, setShowCameras] = useState(true);
+  const [activeCameraViewer, setActiveCameraViewer] = useState<ViewableCamera | null>(null);
 
   // Lower panel active tab
   const [lowerTab, setLowerTab] = useState<MapsLowerTab>(initialLowerTab || 'spots');
@@ -616,6 +659,47 @@ export const MapsView: React.FC<MapsViewProps> = ({
           (sp.lat !== 0 || sp.lng !== 0)
       ),
     [sponsorBanners]
+  );
+
+  const mapEligiblePublicCameras = useMemo(
+    () =>
+      waterCameras.filter(
+        (cam) =>
+          cam.approvalStatus === 'approved' &&
+          cam.isPublic !== false &&
+          typeof cam.lat === 'number' &&
+          typeof cam.lng === 'number' &&
+          Number.isFinite(cam.lat) &&
+          Number.isFinite(cam.lng) &&
+          (cam.lat !== 0 || cam.lng !== 0)
+      ),
+    [waterCameras]
+  );
+
+  const mapEligiblePrivateCameras = useMemo(
+    () =>
+      privateCameras.filter(
+        (cam) =>
+          cam.showOnPrivateMap === true &&
+          typeof cam.lat === 'number' &&
+          typeof cam.lng === 'number' &&
+          Number.isFinite(cam.lat) &&
+          Number.isFinite(cam.lng) &&
+          (cam.lat !== 0 || cam.lng !== 0)
+      ),
+    [privateCameras]
+  );
+
+  const totalMapCamerasCount = mapEligiblePublicCameras.length + mapEligiblePrivateCameras.length;
+  const totalCamerasTabCount = useMemo(
+    () =>
+      privateCameras.length +
+      waterCameras.filter(
+        (cam) =>
+          cam.approvalStatus === 'approved' ||
+          (currentUserId && cam.ownerId === currentUserId)
+      ).length,
+    [privateCameras, waterCameras, currentUserId]
   );
 
   // Automatic Red/Yellow proximity alarm against active restricted zones
@@ -912,7 +996,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
               <strong style="color:#B45309;">${escapeHtml(pb.mapCompetitionPin)}</strong><br/>
               <strong>${escapeHtml(comp.title)}</strong><br/>
               <span style="font-size:12px;color:#47554E;">${escapeHtml(comp.waterName)}${comp.city ? ` · ${escapeHtml(comp.city)}` : ''}</span><br/>
-              <span style="font-size:12px;font-weight:600;color:#141E19;">${escapeHtml(comp.eventDate)}${comp.startTime ? ` · ${escapeHtml(comp.startTime)}` : ''}</span>
+              <span style="font-size:12px;font-weight:600;color:#141E19;">${escapeHtml(comp.eventDate)}${comp.gatheringTime ? ` · Skup ${escapeHtml(comp.gatheringTime)}` : ''}${comp.startTime ? ` · Start ${escapeHtml(comp.startTime)}` : ''}</span>
               ${comp.entryFee ? `<br/><span style="font-size:12px;color:#134E3A;">${escapeHtml(String(comp.entryFee))} ${escapeHtml(comp.currency || '')}</span>` : ''}
               <br/><a href="${buildGoogleMapsNavUrl(comp.lat, comp.lng)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:6px;font-size:12px;font-weight:700;color:#B45309;text-decoration:underline;">${navLabel} ↗</a>
             </div>`
@@ -1005,6 +1089,72 @@ export const MapsView: React.FC<MapsViewProps> = ({
           .addTo(layer);
       }
     }
+
+    // 9. Approved public revir/water live cameras + user's private surveillance cameras
+    if (showCameras) {
+      const openCamBtnLabel = lang === 'sr' ? 'Otvori kameru uživo' : 'Open Live Camera';
+      for (const cam of mapEligiblePublicCameras) {
+        if (cam.lat === undefined || cam.lng === undefined) continue;
+        const marker = L.marker([cam.lat, cam.lng], {
+          icon: makeCirclePinIcon('#0284C7', '📹'),
+        });
+        marker
+          .bindPopup(
+            `<div style="min-width:190px;font-family:inherit;">
+              <strong style="color:#0284C7;">📹 ${lang === 'sr' ? 'Kamera uživo' : 'Live Camera'}</strong><br/>
+              <strong>${escapeHtml(cam.waterName)}</strong><br/>
+              <span style="font-size:12px;color:#47554E;">${escapeHtml(cam.cameraLabel)}${cam.city ? ` · ${escapeHtml(cam.city)}` : ''}</span>
+              ${cam.notes ? `<br/><span style="font-size:11px;color:#36443D;">${escapeHtml(cam.notes)}</span>` : ''}
+              <div style="margin-top:8px;display:flex;gap:8px;align-items:center;">
+                <button type="button" class="efh-open-cam-btn" style="background:#0284C7;color:#fff;border:none;border-radius:8px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer;">${escapeHtml(openCamBtnLabel)}</button>
+                <a href="${buildGoogleMapsNavUrl(cam.lat, cam.lng)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;font-weight:700;color:#0284C7;text-decoration:underline;">${navLabel} ↗</a>
+              </div>
+            </div>`
+          )
+          .on('popupopen', (ev) => {
+            const el = ev.popup.getElement()?.querySelector('.efh-open-cam-btn');
+            if (el) {
+              el.addEventListener(
+                'click',
+                () => setActiveCameraViewer({ kind: 'public', camera: cam }),
+                { once: true }
+              );
+            }
+          })
+          .addTo(layer);
+      }
+
+      for (const cam of mapEligiblePrivateCameras) {
+        if (cam.lat === undefined || cam.lng === undefined) continue;
+        const marker = L.marker([cam.lat, cam.lng], {
+          icon: makeCirclePinIcon('#0F172A', '🔒'),
+        });
+        marker
+          .bindPopup(
+            `<div style="min-width:190px;font-family:inherit;">
+              <strong style="color:#0F172A;">🔒 ${lang === 'sr' ? 'Moja privatna kamera' : 'My Private Camera'}</strong><br/>
+              <strong>${escapeHtml(cam.name)}</strong>
+              ${cam.locationLabel ? `<br/><span style="font-size:12px;color:#47554E;">${escapeHtml(cam.locationLabel)}</span>` : ''}
+              ${cam.notes ? `<br/><span style="font-size:11px;color:#36443D;">${escapeHtml(cam.notes)}</span>` : ''}
+              <div style="margin-top:8px;display:flex;gap:8px;align-items:center;">
+                <button type="button" class="efh-open-cam-btn" style="background:#0F172A;color:#fff;border:none;border-radius:8px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer;">${escapeHtml(openCamBtnLabel)}</button>
+                <a href="${buildGoogleMapsNavUrl(cam.lat, cam.lng)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;font-weight:700;color:#134E3A;text-decoration:underline;">${navLabel} ↗</a>
+              </div>
+            </div>`
+          )
+          .on('popupopen', (ev) => {
+            const el = ev.popup.getElement()?.querySelector('.efh-open-cam-btn');
+            if (el) {
+              el.addEventListener(
+                'click',
+                () => setActiveCameraViewer({ kind: 'private', camera: cam }),
+                { once: true }
+              );
+            }
+          })
+          .addTo(layer);
+      }
+    }
   }, [
     spots,
     activeBoatRamps,
@@ -1014,6 +1164,8 @@ export const MapsView: React.FC<MapsViewProps> = ({
     mapEligibleSponsors,
     activeRestrictedZones,
     activePoachingPins,
+    mapEligiblePublicCameras,
+    mapEligiblePrivateCameras,
     showSpots,
     showRamps,
     showShops,
@@ -1022,6 +1174,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
     showSponsors,
     showRestrictedZones,
     showPoachingPins,
+    showCameras,
     feedings,
     catches,
     lang,
@@ -1630,6 +1783,19 @@ export const MapsView: React.FC<MapsViewProps> = ({
           <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
           {pb.mapPoachingTab} ({activePoachingPins.length})
         </button>
+
+        <button
+          type="button"
+          onClick={() => setShowCameras((v) => !v)}
+          className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors ${
+            showCameras
+              ? 'border-[#0284C7] bg-[#0284C7] text-white'
+              : 'border-[#DDE3DA] bg-white text-[#47554E]'
+          }`}
+        >
+          <Video className="h-3.5 w-3.5" aria-hidden="true" />
+          {lang === 'sr' ? 'Kamere' : 'Cameras'} ({totalMapCamerasCount})
+        </button>
       </div>
 
       {sharedIncomingSpot && (
@@ -1750,6 +1916,17 @@ export const MapsView: React.FC<MapsViewProps> = ({
             {t.maps.selectedCoords}: {selectedLat.toFixed(5)}, {selectedLng.toFixed(5)}
           </p>
 
+          {lockedModules?.privateSpots ? (
+            <div className="mt-4">
+              <PremiumGateCard
+                compact
+                title="Privatna mesta i tajni markeri su Premijum funkcija"
+                description="Čuvanje privatnih GPS lokacija i tajnih tačaka na mapi otključava se pojedinačnim pristupnim kodom. Javne mape, rampe, zone i unos ulova ostaju uvek besplatni."
+                isSignedIn={isSignedIn}
+                onOpenCodeModal={onOpenCodeModal || onSignIn}
+              />
+            </div>
+          ) : (
           <form onSubmit={handleSubmitSpot} className="mt-4 space-y-3">
             <div>
               <label htmlFor="spot-name" className="block text-xs font-semibold text-[#47554E]">
@@ -1844,6 +2021,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
               {saving ? t.maps.savingSpot : editingSpotId ? pb.mapEditSpot : t.maps.saveSpot}
             </button>
           </form>
+          )}
         </section>
       </div>
 
@@ -1856,6 +2034,11 @@ export const MapsView: React.FC<MapsViewProps> = ({
           {(
             [
               { id: 'spots', label: `${t.maps.mySpots} (${spots.length})`, icon: MapPin },
+              {
+                id: 'cameras',
+                label: `${lang === 'sr' ? 'Kamere' : 'Cameras'} (${totalCamerasTabCount})`,
+                icon: Video,
+              },
               { id: 'ramps', label: `${pb.mapBoatRamps} (${activeBoatRamps.length})`, icon: Anchor },
               {
                 id: 'zones',
@@ -1883,7 +2066,9 @@ export const MapsView: React.FC<MapsViewProps> = ({
                   active
                     ? tab.id === 'poaching' || tab.id === 'zones'
                       ? 'border-[#DC2626] bg-[#FEF2F2] text-[#991B1B]'
-                      : 'border-[#134E3A] bg-[#EEF2EC] text-[#134E3A]'
+                      : tab.id === 'cameras'
+                        ? 'border-[#0284C7] bg-[#F0F9FF] text-[#0369A1]'
+                        : 'border-[#134E3A] bg-[#EEF2EC] text-[#134E3A]'
                     : 'border-transparent text-[#5C6B63] hover:text-[#141E19]'
                 }`}
               >
@@ -1894,9 +2079,46 @@ export const MapsView: React.FC<MapsViewProps> = ({
           })}
         </div>
 
+        {/* TAB 2: Private & Public Surveillance Cameras */}
+        {lowerTab === 'cameras' && onSavePrivateCamera && onDeletePrivateCamera && (
+          <CamerasPanel
+            privateCameras={privateCameras}
+            waterCameras={waterCameras}
+            commercialWaters={commercialWaters}
+            selectedLat={selectedLat}
+            selectedLng={selectedLng}
+            isSignedIn={isSignedIn}
+            isAdmin={isAdmin}
+            currentUserId={currentUserId}
+            approvedUserOrgs={approvedUserOrgs}
+            isPrivateCamerasLocked={Boolean(lockedModules?.privateCameras)}
+            onOpenCodeModal={onOpenCodeModal || onSignIn}
+            onSignIn={onSignIn}
+            onSavePrivateCamera={onSavePrivateCamera}
+            onDeletePrivateCamera={onDeletePrivateCamera}
+            onSubmitWaterCamera={onSubmitWaterCamera}
+            onDeleteWaterCamera={onDeleteWaterCamera}
+            onFocusMapPoint={(lat, lng) => {
+              setSelectedLat(lat);
+              setSelectedLng(lng);
+              mapInstanceRef.current?.setView([lat, lng], 15);
+            }}
+            onOpenViewer={(item) => setActiveCameraViewer(item)}
+          />
+        )}
+
         {/* TAB 1: My Private Saved Spots */}
         {lowerTab === 'spots' && (
           <div className="space-y-3">
+            {lockedModules?.privateSpots && (
+              <PremiumGateCard
+                compact
+                title="Privatna mesta su deo Premijum paketa"
+                description="Otključaj dodavanje i upravljanje tajnim GPS tačkama unosom pristupnog koda."
+                isSignedIn={isSignedIn}
+                onOpenCodeModal={onOpenCodeModal || onSignIn}
+              />
+            )}
             {spots.length === 0 ? (
               <p className="rounded-2xl border border-dashed border-[#DDE3DA] bg-white p-5 text-sm text-[#5C6B63]">
                 {t.maps.noSpotsEmpty}
@@ -2355,6 +2577,8 @@ export const MapsView: React.FC<MapsViewProps> = ({
                 allowSubmit={true}
                 defaultExpanded={true}
                 prefillCoords={{ lat: selectedLat, lng: selectedLng }}
+                hasPremiumAccess={hasPremiumAccess}
+                onRequirePremium={onRequirePremium}
               />
             )}
 
@@ -2403,6 +2627,14 @@ export const MapsView: React.FC<MapsViewProps> = ({
 
         {/* TAB 5: GPS Sonar Bathymetry Sync */}
         {lowerTab === 'sonar' && (
+          lockedModules?.sonar ? (
+            <PremiumGateCard
+              title="Sonar i dubinomer su Premijum modul"
+              description="Učitavanje GPX/CSV/NMEA sonarnih snimaka, analiza dubine i označavanje podvodnih tačaka dostupni su uz aktivni pristupni kod."
+              isSignedIn={isSignedIn}
+              onOpenCodeModal={onOpenCodeModal || onSignIn}
+            />
+          ) : (
           <section className="rounded-2xl border border-[#DDE3DA] bg-white p-5">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
               <div>
@@ -2550,8 +2782,14 @@ export const MapsView: React.FC<MapsViewProps> = ({
               </div>
             )}
           </section>
+          )
         )}
       </section>
+
+      <LiveCameraViewerModal
+        item={activeCameraViewer}
+        onClose={() => setActiveCameraViewer(null)}
+      />
     </div>
   );
 };

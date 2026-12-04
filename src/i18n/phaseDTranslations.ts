@@ -635,6 +635,72 @@ const IT: PhaseDStrings = {
   adminDownloadFullBtn: 'Progetto completo + server + .AAB (.ZIP)',
 };
 
+const PL: PhaseDStrings = {
+  ...EN,
+  catchStatusLabel: 'Status ryby (do raportu)',
+  releasedOption: 'Wypuszczona (C&R)',
+  keptOption: 'Zabrana',
+  releasedShort: 'Wypuszczona',
+  keptShort: 'Zabrana',
+  baitOnHookLabel: 'Przynęta na haku',
+  feedingUsedLabel: 'Zanęta',
+  hookSizeLabel: 'Rozmiar haka',
+  rigSystemLabel: 'Zestaw / montaż',
+  waterLevelShort: 'Stan wody',
+  waterTempShort: 'Temp. wody',
+  windShort: 'Wiatr',
+  moonShort: 'Księżyc',
+  analysisTitle: 'Pełna analiza połowów wg regionu',
+  waterTrendLabels: { porast: 'Rośnie', opadanje: 'Opada', stagnira: 'Stabilny' },
+  dailySetupTitle: 'Dzienne zestawy i zmiany nad wodą',
+  saveDailySetupBtn: 'Zapisz zestaw',
+  adminExportTitle: 'Eksport projektu i instalacja (Admin)',
+};
+
+const NL: PhaseDStrings = {
+  ...EN,
+  catchStatusLabel: 'Visstatus (voor rapport)',
+  releasedOption: 'Teruggezet (C&R)',
+  keptOption: 'Meegenomen',
+  releasedShort: 'Teruggezet',
+  keptShort: 'Meegenomen',
+  baitOnHookLabel: 'Haakaas',
+  feedingUsedLabel: 'Voer gebruikt',
+  hookSizeLabel: 'Haakmaat',
+  rigSystemLabel: 'Montage / rig',
+  waterLevelShort: 'Waterstand',
+  waterTempShort: 'Watertemp.',
+  windShort: 'Wind',
+  moonShort: 'Maan',
+  analysisTitle: 'Volledige vangstanalyse per regio',
+  waterTrendLabels: { porast: 'Stijgend', opadanje: 'Dalend', stagnira: 'Stabiel' },
+  dailySetupTitle: 'Dagelijkse setups & aanpassingen aan het water',
+  saveDailySetupBtn: 'Setup opslaan',
+  adminExportTitle: 'Projectexport & Installatie (Admin)',
+};
+
+const RO: PhaseDStrings = {
+  ...EN,
+  catchStatusLabel: 'Status pește (pentru raport)',
+  releasedOption: 'Eliberat (C&R)',
+  keptOption: 'Reținut',
+  releasedShort: 'Eliberat',
+  keptShort: 'Reținut',
+  baitOnHookLabel: 'Momeală pe cârlig',
+  feedingUsedLabel: 'Nadă folosită',
+  hookSizeLabel: 'Mărime cârlig',
+  rigSystemLabel: 'Montură / sistem',
+  waterLevelShort: 'Nivel apă',
+  waterTempShort: 'Temp. apă',
+  windShort: 'Vânt',
+  moonShort: 'Lună',
+  analysisTitle: 'Analiza completă a capturilor pe regiune',
+  waterTrendLabels: { porast: 'În creștere', opadanje: 'În scădere', stagnira: 'Stabil' },
+  dailySetupTitle: 'Setări zilnice și modificări pe apă',
+  saveDailySetupBtn: 'Salvează setul',
+  adminExportTitle: 'Export proiect & Instalare (Admin)',
+};
+
 const MAP: Record<LanguageCode, PhaseDStrings> = {
   sr: SR,
   en: EN,
@@ -644,6 +710,9 @@ const MAP: Record<LanguageCode, PhaseDStrings> = {
   fr: FR,
   es: ES,
   it: IT,
+  pl: PL,
+  nl: NL,
+  ro: RO,
   other: EN,
 };
 

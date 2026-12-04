@@ -328,7 +328,7 @@ export const PresidentDashboardPanel: React.FC<PresidentDashboardPanelProps> = (
   };
 
   const handleCopyInviteMessage = async (code: string, memberName: string) => {
-    const text = `Pozdrav ${memberName}! Dobro došao u Ribolovački duh (EvroFishHub) — udruženje ${association.name} (${association.city}). Otvori aplikaciju, idi na sekciju "Udruženja" i unesi svoj lični jednokratni pozivni kod: ${code} (važi 14 dana). Bistro!`;
+    const text = `Pozdrav ${memberName}! Dobro došao u EuroFishHub — udruženje ${association.name} (${association.city}). Otvori aplikaciju, idi na sekciju "Dnevnik → Dozvola" i unesi svoj lični jednokratni pozivni kod: ${code} (važi 14 dana). Bistro!`;
     try {
       await navigator.clipboard.writeText(text);
       setCopiedCode(code);
@@ -415,7 +415,7 @@ export const PresidentDashboardPanel: React.FC<PresidentDashboardPanelProps> = (
             Evidencija i statistika: {association.name}
           </h3>
           <p className="text-xs text-[#4A5A51]">
-            Prati godišnje dozvole, plaćene članarine, prijave za lokalna takmičenja i šalji lične pozivne kodove za aplikaciju Ribolovački duh.
+            Prati godišnje dozvole, plaćene članarine, prijave za lokalna takmičenja i šalji lične pozivne kodove za aplikaciju EuroFishHub.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -638,7 +638,7 @@ export const PresidentDashboardPanel: React.FC<PresidentDashboardPanelProps> = (
             </label>
           </div>
 
-          {/* Ribolovački duh invite toggle */}
+          {/* EuroFishHub invite toggle */}
           <div className="rounded-xl border-2 border-[#134E3A]/35 bg-emerald-50/70 p-3.5 space-y-2">
             <label className="flex items-start gap-2.5 cursor-pointer">
               <input
@@ -650,7 +650,7 @@ export const PresidentDashboardPanel: React.FC<PresidentDashboardPanelProps> = (
               <div>
                 <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#134E3A]">
                   <Sparkles className="h-3.5 w-3.5" />
-                  Da li je član zainteresovan za aplikaciju „Ribolovački duh“?
+                  Da li je član zainteresovan za aplikaciju „EuroFishHub“?
                 </div>
                 <p className="text-[11px] text-[#355246] mt-0.5">
                   {existingInviteCode
@@ -755,7 +755,7 @@ export const PresidentDashboardPanel: React.FC<PresidentDashboardPanelProps> = (
               <option value="all">Svi članovi</option>
               <option value="no_permit">Bez kupljene dozvole</option>
               <option value="no_fee">Neplaćena članarina</option>
-              <option value="app_interested">Zainteresovani za Ribolovački duh</option>
+              <option value="app_interested">Zainteresovani za EuroFishHub</option>
             </select>
           </div>
 
@@ -925,7 +925,7 @@ export const PresidentDashboardPanel: React.FC<PresidentDashboardPanelProps> = (
           </div>
           {assocInvites.length === 0 ? (
             <div className="rounded-xl border border-dashed border-[#DDE3DA] p-6 text-center text-xs text-[#4A5A51]">
-              Još nema generisanih ličnih pozivnih kodova. Štikliraj „Zainteresovan za Ribolovački duh“ pri unosu člana ili klikni ikonicu ključa pored člana.
+              Još nema generisanih ličnih pozivnih kodova. Štikliraj „Zainteresovan za EuroFishHub“ pri unosu člana ili klikni ikonicu ključa pored člana.
             </div>
           ) : (
             <div className="space-y-2">

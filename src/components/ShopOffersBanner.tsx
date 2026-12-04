@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { getLocalizedCountryName } from '../data/europeanCountries';
 import { useI18n } from '../i18n/I18nContext';
-import { LanguageCode, TackleShop } from '../types/fishing';
+import { LangRecord, TackleShop } from '../types/fishing';
 import { buildShopNavigationUrl } from '../utils/geoAndSonar';
 import { normalizeWebsiteUrl } from '../utils/mediaUtils';
 
@@ -51,7 +51,7 @@ const SR_BANNER: BannerCopy = {
   mutedLabel: 'VIP istaknuti baner je sakriven',
   emptyTitlePrefix: 'VIP istaknuti baner',
   emptyDesc:
-    'Ograničeno na 5 firmi po državi · rotacija na vrhu + brojač klikova · besplatno tokom demo faze',
+    'Ograničeno na 5 pokrovitelja / sponzora po državi · rotacija na vrhu + brojač klikova · besplatno tokom demo faze',
   requestVipBtn: 'Zatraži VIP mesto',
   manageAdminBtn: 'Admin VIP',
   taxPrefix: 'PIB/MB',
@@ -70,14 +70,14 @@ const EN_BANNER: BannerCopy = {
   mutedLabel: 'VIP featured banner is hidden',
   emptyTitlePrefix: 'VIP Featured Banner',
   emptyDesc:
-    'Limited to 5 companies per country · top rotation + click counter · free during demo phase',
+    'Limited to 5 patrons / sponsors per country · top rotation + click counter · free during demo phase',
   requestVipBtn: 'Request VIP slot',
   manageAdminBtn: 'Admin VIP',
   taxPrefix: 'Tax ID',
   expiresPrefix: 'until',
 };
 
-const BANNER_COPY: Record<LanguageCode, BannerCopy> = {
+const BANNER_COPY: LangRecord<BannerCopy> = {
   sr: SR_BANNER,
   en: EN_BANNER,
   de: {

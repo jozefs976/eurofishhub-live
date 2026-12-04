@@ -76,10 +76,17 @@ export const GEAR_KIND_LABELS_EXTRA: Record<GearKind, Record<LatinOtherLang, str
   sistem: { fr: 'Montage / Système', es: 'Montaje / Sistema', it: 'Montatura / Sistema', other: 'Rig / System' },
   mamac: { fr: 'Appât / Leurre', es: 'Cebo / Señuelo', it: 'Esca / Artificiale', other: 'Bait / Lure' },
   prihrana: { fr: 'Amorce', es: 'Engodo', it: 'Pastura', other: 'Groundbait' },
-  komplet: { fr: 'Kit du jour', es: 'Equipo del día', it: 'Assetto del giorno', other: 'Daily Setup' },
+  komplet: { fr: 'Kit eau', es: 'Equipo agua', it: 'Assetto acqua', other: 'Water Setup' },
+  sator_kamp: { fr: 'Tente / Bivvy', es: 'Tienda / Vivac', it: 'Tenda / Bivvy', other: 'Tent / Bivvy' },
+  rodpod_indikatori: { fr: 'Rod-pod & Détecteurs', es: 'Rod-pod y alarmas', it: 'Rod-pod e avvisatori', other: 'Rod-pod & Alarms' },
+  meredov_dusek: { fr: 'Épuisette / Tapis', es: 'Sacadera / Moqueta', it: 'Guadino / Materassino', other: 'Net / Mat / Keepnet' },
+  stolica_krevet: { fr: 'Chaise / Bedchair', es: 'Silla / Cama', it: 'Sedia / Lettino', other: 'Chair / Bedchair' },
+  rasveta_elektronika: { fr: 'Lampe / Sondeur', es: 'Linterna / Sonda', it: 'Lampada / Ecoscandaglio', other: 'Lamp / Sonar / Power' },
+  camac_prateca: { fr: 'Bateau / Sacs', es: 'Barca / Bolsas', it: 'Barca / Borse', other: 'Boat / Bags / Buckets' },
+  ostala_oprema: { fr: 'Autre matériel', es: 'Otro equipo', it: 'Altra attrezzatura', other: 'Other bankside gear' },
 };
 
-export const EXPENSE_CATEGORY_LABELS_EXTRA: Record<ExpenseCategory, Record<LatinOtherLang, string>> = {
+export const EXPENSE_CATEGORY_LABELS_EXTRA: Record<string, Record<LatinOtherLang, string>> = {
   Oprema: { fr: 'Matériel', es: 'Equipo', it: 'Attrezzatura', other: 'Gear' },
   Mamci: { fr: 'Appâts', es: 'Cebos', it: 'Esche', other: 'Bait' },
   Dozvole: { fr: 'Permis', es: 'Licencias', it: 'Licenze', other: 'Permits' },
@@ -99,7 +106,7 @@ export const WIND_DIRECTIONS_EXTRA: Record<LatinOtherLang, string[]> = {
 
 export const TRANSLATIONS_LATIN_OTHER: Record<LatinOtherLang, AppStrings> = {
   fr: {
-    appName: 'EvroFishHub',
+    appName: 'EuroFishHub',
     nav: {
       prognoza: 'Prévisions',
       vodostaj: 'Niveaux d’eau',
@@ -115,15 +122,15 @@ export const TRANSLATIONS_LATIN_OTHER: Record<LatinOtherLang, AppStrings> = {
       languageLabel: 'Langue de l’application',
     },
     auth: {
-      signInPopupFailed: 'Échec de connexion Google. Autorisez les pop-ups et réessayez.',
+      signInPopupFailed: 'Échec de connexion. Autorisez les pop-ups et réessayez.',
       migratedPrefix: 'Synchronisation réussie :',
       migratedSuffix: 'enregistrements locaux avec votre compte',
       ok: 'OK',
       offlineBanner: 'Mode hors ligne — cartes, permis et carnet restent accessibles.',
       signedOutLocalHint: 'Données enregistrées localement sur cet appareil. Connectez-vous pour synchroniser.',
-      signInWithGoogle: 'Se connecter avec Google',
+      signInWithGoogle: 'Se connecter avec un compte',
       verifSentPrefix: 'Compte créé. Un e-mail de vérification a été envoyé à',
-      errNeedSignInAndEmail: 'Veuillez confirmer votre e-mail ou vous connecter via Google/Facebook.',
+      errNeedSignInAndEmail: 'Veuillez confirmer votre e-mail ou vous connecter avec votre compte.',
     },
     pwa: {
       installApp: 'Installer l’app',
@@ -513,7 +520,7 @@ export const TRANSLATIONS_LATIN_OTHER: Record<LatinOtherLang, AppStrings> = {
     },
   },
   es: {
-    appName: 'EvroFishHub',
+    appName: 'EuroFishHub',
     nav: {
       prognoza: 'Previsión',
       vodostaj: 'Niveles',
@@ -529,15 +536,15 @@ export const TRANSLATIONS_LATIN_OTHER: Record<LatinOtherLang, AppStrings> = {
       languageLabel: 'Idioma de la aplicación',
     },
     auth: {
-      signInPopupFailed: 'Error al iniciar con Google. Permite ventanas emergentes e inténtalo de nuevo.',
+      signInPopupFailed: 'Error al iniciar sesión. Permite ventanas emergentes e inténtalo de nuevo.',
       migratedPrefix: 'Sincronizados',
       migratedSuffix: 'registros locales con tu cuenta',
       ok: 'OK',
       offlineBanner: 'Modo sin conexión — mapas, licencia y diario siguen disponibles.',
-      signedOutLocalHint: 'Datos guardados localmente. Inicia sesión con Google para sincronizar.',
-      signInWithGoogle: 'Entrar con Google',
+      signedOutLocalHint: 'Datos guardados localmente. Inicia sesión con tu cuenta para sincronizar.',
+      signInWithGoogle: 'Iniciar sesión con cuenta',
       verifSentPrefix: 'Cuenta creada. Correo de verificación enviado a',
-      errNeedSignInAndEmail: 'Confirma tu correo o entra con Google/Facebook.',
+      errNeedSignInAndEmail: 'Confirma tu correo o entra con tu cuenta.',
     },
     pwa: {
       installApp: 'Instalar App',
@@ -927,7 +934,7 @@ export const TRANSLATIONS_LATIN_OTHER: Record<LatinOtherLang, AppStrings> = {
     },
   },
   it: {
-    appName: 'EvroFishHub',
+    appName: 'EuroFishHub',
     nav: {
       prognoza: 'Previsioni',
       vodostaj: 'Livelli idrici',
@@ -943,15 +950,15 @@ export const TRANSLATIONS_LATIN_OTHER: Record<LatinOtherLang, AppStrings> = {
       languageLabel: 'Lingua dell’app',
     },
     auth: {
-      signInPopupFailed: 'Accesso Google fallito. Consenti i pop-up e riprova.',
+      signInPopupFailed: 'Accesso fallito. Consenti i pop-up e riprova.',
       migratedPrefix: 'Sincronizzati',
       migratedSuffix: 'dati locali con il tuo account',
       ok: 'OK',
       offlineBanner: 'Modalità offline — mappe, licenza e diario restano disponibili.',
-      signedOutLocalHint: 'Dati salvati localmente. Accedi con Google per sincronizzare.',
-      signInWithGoogle: 'Accedi con Google',
+      signedOutLocalHint: 'Dati salvati localmente. Accedi con il tuo account per sincronizzare.',
+      signInWithGoogle: 'Accedi con account',
       verifSentPrefix: 'Account creato. Email di verifica inviata a',
-      errNeedSignInAndEmail: 'Conferma l’email o accedi con Google/Facebook.',
+      errNeedSignInAndEmail: 'Conferma l’email o accedi con il tuo account.',
     },
     pwa: {
       installApp: 'Installa App',
@@ -1341,7 +1348,7 @@ export const TRANSLATIONS_LATIN_OTHER: Record<LatinOtherLang, AppStrings> = {
     },
   },
   other: {
-    appName: 'EvroFishHub',
+    appName: 'EuroFishHub',
     nav: {
       prognoza: 'Forecast',
       vodostaj: 'Water Levels',
@@ -1363,9 +1370,9 @@ export const TRANSLATIONS_LATIN_OTHER: Record<LatinOtherLang, AppStrings> = {
       ok: 'OK',
       offlineBanner: 'Offline mode — maps, license, and diary remain available.',
       signedOutLocalHint: 'Saved locally on this device. Sign in to sync across devices.',
-      signInWithGoogle: 'Sign in with Google',
+      signInWithGoogle: 'Sign in with account',
       verifSentPrefix: 'Account created. Verification email sent to',
-      errNeedSignInAndEmail: 'Verify your email or sign in via Google/Facebook.',
+      errNeedSignInAndEmail: 'Verify your email or sign in with your account.',
     },
     pwa: {
       installApp: 'Install App',

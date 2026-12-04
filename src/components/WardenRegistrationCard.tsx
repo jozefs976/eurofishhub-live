@@ -9,7 +9,7 @@ import {
   ShieldCheck,
   UserCheck,
 } from 'lucide-react';
-import { EUROPEAN_COUNTRIES } from '../data/europeanCountries';
+import { useEnabledCountries } from '../context/EnabledCountriesContext';
 import {
   findCatalogEntry,
   WARDEN_RIVER_CATALOG,
@@ -63,6 +63,7 @@ export const WardenRegistrationCard: React.FC<WardenRegistrationCardProps> = ({
   onOpenWardensFieldTab,
 }) => {
   const { t, c, lang } = useI18n();
+  const { enabledCountries, isMultiCountry } = useEnabledCountries();
 
   const allRiverOptions = useMemo(() => {
     const set = new Set<string>(WARDEN_RIVER_CATALOG.map((r) => r.river));
@@ -506,6 +507,7 @@ export const WardenRegistrationCard: React.FC<WardenRegistrationCardProps> = ({
               </div>
             </div>
 
+            {isMultiCountry && (
             <div>
               <label
                 htmlFor="reg-warden-country"
@@ -520,13 +522,14 @@ export const WardenRegistrationCard: React.FC<WardenRegistrationCardProps> = ({
                 onChange={(e) => setRegCountryCode(e.target.value)}
                 className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-sm text-[#141E19]"
               >
-                {EUROPEAN_COUNTRIES.map((country) => (
+                {enabledCountries.map((country) => (
                   <option key={country.code} value={country.code}>
                     {country.names[lang] || country.names.en} ({country.code})
                   </option>
                 ))}
               </select>
             </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

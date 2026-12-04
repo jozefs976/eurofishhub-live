@@ -4,14 +4,20 @@ import {
   Bot,
   Check,
   Clock,
+  Copy,
   Crown,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
   Film,
   Flag,
   FolderArchive,
   Globe,
   Globe2,
+  HardDrive,
+  KeyRound,
+  Link2,
   Lock,
   MapPin,
   Megaphone,
@@ -19,6 +25,7 @@ import {
   MessageSquareOff,
   Phone,
   Plus,
+  QrCode,
   Search,
   Settings,
   ShieldAlert,
@@ -29,49 +36,90 @@ import {
   Unlock,
   UserPlus,
   Users,
+  Video,
   Waves,
   X,
 } from 'lucide-react';
+import {
+  DEFAULT_ENABLED_COUNTRIES,
+  EUROPEAN_COUNTRY_MODULES,
+  normalizeEnabledCountries,
+} from '../config/countries';
+import { useEnabledCountries } from '../context/EnabledCountriesContext';
 import { EUROPEAN_COUNTRIES, getLocalizedCountryName } from '../data/europeanCountries';
 import { SUPER_ADMIN_EMAIL } from '../firebase';
 import { useI18n } from '../i18n/I18nContext';
 import { getPhaseBText } from '../i18n/phaseBTranslations';
 import { getPhaseDText } from '../i18n/phaseDTranslations';
+import { getPhaseGText } from '../i18n/phaseGTranslations';
 import { searchEuropeanLocations } from '../services/europeanRiversService';
 import { normalizeWebsiteUrl, parseVideoSource } from '../utils/mediaUtils';
+import { AdminAccessCodesPanel } from './AdminAccessCodesPanel';
+import { AdminAiAgentPanel } from './AdminAiAgentPanel';
+import { AdminEuPolarTab } from './AdminEuPolarTab';
+import { AdminOperationsHub } from './AdminOperationsHub';
+import { AdminSecurityPanel } from './AdminSecurityPanel';
+import { LiveCameraViewerModal, ViewableCamera } from './LiveCameraViewerModal';
+import { formatPromoExpiry, isWaterPromoActive } from './CommercialWaterPromoStrip';
 import { isShopVipCurrentlyActive, MAX_VIP_SHOPS_PER_COUNTRY } from './ShopOffersBanner';
 import {
+  AccessCodeDurationDays,
+  AccessCodeKind,
+  AccessCodeRecord,
   AdminRoleEntry,
   AiModerationCategory,
   AiModerationLog,
   AppSiteSettings,
+  AppTierMode,
   ApprovalStatus,
+  SecurityAuditLogEntry,
+  SecurityBanDuration,
+  SecurityBanRecord,
+  SecurityBanTargetType,
   ClassifiedAd,
   ClassifiedAdReport,
   ClassifiedAdReportReason,
   CommercialOrganizerProfile,
   CommercialWater,
+  CommercialWaterReport,
+  CommercialWaterReportReason,
   CompetitionLeague,
   CompetitionListingTier,
   CompetitionReport,
   CompetitionReportReason,
+  CompetitionSponsorsBlock,
+  CountryModeratorEntry,
   BoatRampSurface,
   FishingAssociation,
   FishingCompetition,
   ForumAdminStatus,
   ForumPost,
-  LanguageCode,
+  LangRecord,
   MapBoatRamp,
   NationalFederation,
+  OrgCodeRequestRecord,
   PoachingReport,
+  PremiumModuleKey,
   RestrictedZone,
   RestrictedZoneKind,
   ShopAdReport,
   ShopAdReportReason,
   SponsorBanner,
   SponsorBannerPlacement,
+  SponsorCodeTier,
+  StaffInviteEntry,
+  StaffInviteRole,
   TackleShop,
+  UserPrivateContact,
+  UserProfileRecord,
+  PaymentSubmissionRecord,
+  EuBillingRequest,
+  EuDonationRecord,
+  YoutuberAuditLogEntry,
+  YoutuberProfile,
+  YoutuberReport,
   WardenProfile,
+  WaterCamera,
 } from '../types/fishing';
 
 interface AdminModerationModalProps {
@@ -79,7 +127,11 @@ interface AdminModerationModalProps {
   onClose: () => void;
   adminEmail?: string | null;
   isPrimaryAdmin?: boolean;
+  isFullAdmin?: boolean;
+  moderatorCountries?: string[];
   delegatedAdmins?: AdminRoleEntry[];
+  countryModerators?: CountryModeratorEntry[];
+  staffInvites?: StaffInviteEntry[];
   associations: FishingAssociation[];
   nationalFederations?: NationalFederation[];
   commercialOrganizers?: CommercialOrganizerProfile[];
@@ -90,7 +142,10 @@ interface AdminModerationModalProps {
   classifiedReports?: ClassifiedAdReport[];
   shopReports?: ShopAdReport[];
   competitionReports?: CompetitionReport[];
+  waterReports?: CommercialWaterReport[];
   archivedClassifieds?: ClassifiedAd[];
+  pendingClassifieds?: ClassifiedAd[];
+  onModerateClassified?: (adId: string, status: ApprovalStatus) => Promise<void>;
   onModerateAssociation: (assocId: string, status: ApprovalStatus) => Promise<void>;
   onDeleteAssociation?: (assocId: string) => Promise<void>;
   onModerateNationalFederation?: (fedId: string, status: ApprovalStatus) => Promise<void>;
@@ -106,6 +161,15 @@ interface AdminModerationModalProps {
   onDeleteShop?: (shopId: string) => Promise<void>;
   onAddDelegatedAdmin?: (email: string, note?: string) => Promise<void>;
   onRemoveDelegatedAdmin?: (email: string) => Promise<void>;
+  onGenerateStaffInvite?: (input: {
+    email: string;
+    role: StaffInviteRole;
+    countries: string[];
+    note?: string;
+  }) => Promise<StaffInviteEntry>;
+  onRevokeStaffInvite?: (code: string) => Promise<void>;
+  onRemoveCountryModerator?: (email: string) => Promise<void>;
+  onOpenPhoneQrModal?: () => void;
   onSaveSponsorBanner: (banner: Omit<SponsorBanner, 'id' | 'createdBy'>) => Promise<void>;
   onToggleSponsorBanner: (bannerId: string, isActive: boolean) => Promise<void>;
   onDeleteSponsorBanner: (bannerId: string) => Promise<void>;
@@ -115,6 +179,8 @@ interface AdminModerationModalProps {
   onDeleteShopReport?: (reportId: string) => Promise<void>;
   onUpdateCompetitionReportStatus?: (reportId: string, status: 'resolved' | 'dismissed') => Promise<void>;
   onDeleteCompetitionReport?: (reportId: string) => Promise<void>;
+  onUpdateWaterReportStatus?: (reportId: string, status: 'resolved' | 'dismissed') => Promise<void>;
+  onDeleteWaterReport?: (reportId: string) => Promise<void>;
   onSoftDeleteClassifiedAd?: (adId: string) => Promise<void>;
   onPurgeExpiredClassified?: (adId: string) => Promise<void>;
   aiModerationLogs?: AiModerationLog[];
@@ -133,9 +199,16 @@ interface AdminModerationModalProps {
   poachingReports?: PoachingReport[];
   onMarkPoachingReviewed?: (reportId: string) => Promise<void>;
   onDeletePoachingReport?: (reportId: string) => Promise<void>;
+  waterCameras?: WaterCamera[];
+  onModerateWaterCamera?: (cameraId: string, status: ApprovalStatus) => Promise<void>;
+  onDeleteWaterCamera?: (cameraId: string) => Promise<void>;
   commercialWaters?: CommercialWater[];
   onToggleWaterActive?: (water: CommercialWater) => Promise<void>;
   onDeleteWater?: (waterId: string) => Promise<void>;
+  onSetWaterPromo?: (
+    waterId: string,
+    opts: { active: boolean; durationDays?: number; tagline?: string }
+  ) => Promise<void>;
   leagues?: CompetitionLeague[];
   onDeleteLeague?: (leagueId: string) => Promise<void>;
   forumPosts?: ForumPost[];
@@ -148,10 +221,77 @@ interface AdminModerationModalProps {
   onUpdateAppSettings?: (patch: Partial<AppSiteSettings>) => Promise<void>;
   onDownloadSite?: (mode: 'static' | 'full') => Promise<void>;
   downloadingSiteMode?: 'static' | 'full' | null;
+  onUpdateCompetitionSponsors?: (
+    compId: string,
+    sponsors: CompetitionSponsorsBlock | undefined,
+    clearLegacyGeneral?: boolean
+  ) => Promise<void>;
+  securityBans?: SecurityBanRecord[];
+  securityAuditLogs?: SecurityAuditLogEntry[];
+  onCreateSecurityBan?: (input: {
+    targetType: SecurityBanTargetType;
+    targetValue: string;
+    durationMode: SecurityBanDuration;
+    reason: string;
+  }) => Promise<void>;
+  onRevokeSecurityBan?: (ban: SecurityBanRecord) => Promise<void>;
+  onGetAuthToken?: () => Promise<string | null>;
+  onResetTestDataForPresentation?: (options: {
+    personalLogs: boolean;
+    organizations: boolean;
+    marketplaceAndEvents: boolean;
+  }) => Promise<{ deletedCount: number; failedGroups: string[] }>;
+  accessCodes?: AccessCodeRecord[];
+  orgCodeRequests?: OrgCodeRequestRecord[];
+  codeContactRequests?: import('../types/fishing').CodeContactRequestRecord[];
+  registeredMembersCount?: number;
+  onGenerateAccessCodes?: (payload: {
+    kind: AccessCodeKind;
+    durationDays: AccessCodeDurationDays;
+    sponsorTier?: SponsorCodeTier;
+    quantity: number;
+    label?: string;
+    permanent?: boolean;
+    maxUses?: number;
+  }) => Promise<string[]>;
+  onApproveOrgCodeRequest?: (req: OrgCodeRequestRecord) => Promise<string[]>;
+  onRejectOrgCodeRequest?: (reqId: string, reason?: string) => Promise<void>;
+  onApproveCodeContactRequest?: (
+    req: import('../types/fishing').CodeContactRequestRecord,
+    durationDays?: AccessCodeDurationDays
+  ) => Promise<string | null>;
+  onRejectCodeContactRequest?: (reqId: string) => Promise<void>;
+  onRevokeAccessCode?: (codeId: string) => Promise<void>;
+  // New unified Operations Hub props (Pending Accounts, Payments/Donations, YouTubers)
+  userProfiles?: UserProfileRecord[];
+  privateContacts?: Record<string, UserPrivateContact>;
+  paymentSubmissions?: PaymentSubmissionRecord[];
+  youtuberProfiles?: YoutuberProfile[];
+  youtuberReports?: YoutuberReport[];
+  youtuberAuditLogs?: YoutuberAuditLogEntry[];
+  onApproveUserAccount?: (userId: string) => Promise<void>;
+  onRejectUserAccount?: (userId: string) => Promise<void>;
+  onApprovePayment?: (sub: PaymentSubmissionRecord) => Promise<void>;
+  onRejectPayment?: (subId: string, reason?: string) => Promise<void>;
+  onApproveYoutuber?: (profile: YoutuberProfile, durationDays: number) => Promise<void>;
+  onRejectYoutuber?: (profile: YoutuberProfile, reason?: string) => Promise<void>;
+  onApproveYoutuberUrlChange?: (profile: YoutuberProfile) => Promise<void>;
+  onRejectYoutuberUrlChange?: (profile: YoutuberProfile) => Promise<void>;
+  onWarnYoutuber?: (profile: YoutuberProfile, reason: string) => Promise<void>;
+  onDisableYoutuber?: (profile: YoutuberProfile, reason: string) => Promise<void>;
+  onRestoreYoutuber?: (profile: YoutuberProfile, durationDays: number) => Promise<void>;
+  onDeleteYoutuberPermanently?: (profile: YoutuberProfile) => Promise<void>;
+  onResolveYoutuberReport?: (reportId: string, status: 'reviewed' | 'dismissed') => Promise<void>;
+  euBillingRequests?: EuBillingRequest[];
+  euDonations?: EuDonationRecord[];
+  onModerateEuRequest?: (
+    requestId: string,
+    decision: 'approved_for_payment' | 'rejected' | 'canceled',
+    adminNote?: string
+  ) => Promise<void>;
 }
 
-const ADMIN_COPY: Record<
-  LanguageCode,
+const ADMIN_COPY: LangRecord<
   {
     pending: string;
     approved: string;
@@ -206,8 +346,8 @@ const ADMIN_COPY: Record<
     badgeNo: 'Legitimacija',
     telPrefix: 'Tel',
     bannerTypeLabel: 'Tip prikaza',
-    bannerBrandOption: 'Istaknuta reklama brenda / firme',
-    bannerAdsenseOption: 'Google AdSense blok',
+    bannerBrandOption: 'Istaknuti baner pokrovitelja / sponzora',
+    bannerAdsenseOption: 'Google Ads blok (samo Android AAB)',
     savingBanner: 'Čuvam...',
     activeBanner: 'Aktivan',
     pausedBanner: 'Pauziran',
@@ -241,8 +381,8 @@ const ADMIN_COPY: Record<
     badgeNo: 'Badge ID',
     telPrefix: 'Tel',
     bannerTypeLabel: 'Slot type',
-    bannerBrandOption: 'Featured company / brand ad',
-    bannerAdsenseOption: 'Google AdSense block',
+    bannerBrandOption: 'Featured patron / sponsor banner',
+    bannerAdsenseOption: 'Google Ads block (Android AAB only)',
     savingBanner: 'Saving...',
     activeBanner: 'Active',
     pausedBanner: 'Paused',
@@ -276,8 +416,8 @@ const ADMIN_COPY: Record<
     badgeNo: 'Ausweis-Nr.',
     telPrefix: 'Tel.',
     bannerTypeLabel: 'Anzeigentyp',
-    bannerBrandOption: 'Hervorgehobene Firmenwerbung',
-    bannerAdsenseOption: 'Google AdSense-Block',
+    bannerBrandOption: 'Hervorgehobenes Förderer-/Sponsoren-Banner',
+    bannerAdsenseOption: 'Google Ads-Block (nur Android AAB)',
     savingBanner: 'Speichern...',
     activeBanner: 'Aktiv',
     pausedBanner: 'Pausiert',
@@ -311,8 +451,8 @@ const ADMIN_COPY: Record<
     badgeNo: 'Preukaz',
     telPrefix: 'Tel.',
     bannerTypeLabel: 'Typ reklamy',
-    bannerBrandOption: 'Zvýraznená reklama firmy / značky',
-    bannerAdsenseOption: 'Google AdSense blok',
+    bannerBrandOption: 'Zvýraznený banner podporovateľa / sponzora',
+    bannerAdsenseOption: 'Google Ads blok (len Android AAB)',
     savingBanner: 'Ukladám...',
     activeBanner: 'Aktívny',
     pausedBanner: 'Pozastavený',
@@ -346,8 +486,8 @@ const ADMIN_COPY: Record<
     badgeNo: 'Igazolvány',
     telPrefix: 'Tel.',
     bannerTypeLabel: 'Hirdetés típusa',
-    bannerBrandOption: 'Kiemelt céges / márkareklám',
-    bannerAdsenseOption: 'Google AdSense blokk',
+    bannerBrandOption: 'Kiemelt támogatói / szponzor banner',
+    bannerAdsenseOption: 'Google Ads blokk (csak Android AAB)',
     savingBanner: 'Mentés...',
     activeBanner: 'Aktív',
     pausedBanner: 'Szüneteltetve',
@@ -382,7 +522,7 @@ const ADMIN_COPY: Record<
     telPrefix: 'Tél.',
     bannerTypeLabel: "Type d'annonce",
     bannerBrandOption: 'Publicité sponsor / marque',
-    bannerAdsenseOption: 'Bloc Google AdSense',
+    bannerAdsenseOption: 'Bloc Google Ads (Android AAB uniquement)',
     savingBanner: 'Enregistrement...',
     activeBanner: 'Actif',
     pausedBanner: 'En pause',
@@ -417,7 +557,7 @@ const ADMIN_COPY: Record<
     telPrefix: 'Tel.',
     bannerTypeLabel: 'Tipo de anuncio',
     bannerBrandOption: 'Anuncio destacado de marca',
-    bannerAdsenseOption: 'Bloque Google AdSense',
+    bannerAdsenseOption: 'Bloque Google Ads (solo Android AAB)',
     savingBanner: 'Guardando...',
     activeBanner: 'Activo',
     pausedBanner: 'Pausado',
@@ -451,8 +591,8 @@ const ADMIN_COPY: Record<
     badgeNo: 'Tessera',
     telPrefix: 'Tel.',
     bannerTypeLabel: 'Tipo di annuncio',
-    bannerBrandOption: 'Pubblicità sponsor / azienda',
-    bannerAdsenseOption: 'Blocco Google AdSense',
+    bannerBrandOption: 'Banner sponsor / sostenitore in evidenza',
+    bannerAdsenseOption: 'Blocco Google Ads (solo Android AAB)',
     savingBanner: 'Salvataggio...',
     activeBanner: 'Attivo',
     pausedBanner: 'In pausa',
@@ -487,7 +627,7 @@ const ADMIN_COPY: Record<
     telPrefix: 'Tel',
     bannerTypeLabel: 'Slot type',
     bannerBrandOption: 'Featured company / brand ad',
-    bannerAdsenseOption: 'Google AdSense block',
+    bannerAdsenseOption: 'Google Ads block (Android AAB only)',
     savingBanner: 'Saving...',
     activeBanner: 'Active',
     pausedBanner: 'Paused',
@@ -510,18 +650,25 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
   onClose,
   adminEmail,
   isPrimaryAdmin = false,
+  isFullAdmin = true,
+  moderatorCountries = [],
   delegatedAdmins = [],
-  associations,
-  nationalFederations = [],
-  commercialOrganizers = [],
-  competitions,
-  wardenProfiles,
-  shops,
+  countryModerators = [],
+  staffInvites = [],
+  associations: rawAssociations,
+  nationalFederations: rawNationalFederations = [],
+  commercialOrganizers: rawCommercialOrganizers = [],
+  competitions: rawCompetitions,
+  wardenProfiles: rawWardenProfiles,
+  shops: rawShops,
   sponsorBanners,
-  classifiedReports = [],
-  shopReports = [],
-  competitionReports = [],
-  archivedClassifieds = [],
+  classifiedReports: rawClassifiedReports = [],
+  shopReports: rawShopReports = [],
+  competitionReports: rawCompetitionReports = [],
+  waterReports: rawWaterReports = [],
+  archivedClassifieds: rawArchivedClassifieds = [],
+  pendingClassifieds: rawPendingClassifieds = [],
+  onModerateClassified,
   onModerateAssociation,
   onDeleteAssociation,
   onModerateNationalFederation,
@@ -537,6 +684,10 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
   onDeleteShop,
   onAddDelegatedAdmin,
   onRemoveDelegatedAdmin,
+  onGenerateStaffInvite,
+  onRevokeStaffInvite,
+  onRemoveCountryModerator,
+  onOpenPhoneQrModal,
   onSaveSponsorBanner,
   onToggleSponsorBanner,
   onDeleteSponsorBanner,
@@ -546,36 +697,177 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
   onDeleteShopReport,
   onUpdateCompetitionReportStatus,
   onDeleteCompetitionReport,
+  onUpdateWaterReportStatus,
+  onDeleteWaterReport,
   onSoftDeleteClassifiedAd,
   onPurgeExpiredClassified,
   aiModerationLogs = [],
   onDeleteAiModerationLog,
-  restrictedZones = [],
+  restrictedZones: rawRestrictedZones = [],
   onSaveRestrictedZone,
   onDeleteRestrictedZone,
-  mapRamps = [],
+  mapRamps: rawMapRamps = [],
   onSaveMapRamp,
   onDeleteMapRamp,
-  poachingReports = [],
+  poachingReports: rawPoachingReports = [],
   onMarkPoachingReviewed,
   onDeletePoachingReport,
+  waterCameras: rawWaterCameras = [],
+  onModerateWaterCamera,
+  onDeleteWaterCamera,
   commercialWaters = [],
   onToggleWaterActive,
   onDeleteWater,
+  onSetWaterPromo,
   leagues = [],
   onDeleteLeague,
-  forumPosts = [],
+  forumPosts: rawForumPosts = [],
   onAdminUpdateForumPost,
   onDeleteForumPost,
   appSettings = { registrationCenterVisibility: 'all' },
   onUpdateAppSettings,
   onDownloadSite,
   downloadingSiteMode = null,
+  onUpdateCompetitionSponsors,
+  securityBans = [],
+  securityAuditLogs = [],
+  onCreateSecurityBan,
+  onRevokeSecurityBan,
+  onGetAuthToken,
+  onResetTestDataForPresentation,
+  accessCodes = [],
+  orgCodeRequests = [],
+  codeContactRequests = [],
+  registeredMembersCount = 0,
+  onGenerateAccessCodes,
+  onApproveOrgCodeRequest,
+  onRejectOrgCodeRequest,
+  onApproveCodeContactRequest,
+  onRejectCodeContactRequest,
+  onRevokeAccessCode,
+  userProfiles = [],
+  privateContacts = {},
+  paymentSubmissions = [],
+  youtuberProfiles = [],
+  youtuberReports = [],
+  youtuberAuditLogs = [],
+  onApproveUserAccount,
+  onRejectUserAccount,
+  onApprovePayment,
+  onRejectPayment,
+  onApproveYoutuber,
+  onRejectYoutuber,
+  onApproveYoutuberUrlChange,
+  onRejectYoutuberUrlChange,
+  onWarnYoutuber,
+  onDisableYoutuber,
+  onRestoreYoutuber,
+  onDeleteYoutuberPermanently,
+  onResolveYoutuberReport,
+  euBillingRequests = [],
+  euDonations = [],
+  onModerateEuRequest,
 }) => {
   const { lang, m, locale } = useI18n();
+  const { enabledCountries } = useEnabledCountries();
   const pb = getPhaseBText(lang);
   const pd = getPhaseDText(lang);
+  const pg = getPhaseGText(lang);
   const ui = ADMIN_COPY[lang] || ADMIN_COPY.en;
+  const [usersBackupMsg, setUsersBackupMsg] = useState<string | null>(null);
+
+  const handleExportUsersBackup = (format: 'json' | 'csv') => {
+    if (!isFullAdmin || !isPrimaryAdmin) return;
+    const nowMs = Date.now();
+    const dateSlug = new Date(nowMs).toISOString().slice(0, 10);
+
+    const rows = userProfiles.map((u) => {
+      const hasActivePremium =
+        Boolean(u.premiumPermanent) ||
+        u.subscriptionStatus === 'active' ||
+        (typeof u.premiumUntilMs === 'number' && u.premiumUntilMs > nowMs);
+      const hasActiveTrial =
+        !hasActivePremium && typeof u.trialEndsAtMs === 'number' && u.trialEndsAtMs > nowMs;
+
+      const statusClanarine = u.premiumPermanent
+        ? 'trajna'
+        : u.subscriptionStatus === 'canceled'
+          ? 'otkazana'
+          : hasActivePremium
+            ? 'aktivna'
+            : hasActiveTrial
+              ? 'probni_period'
+              : 'besplatna / istekla';
+
+      const datumIsteka = u.premiumPermanent
+        ? 'Trajno'
+        : typeof u.premiumUntilMs === 'number' && u.premiumUntilMs > 0
+          ? new Date(u.premiumUntilMs).toISOString().slice(0, 10)
+          : typeof u.trialEndsAtMs === 'number' && u.trialEndsAtMs > 0
+            ? new Date(u.trialEndsAtMs).toISOString().slice(0, 10)
+            : '';
+
+      return {
+        id: u.id,
+        ime: u.displayName || 'Ribolovac',
+        email: u.email || '',
+        uloga: u.accountRole || 'angler',
+        statusClanarine,
+        datumIsteka,
+        drzava: u.preferredCountryCode || 'RS',
+      };
+    });
+
+    let blob: Blob;
+    let filename: string;
+
+    if (format === 'json') {
+      const payload = {
+        app: 'EuroFishHub',
+        sourceCollection: 'users',
+        exportedAtIso: new Date(nowMs).toISOString(),
+        totalUsers: rows.length,
+        users: rows,
+      };
+      blob = new Blob([JSON.stringify(payload, null, 2)], {
+        type: 'application/json;charset=utf-8;',
+      });
+      filename = `eurofishhub-bekap-korisnika-${dateSlug}.json`;
+    } else {
+      const csvSafe = (raw: string): string => {
+        const str = String(raw ?? '');
+        const neutralized = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+        return `"${neutralized.replace(/"/g, '""')}"`;
+      };
+      const header = ['ID', 'Ime', 'Email', 'Uloga', 'Status clanarine', 'Datum isteka', 'Drzava']
+        .map(csvSafe)
+        .join(',');
+      const lines = rows.map((r) =>
+        [r.id, r.ime, r.email, r.uloga, r.statusClanarine, r.datumIsteka, r.drzava]
+          .map(csvSafe)
+          .join(',')
+      );
+      blob = new Blob(['\uFEFF' + [header, ...lines].join('\r\n')], {
+        type: 'text/csv;charset=utf-8;',
+      });
+      filename = `eurofishhub-bekap-korisnika-${dateSlug}.csv`;
+    }
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+
+    setUsersBackupMsg(
+      lang === 'sr'
+        ? `Preuzet bekap ${rows.length} korisnika (${format.toUpperCase()}): ${filename}`
+        : `Downloaded backup of ${rows.length} users (${format.toUpperCase()}): ${filename}`
+    );
+  };
 
   const [tab, setTab] = useState<
     | 'competitions'
@@ -588,17 +880,39 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
     | 'map_field'
     | 'leagues_waters'
     | 'forum_mod'
+    | 'accounts'
+    | 'payments'
+    | 'eu_polar'
+    | 'youtubers'
+    | 'codes'
     | 'site_settings'
+    | 'security'
     | 'ai_mod'
+    | 'ai_agent'
     | 'admins'
   >('competitions');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [previewCamera, setPreviewCamera] = useState<ViewableCamera | null>(null);
 
   // Per-shop duration selection map
   const [durationByShop, setDurationByShop] = useState<Record<string, number>>({});
   // Per-shop VIP banner duration selection map & error banner
   const [vipDaysByShop, setVipDaysByShop] = useState<Record<string, number>>({});
   const [vipError, setVipError] = useState<string | null>(null);
+  // Per-water "Odmor za dušu" promo duration, tagline & busy state
+  const [waterPromoDaysById, setWaterPromoDaysById] = useState<Record<string, number>>({});
+  const [waterPromoTaglineById, setWaterPromoTaglineById] = useState<Record<string, string>>({});
+  const [waterPromoBusyId, setWaterPromoBusyId] = useState<string | null>(null);
+  const [waterPromoError, setWaterPromoError] = useState<string | null>(null);
+
+  // Primary-Admin presentation test data reset state
+  const [resetPersonalLogs, setResetPersonalLogs] = useState(true);
+  const [resetOrganizations, setResetOrganizations] = useState(true);
+  const [resetMarketAndEvents, setResetMarketAndEvents] = useState(true);
+  const [resetConfirmChecked, setResetConfirmChecked] = useState(false);
+  const [resetRunning, setResetRunning] = useState(false);
+  const [resetResultMsg, setResetResultMsg] = useState<string | null>(null);
+  const [resetErrorMsg, setResetErrorMsg] = useState<string | null>(null);
 
   // Banner form state + map pin fields
   const [brandName, setBrandName] = useState('');
@@ -641,13 +955,105 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
   const [forumAnswerDrafts, setForumAnswerDrafts] = useState<Record<string, string>>({});
   const [forumFilter, setForumFilter] = useState<'all' | 'pitanja_adminu'>('all');
 
-  // Admin delegation form state
+  // Admin delegation & staff invite form state
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [newAdminNote, setNewAdminNote] = useState('');
+  const [inviteRole, setInviteRole] = useState<StaffInviteRole>('moderator');
+  const [inviteCountries, setInviteCountries] = useState<string[]>(['RS']);
+  const [generatedInvite, setGeneratedInvite] = useState<StaffInviteEntry | null>(null);
+  const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null);
   const [adminError, setAdminError] = useState<string | null>(null);
   const [adminNotice, setAdminNotice] = useState<string | null>(null);
 
+  // Modular Countries & Public App URL state
+  const [countryToEnable, setCountryToEnable] = useState('');
+  const [publicUrlDraft, setPublicUrlDraft] = useState(appSettings.publicAppUrl || '');
+  const [publicUrlSavedFlag, setPublicUrlSavedFlag] = useState(false);
+
   if (!isOpen) return null;
+
+  // Scope moderation data to assigned countries for Country Moderators
+  const normalizedModCountries = moderatorCountries.map((c) => c.trim().toUpperCase()).filter(Boolean);
+  const isCountryModOnly = !isFullAdmin && normalizedModCountries.length > 0;
+  const allowCountry = (cc?: string): boolean => {
+    if (!isCountryModOnly) return true;
+    const code = (cc || 'RS').trim().toUpperCase();
+    return normalizedModCountries.includes(code);
+  };
+
+  const associations = isCountryModOnly
+    ? rawAssociations.filter((a) => allowCountry(a.countryCode))
+    : rawAssociations;
+  const nationalFederations = isCountryModOnly
+    ? rawNationalFederations.filter((f) => allowCountry(f.countryCode))
+    : rawNationalFederations;
+  const commercialOrganizers = isCountryModOnly
+    ? rawCommercialOrganizers.filter((o) => allowCountry(o.countryCode))
+    : rawCommercialOrganizers;
+  const competitions = isCountryModOnly
+    ? rawCompetitions.filter((c) => allowCountry(c.countryCode))
+    : rawCompetitions;
+  const wardenProfiles = isCountryModOnly
+    ? rawWardenProfiles.filter((w) => allowCountry(w.countryCode))
+    : rawWardenProfiles;
+  const shops = isCountryModOnly
+    ? rawShops.filter((s) => allowCountry(s.countryCode))
+    : rawShops;
+  const shopCountryById = new Map<string, string>(
+    rawShops.map((s) => [s.id, (s.countryCode || 'RS').trim().toUpperCase()])
+  );
+  const compCountryById = new Map<string, string>(
+    rawCompetitions.map((c) => [c.id, (c.countryCode || 'RS').trim().toUpperCase()])
+  );
+  const adCountryById = new Map<string, string>(
+    [...rawPendingClassifieds, ...rawArchivedClassifieds].map((a) => [
+      a.id,
+      (a.countryCode || 'RS').trim().toUpperCase(),
+    ])
+  );
+  const classifiedReports = isCountryModOnly
+    ? rawClassifiedReports.filter((r) => allowCountry(adCountryById.get(r.adId)))
+    : rawClassifiedReports;
+  const shopReports = isCountryModOnly
+    ? rawShopReports.filter((r) => allowCountry(shopCountryById.get(r.shopId)))
+    : rawShopReports;
+  const competitionReports = isCountryModOnly
+    ? rawCompetitionReports.filter((r) => allowCountry(compCountryById.get(r.compId)))
+    : rawCompetitionReports;
+  const waterCountryById = new Map<string, string>(
+    commercialWaters.map((w) => [w.id, (w.countryCode || 'RS').trim().toUpperCase()])
+  );
+  const waterReports = isCountryModOnly
+    ? rawWaterReports.filter((r) => allowCountry(waterCountryById.get(r.waterId)))
+    : rawWaterReports;
+  const archivedClassifieds = isCountryModOnly
+    ? rawArchivedClassifieds.filter((a) => allowCountry(a.countryCode))
+    : rawArchivedClassifieds;
+  const pendingClassifieds = isCountryModOnly
+    ? rawPendingClassifieds.filter((a) => allowCountry(a.countryCode))
+    : rawPendingClassifieds;
+  const forumPosts = isCountryModOnly
+    ? rawForumPosts.filter((p) => allowCountry(p.countryCode))
+    : rawForumPosts;
+  const restrictedZones = isCountryModOnly && !normalizedModCountries.includes('RS')
+    ? []
+    : rawRestrictedZones;
+  const mapRamps = isCountryModOnly && !normalizedModCountries.includes('RS')
+    ? []
+    : rawMapRamps;
+  const poachingReports = isCountryModOnly && !normalizedModCountries.includes('RS')
+    ? []
+    : rawPoachingReports;
+  const waterCameras = isCountryModOnly
+    ? rawWaterCameras.filter((cam) => allowCountry(cam.countryCode))
+    : rawWaterCameras;
+
+  const activeEnabledCountries = normalizeEnabledCountries(
+    appSettings.enabledCountries || DEFAULT_ENABLED_COUNTRIES
+  );
+  const inactiveCountryModules = EUROPEAN_COUNTRY_MODULES.filter(
+    (cm) => !activeEnabledCountries.includes(cm.code)
+  );
 
   const STATUS_LABELS: Record<ApprovalStatus, { label: string; cls: string }> = {
     pending: { label: ui.pending, cls: 'bg-[#FEF3C7] text-[#92400E]' },
@@ -694,6 +1100,20 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
     (s) => Boolean(s.vipBannerRequested) && !isShopVipCurrentlyActive(s, nowMs)
   ).length;
 
+  const pendingWaterPromoCount = commercialWaters.filter(
+    (w) => Boolean(w.promoBannerRequested) && !isWaterPromoActive(w, nowMs)
+  ).length;
+  const activeWaterPromoCount = commercialWaters.filter((w) => isWaterPromoActive(w, nowMs)).length;
+  const sortedWatersForPromo = [...commercialWaters].sort((a, b) => {
+    const aReq = a.promoBannerRequested && !isWaterPromoActive(a, nowMs) ? 0 : 1;
+    const bReq = b.promoBannerRequested && !isWaterPromoActive(b, nowMs) ? 0 : 1;
+    if (aReq !== bReq) return aReq - bReq;
+    const aAct = isWaterPromoActive(a, nowMs) ? 0 : 1;
+    const bAct = isWaterPromoActive(b, nowMs) ? 0 : 1;
+    if (aAct !== bAct) return aAct - bAct;
+    return (b.promoBannerClicks || 0) - (a.promoBannerClicks || 0);
+  });
+
   const sortedShops = [...shopsWithAds].sort((a, b) => {
     const statusDiff =
       orderStatus(a.adApprovalStatus || 'pending') - orderStatus(b.adApprovalStatus || 'pending');
@@ -731,8 +1151,12 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
   const openClassifiedReportsCount = classifiedReports.filter((r) => r.status === 'open').length;
   const openShopReportsCount = shopReports.filter((r) => r.status === 'open').length;
   const openCompetitionReportsCount = competitionReports.filter((r) => r.status === 'open').length;
+  const openWaterReportsCount = waterReports.filter((r) => r.status === 'open').length;
   const totalOpenReportsCount =
-    openClassifiedReportsCount + openShopReportsCount + openCompetitionReportsCount;
+    openClassifiedReportsCount +
+    openShopReportsCount +
+    openCompetitionReportsCount +
+    openWaterReportsCount;
   const openReportsByShopId = new Map<string, number>();
   for (const sr of shopReports) {
     if (sr.status === 'open') {
@@ -764,6 +1188,12 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
     if (diff !== 0) return diff;
     return (b.createdAtIso || '').localeCompare(a.createdAtIso || '');
   });
+  const sortedWaterReports = [...waterReports].sort((a, b) => {
+    const order = (st: CommercialWaterReport['status']) => (st === 'open' ? 0 : st === 'resolved' ? 1 : 2);
+    const diff = order(a.status) - order(b.status);
+    if (diff !== 0) return diff;
+    return (b.createdAtIso || '').localeCompare(a.createdAtIso || '');
+  });
   const sortedArchivedClassifieds = [...archivedClassifieds].sort((a, b) =>
     (b.deletedAtIso || '').localeCompare(a.deletedAtIso || '')
   );
@@ -783,12 +1213,12 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
 
   const shopReportReasonLabel = (reason: ShopAdReportReason): string => {
     if (lang === 'sr') {
-      if (reason === 'lazna_firma') return 'Lažna firma / netačan PIB';
+      if (reason === 'lazna_firma') return 'Lažni profil / netačni podaci';
       if (reason === 'obmanjujuca_ponuda') return 'Obmanjujuća ponuda / cena';
       if (reason === 'zabranjena_oprema') return 'Zabranjena oprema';
       return 'Drugo kršenje zakona';
     }
-    if (reason === 'lazna_firma') return 'Fake company / invalid tax ID';
+    if (reason === 'lazna_firma') return 'Fake profile / inaccurate details';
     if (reason === 'obmanjujuca_ponuda') return 'Misleading offer / price';
     if (reason === 'zabranjena_oprema') return 'Prohibited gear';
     return 'Other violation';
@@ -805,6 +1235,19 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
     if (reason === 'sumnjiva_kotizacija') return 'Suspicious entry fee / fraud';
     if (reason === 'nezakonit_ribolov') return 'Fishery law / closed season violation';
     return 'Other rule violation';
+  };
+
+  const waterReportReasonLabel = (reason: CommercialWaterReportReason): string => {
+    if (lang === 'sr') {
+      if (reason === 'netacni_podaci') return 'Netačni podaci / cena';
+      if (reason === 'prevara_naplata') return 'Sumnja na prevaru / lažan oglas';
+      if (reason === 'nebezbedna_voda') return 'Nebezbedna voda / kršenje propisa';
+      return 'Drugi razlog';
+    }
+    if (reason === 'netacni_podaci') return 'Inaccurate data / pricing';
+    if (reason === 'prevara_naplata') return 'Suspected scam / fake listing';
+    if (reason === 'nebezbedna_voda') return 'Unsafe venue / law violation';
+    return 'Other';
   };
 
   const handleGeocodeSponsor = async () => {
@@ -887,27 +1330,74 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
     }
   };
 
-  const handleAddAdminSubmit = async (e: React.FormEvent) => {
+  const handleGenerateInviteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!onAddDelegatedAdmin) return;
+    if (!onGenerateStaffInvite) return;
     setAdminError(null);
     setAdminNotice(null);
+    setGeneratedInvite(null);
     const cleanEmail = newAdminEmail.trim().toLowerCase();
     if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(cleanEmail)) {
       setAdminError(ui.errInvalidEmail);
       return;
     }
-    setBusyId('add-admin');
+    if (inviteRole === 'moderator' && inviteCountries.length === 0) {
+      setAdminError(
+        lang === 'sr'
+          ? 'Izaberite bar jednu državu za moderatora.'
+          : 'Select at least one country for the moderator.'
+      );
+      return;
+    }
+    setBusyId('generate-invite');
     try {
-      await onAddDelegatedAdmin(cleanEmail, newAdminNote.trim() || undefined);
+      const created = await onGenerateStaffInvite({
+        email: cleanEmail,
+        role: inviteRole,
+        countries: inviteRole === 'moderator' ? inviteCountries : [],
+        note: newAdminNote.trim() || undefined,
+      });
+      setGeneratedInvite(created);
       setNewAdminEmail('');
       setNewAdminNote('');
-      setAdminNotice(ui.addedSuccess);
+      setAdminNotice(
+        lang === 'sr'
+          ? `Pristupni kod je generisan za ${created.email}. Pošaljite mu kod — nakon prijave automatski dobija pristup.`
+          : `Access code generated for ${created.email}. Share it — signing in with this email & code activates access automatically.`
+      );
     } catch (err) {
       setAdminError(err instanceof Error ? err.message : ui.errAddAdmin);
     } finally {
       setBusyId(null);
     }
+  };
+
+  const handleCopyInvite = async (entry: StaffInviteEntry) => {
+    const roleText =
+      entry.role === 'admin'
+        ? lang === 'sr'
+          ? 'Administrator'
+          : 'Administrator'
+        : lang === 'sr'
+          ? `Moderator države (${(entry.countries || []).join(', ')})`
+          : `Country Moderator (${(entry.countries || []).join(', ')})`;
+    const shareText =
+      lang === 'sr'
+        ? `Ribolovački Duh — Pristupni kod (${roleText})\nEmail: ${entry.email}\nKod: ${entry.code}\nOtvori Prijava -> "Imam pristupni kod", upiši kod i prijavi se sa ovim emailom.`
+        : `Fishing Spirit — Access Code (${roleText})\nEmail: ${entry.email}\nCode: ${entry.code}\nOpen Sign In -> "I have an access code", enter the code and sign in with this email.`;
+    try {
+      await navigator.clipboard.writeText(shareText);
+      setCopiedCodeId(entry.code);
+      window.setTimeout(() => setCopiedCodeId((prev) => (prev === entry.code ? null : prev)), 2500);
+    } catch {
+      // ignore clipboard fallback
+    }
+  };
+
+  const toggleInviteCountry = (code: string) => {
+    setInviteCountries((prev) =>
+      prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]
+    );
   };
 
   return (
@@ -920,10 +1410,21 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
             </div>
             <div>
               <h2 className="font-display text-lg font-bold text-[#141E19]">
-                {m.admin.modalTitle}
+                {isCountryModOnly
+                  ? lang === 'sr'
+                    ? `Moderatorski panel (${normalizedModCountries.join(', ')})`
+                    : `Country Moderator Panel (${normalizedModCountries.join(', ')})`
+                  : m.admin.modalTitle}
               </h2>
               <p className="text-xs text-[#5C6B63]">
-                {isPrimaryAdmin ? m.admin.primaryAdminLabel : m.admin.delegatedAdminLabel}:{' '}
+                {isPrimaryAdmin
+                  ? m.admin.primaryAdminLabel
+                  : isFullAdmin
+                    ? m.admin.delegatedAdminLabel
+                    : lang === 'sr'
+                      ? `Moderator države (${normalizedModCountries.join(', ')})`
+                      : `Country Moderator (${normalizedModCountries.join(', ')})`}
+                :{' '}
                 <strong className="text-[#141E19]">{adminEmail || SUPER_ADMIN_EMAIL}</strong>
               </p>
             </div>
@@ -938,6 +1439,14 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
+
+        {isCountryModOnly && (
+          <div className="rounded-xl border border-[#134E3A]/20 bg-[#EEF2EC]/70 px-3.5 py-2.5 text-xs text-[#141E19]">
+            {lang === 'sr'
+              ? `Prikazan je isključivo sadržaj i moderacija za dodeljene države: ${normalizedModCountries.join(', ')}. Globalna podešavanja, baneri, preuzimanje sajta, QR kod i upravljanje pristupnim kodovima dostupni su samo administratorima.`
+              : `Showing moderation exclusively for assigned countries: ${normalizedModCountries.join(', ')}. Global settings, banners, site exports, QR install, and access codes are restricted to administrators.`}
+          </div>
+        )}
 
         {/* Admin Section Tabs */}
         <div className="flex flex-wrap gap-1.5 rounded-xl bg-[#EEF2EC] p-1">
@@ -1012,16 +1521,23 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
             <Globe className="h-3.5 w-3.5" aria-hidden="true" />
             {lang === 'sr' ? 'Savezi & Organizatori' : 'Federations & Organizers'} ({pendingEntitiesCount})
           </button>
-          <button
-            type="button"
-            onClick={() => setTab('partners')}
-            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors tabular-nums ${
-              tab === 'partners' ? 'bg-[#134E3A] text-white' : 'text-[#47554E]'
-            }`}
-          >
-            <Globe2 className="h-3.5 w-3.5" aria-hidden="true" />
-            {m.admin.tabBanners} ({sponsorBanners.length})
-          </button>
+          {isFullAdmin && (
+            <button
+              type="button"
+              onClick={() => setTab('partners')}
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors tabular-nums ${
+                tab === 'partners' ? 'bg-[#134E3A] text-white' : 'text-[#47554E]'
+              }`}
+            >
+              <Globe2 className="h-3.5 w-3.5" aria-hidden="true" />
+              {m.admin.tabBanners} ({sponsorBanners.length})
+              {pendingWaterPromoCount > 0 && (
+                <span className="ml-0.5 rounded-full bg-[#D97706] px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                  +{pendingWaterPromoCount}
+                </span>
+              )}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setTab('map_field')}
@@ -1030,18 +1546,20 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
             }`}
           >
             <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-            {pb.adminTabMapField} ({restrictedZones.length + mapRamps.length + poachingReports.length})
+            {pb.adminTabMapField} ({restrictedZones.length + mapRamps.length + poachingReports.length + waterCameras.length})
           </button>
-          <button
-            type="button"
-            onClick={() => setTab('leagues_waters')}
-            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors tabular-nums ${
-              tab === 'leagues_waters' ? 'bg-[#134E3A] text-white' : 'text-[#47554E]'
-            }`}
-          >
-            <Waves className="h-3.5 w-3.5" aria-hidden="true" />
-            {pb.adminTabLeaguesWaters} ({commercialWaters.length + leagues.length})
-          </button>
+          {isFullAdmin && (
+            <button
+              type="button"
+              onClick={() => setTab('leagues_waters')}
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors tabular-nums ${
+                tab === 'leagues_waters' ? 'bg-[#134E3A] text-white' : 'text-[#47554E]'
+              }`}
+            >
+              <Waves className="h-3.5 w-3.5" aria-hidden="true" />
+              {pb.adminTabLeaguesWaters} ({commercialWaters.length + leagues.length})
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setTab('forum_mod')}
@@ -1054,38 +1572,163 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => setTab('site_settings')}
+            onClick={() => setTab('accounts')}
             className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors tabular-nums ${
-              tab === 'site_settings' ? 'bg-[#134E3A] text-white' : 'text-[#47554E]'
-            }`}
-          >
-            <Settings className="h-3.5 w-3.5" aria-hidden="true" />
-            {pb.adminTabSiteSettings}
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('ai_mod')}
-            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors tabular-nums ${
-              tab === 'ai_mod'
-                ? 'bg-[#991B1B] text-white'
-                : aiModerationLogs.length > 0
-                  ? 'bg-[#FEF3C7] text-[#92400E]'
+              tab === 'accounts'
+                ? 'bg-[#134E3A] text-white'
+                : userProfiles.some((u) => u.approvalStatus === 'pending_approval')
+                  ? 'bg-emerald-100 text-emerald-950'
                   : 'text-[#47554E]'
             }`}
           >
-            <Bot className="h-3.5 w-3.5" aria-hidden="true" />
-            AI Moderacija ({aiModerationLogs.length})
+            <Users className="h-3.5 w-3.5" aria-hidden="true" />
+            Nalozi ({userProfiles.filter((u) => u.approvalStatus === 'pending_approval').length})
           </button>
           <button
             type="button"
-            onClick={() => setTab('admins')}
+            onClick={() => setTab('payments')}
             className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors tabular-nums ${
-              tab === 'admins' ? 'bg-[#134E3A] text-white' : 'text-[#47554E]'
+              tab === 'payments'
+                ? 'bg-amber-600 text-white'
+                : paymentSubmissions.some((p) => p.status === 'pending')
+                  ? 'bg-amber-100 text-amber-950'
+                  : 'text-[#47554E]'
             }`}
           >
-            <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-            {m.admin.tabAdmins} ({delegatedAdmins.length + 1})
+            <Crown className="h-3.5 w-3.5" aria-hidden="true" />
+            Uplate & Donacije ({paymentSubmissions.filter((p) => p.status === 'pending').length})
           </button>
+          {isFullAdmin && (
+            <button
+              type="button"
+              onClick={() => setTab('eu_polar')}
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors tabular-nums ${
+                tab === 'eu_polar'
+                  ? 'bg-[#134E3A] text-white'
+                  : euBillingRequests.some((r) => r.status === 'pending_review')
+                    ? 'bg-emerald-100 text-emerald-950'
+                    : 'text-[#47554E]'
+              }`}
+            >
+              <Globe className="h-3.5 w-3.5" aria-hidden="true" />
+              Evropa (EU) – Polar (
+              {euBillingRequests.filter((r) => r.status === 'pending_review').length})
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setTab('youtubers')}
+            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors tabular-nums ${
+              tab === 'youtubers'
+                ? 'bg-red-600 text-white'
+                : youtuberProfiles.some((y) => y.status === 'pending' || Boolean(y.pendingChannelUrl)) ||
+                    youtuberReports.some((r) => r.status === 'open')
+                  ? 'bg-red-100 text-red-950'
+                  : 'text-[#47554E]'
+            }`}
+          >
+            <Video className="h-3.5 w-3.5" aria-hidden="true" />
+            YouTuberi (
+            {youtuberProfiles.filter((y) => y.status === 'pending').length +
+              youtuberReports.filter((r) => r.status === 'open').length}
+            )
+          </button>
+          {isFullAdmin && (
+            <button
+              type="button"
+              onClick={() => setTab('codes')}
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors tabular-nums ${
+                tab === 'codes'
+                  ? 'bg-amber-600 text-white'
+                  : orgCodeRequests.some((r) => r.status === 'pending')
+                    ? 'bg-amber-100 text-amber-950'
+                    : 'text-[#47554E]'
+              }`}
+            >
+              <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+              Kodovi & Premijum
+              <span className="rounded bg-black/15 px-1.5 py-0.5 text-[10px] font-bold uppercase">
+                {appSettings.appTierMode === 'premium' ? 'v1.0' : 'DEMO'}
+              </span>
+              {orgCodeRequests.filter((r) => r.status === 'pending').length > 0 && (
+                <span className="rounded-full bg-amber-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                  {orgCodeRequests.filter((r) => r.status === 'pending').length}
+                </span>
+              )}
+            </button>
+          )}
+          {isFullAdmin && (
+            <button
+              type="button"
+              onClick={() => setTab('site_settings')}
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors tabular-nums ${
+                tab === 'site_settings' ? 'bg-[#134E3A] text-white' : 'text-[#47554E]'
+              }`}
+            >
+              <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+              {pb.adminTabSiteSettings}
+            </button>
+          )}
+          {isFullAdmin && (
+            <button
+              type="button"
+              onClick={() => setTab('security')}
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors tabular-nums ${
+                tab === 'security'
+                  ? 'bg-[#991B1B] text-white'
+                  : appSettings.killSwitchAi ||
+                      appSettings.killSwitchClassifieds ||
+                      appSettings.killSwitchRegistrations
+                    ? 'bg-red-100 text-red-900'
+                    : 'text-[#47554E]'
+              }`}
+            >
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              Bezbednost ({securityBans.filter((b) => b.active).length})
+            </button>
+          )}
+          {isFullAdmin && (
+            <button
+              type="button"
+              onClick={() => setTab('ai_mod')}
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors tabular-nums ${
+                tab === 'ai_mod'
+                  ? 'bg-[#991B1B] text-white'
+                  : aiModerationLogs.length > 0
+                    ? 'bg-[#FEF3C7] text-[#92400E]'
+                    : 'text-[#47554E]'
+              }`}
+            >
+              <Bot className="h-3.5 w-3.5" aria-hidden="true" />
+              AI Moderacija ({aiModerationLogs.length})
+            </button>
+          )}
+          {isFullAdmin && onGetAuthToken && (
+            <button
+              type="button"
+              onClick={() => setTab('ai_agent')}
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors ${
+                tab === 'ai_agent'
+                  ? 'bg-[#134E3A] text-white'
+                  : 'bg-[#EEF4F0] text-[#134E3A] hover:bg-[#DCE7E0]'
+              }`}
+            >
+              <Bot className="h-3.5 w-3.5" aria-hidden="true" />
+              {lang === 'sr' ? 'AI Agent (Admin)' : 'AI Agent (Admin)'}
+            </button>
+          )}
+          {isFullAdmin && (
+            <button
+              type="button"
+              onClick={() => setTab('admins')}
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors tabular-nums ${
+                tab === 'admins' ? 'bg-[#134E3A] text-white' : 'text-[#47554E]'
+              }`}
+            >
+              <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+              {m.admin.tabAdmins} ({delegatedAdmins.length + countryModerators.length + 1})
+            </button>
+          )}
         </div>
 
         {/* TAB: COMPETITIONS APPROVAL */}
@@ -1168,7 +1811,8 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
                               ? ui.cupKind
                               : ui.compKind}{' '}
                           · {comp.eventDate}
-                          {comp.startTime ? ` (${comp.startTime})` : ''}
+                          {comp.gatheringTime ? ` · ${lang === 'sr' ? 'Skup' : 'Gathering'} ${comp.gatheringTime}` : ''}
+                          {comp.startTime ? ` · Start ${comp.startTime}` : ''}
                         </span>
                         <span className="text-xs text-[#5C6B63]">
                           {comp.waterName} · {comp.city}
@@ -1183,10 +1827,183 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
                         {comp.entryFee > 0 ? `${comp.entryFee} ${comp.currency}` : ui.free} ·{' '}
                         {comp.registeredCount ?? 0}/{comp.maxTeams} {ui.teamsSuffix}
                       </p>
-                      {comp.eventSponsorName && (
+                      {comp.eventSponsorName && !comp.competitionSponsors?.generalSponsor && (
                         <p className="text-xs font-semibold text-[#B45309]">
                           {lang === 'sr' ? 'Sponzor kupa' : 'Cup Sponsor'}: {comp.eventSponsorName}
                         </p>
+                      )}
+                      {(comp.competitionSponsors?.generalSponsor ||
+                        (comp.competitionSponsors?.otherSponsors &&
+                          comp.competitionSponsors.otherSponsors.length > 0) ||
+                        comp.eventSponsorName) && (
+                        <div className="mt-2 rounded-xl border border-[#F59E0B]/35 bg-[#FFFBEB] p-2.5 space-y-1.5">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-[#92400E]">
+                            {pg.adminCompSponsorsTitle}
+                          </p>
+                          {(comp.competitionSponsors?.generalSponsor || comp.eventSponsorName) && (() => {
+                            const gen = comp.competitionSponsors?.generalSponsor || {
+                              name: comp.eventSponsorName || '',
+                              logoUrl: comp.eventSponsorLogoUrl,
+                              link: comp.eventSponsorUrl,
+                              hiddenByAdmin: false,
+                            };
+                            const isHidden = Boolean(gen.hiddenByAdmin);
+                            return (
+                              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#FDE68A] bg-white px-2.5 py-1.5 text-[11px]">
+                                <div className="min-w-0">
+                                  <span className="font-bold text-[#92400E]">★ {gen.name}</span>
+                                  {isHidden && (
+                                    <span className="ml-2 text-[10px] font-semibold text-[#991B1B]">
+                                      ({pg.adminCompSponsorsHiddenTag})
+                                    </span>
+                                  )}
+                                </div>
+                                {onUpdateCompetitionSponsors && (
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      disabled={busyId === `sp-${comp.id}`}
+                                      onClick={async () => {
+                                        setBusyId(`sp-${comp.id}`);
+                                        try {
+                                          const nextBlock: CompetitionSponsorsBlock = {
+                                            generalSponsor: { ...gen, hiddenByAdmin: !isHidden },
+                                            otherSponsors: comp.competitionSponsors?.otherSponsors || [],
+                                          };
+                                          await onUpdateCompetitionSponsors(comp.id, nextBlock, false);
+                                        } finally {
+                                          setBusyId(null);
+                                        }
+                                      }}
+                                      className="inline-flex h-7 items-center gap-1 rounded-md border border-[#DDE3DA] bg-[#F7F8F5] px-2 text-[10px] font-semibold text-[#141E19] hover:bg-[#EEF2EC]"
+                                    >
+                                      {isHidden ? (
+                                        <>
+                                          <Eye className="h-3 w-3" aria-hidden="true" />
+                                          {pg.adminCompSponsorsShow}
+                                        </>
+                                      ) : (
+                                        <>
+                                          <EyeOff className="h-3 w-3" aria-hidden="true" />
+                                          {pg.adminCompSponsorsHide}
+                                        </>
+                                      )}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={busyId === `sp-${comp.id}`}
+                                      onClick={async () => {
+                                        setBusyId(`sp-${comp.id}`);
+                                        try {
+                                          const remainingOthers = comp.competitionSponsors?.otherSponsors || [];
+                                          const nextBlock: CompetitionSponsorsBlock | undefined =
+                                            remainingOthers.length > 0
+                                              ? { otherSponsors: remainingOthers }
+                                              : undefined;
+                                          await onUpdateCompetitionSponsors(comp.id, nextBlock, true);
+                                        } finally {
+                                          setBusyId(null);
+                                        }
+                                      }}
+                                      className="inline-flex h-7 items-center gap-1 rounded-md border border-[#FCA5A5] bg-[#FEF2F2] px-2 text-[10px] font-semibold text-[#991B1B] hover:bg-[#FEE2E2]"
+                                    >
+                                      <Trash2 className="h-3 w-3" aria-hidden="true" />
+                                      {pg.adminCompSponsorsDelete}
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })()}
+                          {(comp.competitionSponsors?.otherSponsors || []).map((other) => {
+                            const isHidden = Boolean(other.hiddenByAdmin);
+                            return (
+                              <div
+                                key={other.id}
+                                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#EEF2EC] bg-white px-2.5 py-1.5 text-[11px]"
+                              >
+                                <div className="min-w-0">
+                                  <span className="font-semibold text-[#141E19]">{other.name}</span>
+                                  {isHidden && (
+                                    <span className="ml-2 text-[10px] font-semibold text-[#991B1B]">
+                                      ({pg.adminCompSponsorsHiddenTag})
+                                    </span>
+                                  )}
+                                </div>
+                                {onUpdateCompetitionSponsors && (
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      disabled={busyId === `sp-${comp.id}`}
+                                      onClick={async () => {
+                                        setBusyId(`sp-${comp.id}`);
+                                        try {
+                                          const nextOthers = (comp.competitionSponsors?.otherSponsors || []).map((o) =>
+                                            o.id === other.id ? { ...o, hiddenByAdmin: !isHidden } : o
+                                          );
+                                          await onUpdateCompetitionSponsors(
+                                            comp.id,
+                                            {
+                                              ...(comp.competitionSponsors?.generalSponsor
+                                                ? { generalSponsor: comp.competitionSponsors.generalSponsor }
+                                                : {}),
+                                              otherSponsors: nextOthers,
+                                            },
+                                            false
+                                          );
+                                        } finally {
+                                          setBusyId(null);
+                                        }
+                                      }}
+                                      className="inline-flex h-7 items-center gap-1 rounded-md border border-[#DDE3DA] bg-[#F7F8F5] px-2 text-[10px] font-semibold text-[#141E19] hover:bg-[#EEF2EC]"
+                                    >
+                                      {isHidden ? (
+                                        <>
+                                          <Eye className="h-3 w-3" aria-hidden="true" />
+                                          {pg.adminCompSponsorsShow}
+                                        </>
+                                      ) : (
+                                        <>
+                                          <EyeOff className="h-3 w-3" aria-hidden="true" />
+                                          {pg.adminCompSponsorsHide}
+                                        </>
+                                      )}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={busyId === `sp-${comp.id}`}
+                                      onClick={async () => {
+                                        setBusyId(`sp-${comp.id}`);
+                                        try {
+                                          const nextOthers = (comp.competitionSponsors?.otherSponsors || []).filter(
+                                            (o) => o.id !== other.id
+                                          );
+                                          const hasGen = Boolean(comp.competitionSponsors?.generalSponsor);
+                                          const nextBlock: CompetitionSponsorsBlock | undefined =
+                                            hasGen || nextOthers.length > 0
+                                              ? {
+                                                  ...(comp.competitionSponsors?.generalSponsor
+                                                    ? { generalSponsor: comp.competitionSponsors.generalSponsor }
+                                                    : {}),
+                                                  otherSponsors: nextOthers,
+                                                }
+                                              : undefined;
+                                          await onUpdateCompetitionSponsors(comp.id, nextBlock, false);
+                                        } finally {
+                                          setBusyId(null);
+                                        }
+                                      }}
+                                      className="inline-flex h-7 items-center gap-1 rounded-md border border-[#FCA5A5] bg-[#FEF2F2] px-2 text-[10px] font-semibold text-[#991B1B] hover:bg-[#FEE2E2]"
+                                    >
+                                      <Trash2 className="h-3 w-3" aria-hidden="true" />
+                                      {pg.adminCompSponsorsDelete}
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
                       )}
                       <p className="text-xs text-[#5C6B63] line-clamp-2">
                         {ui.prizes}: {comp.prizes}
@@ -1837,9 +2654,70 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
           </div>
         )}
 
-        {/* TAB: CLASSIFIED AD REPORTS (PREVARA / ZABRANJENA OPREMA) + 45-DAY DELETED ADS ARCHIVE */}
+        {/* TAB: CLASSIFIED AD REPORTS (PREVARA / ZABRANJENA OPREMA) + PENDING APPROVAL + 45-DAY DELETED ADS ARCHIVE */}
         {tab === 'reports' && (
           <div className="space-y-6">
+            {/* Section 0: Pending Classified Ads (Manual Admin Approval) */}
+            {onModerateClassified && pendingClassifieds.length > 0 && (
+              <div className="space-y-3">
+                <h3 className="flex items-center gap-1.5 font-display text-sm font-bold text-[#92400E]">
+                  <Clock className="h-4 w-4 text-[#D97706]" aria-hidden="true" />
+                  {lang === 'sr'
+                    ? `Mali oglasi na čekanju za ručno odobrenje (${pendingClassifieds.length})`
+                    : `Pending Classifieds Awaiting Approval (${pendingClassifieds.length})`}
+                </h3>
+                <div className="space-y-2.5">
+                  {pendingClassifieds.map((ad) => (
+                    <div
+                      key={ad.id}
+                      className="flex flex-col gap-2.5 rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] p-3.5 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="text-sm font-bold text-[#141E19] truncate">{ad.title}</p>
+                        <p className="text-xs text-[#47554E] line-clamp-2">{ad.description}</p>
+                        <p className="text-[11px] text-[#5C6B63]">
+                          {ad.authorName} · {ad.city || ad.countryCode || 'RS'} · {ad.phone}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={busyId === ad.id}
+                          onClick={async () => {
+                            setBusyId(ad.id);
+                            try {
+                              await onModerateClassified(ad.id, 'approved');
+                            } finally {
+                              setBusyId(null);
+                            }
+                          }}
+                          className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-[#134E3A] px-3 text-xs font-bold text-white hover:bg-[#0F3F2F] disabled:opacity-50"
+                        >
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                          {m.admin.approveBtn}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyId === ad.id}
+                          onClick={async () => {
+                            setBusyId(ad.id);
+                            try {
+                              await onModerateClassified(ad.id, 'rejected');
+                            } finally {
+                              setBusyId(null);
+                            }
+                          }}
+                          className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#FCA5A5] bg-white px-3 text-xs font-bold text-[#991B1B] hover:bg-[#FEF2F2] disabled:opacity-50"
+                        >
+                          {m.admin.rejectBtn}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Section 1: Incoming Reports */}
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
@@ -2351,6 +3229,179 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
               )}
             </div>
 
+            {/* Section 1D: Incoming Commercial Water Reports */}
+            <div className="space-y-3 border-t border-[#DDE3DA] pt-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="flex items-center gap-1.5 font-display text-sm font-bold text-[#141E19]">
+                  <Waves className="h-4 w-4 text-[#991B1B]" aria-hidden="true" />
+                  {lang === 'sr'
+                    ? `Prijave privrednih jezera i voda (${sortedWaterReports.length})`
+                    : `Reported Commercial Waters (${sortedWaterReports.length})`}
+                </h3>
+              </div>
+
+              {sortedWaterReports.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-[#DDE3DA] bg-[#F7F8F5] p-4 text-xs text-[#5C6B63]">
+                  {lang === 'sr'
+                    ? 'Trenutno nema prijava za privredna jezera i revire.'
+                    : 'No commercial water reports at this time.'}
+                </p>
+              ) : (
+                sortedWaterReports.map((rep) => {
+                  const targetWater = commercialWaters.find((w) => w.id === rep.waterId);
+                  const statusCls =
+                    rep.status === 'open'
+                      ? 'bg-[#FEE2E2] text-[#991B1B]'
+                      : rep.status === 'resolved'
+                        ? 'bg-[#ECFDF5] text-[#065F46]'
+                        : 'bg-[#EEF2EC] text-[#47554E]';
+                  const statusText =
+                    lang === 'sr'
+                      ? rep.status === 'open'
+                        ? 'Otvorena prijava'
+                        : rep.status === 'resolved'
+                          ? 'Rešeno'
+                          : 'Odbačeno'
+                      : rep.status;
+                  return (
+                    <div
+                      key={rep.id}
+                      className="rounded-2xl border border-[#DDE3DA] bg-[#F7F8F5] p-4 space-y-2.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${statusCls}`}>
+                            {statusText}
+                          </span>
+                          <span className="rounded-md bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-bold text-[#92400E]">
+                            {waterReportReasonLabel(rep.reason)}
+                          </span>
+                          {rep.createdAtIso && (
+                            <span className="text-[11px] text-[#5C6B63]">
+                              {new Date(rep.createdAtIso).toLocaleString(locale)}
+                            </span>
+                          )}
+                        </div>
+                        <span className="font-mono text-[10px] text-[#5C6B63]">#{rep.waterId}</span>
+                      </div>
+
+                      <div>
+                        <p className="font-display text-sm font-bold text-[#141E19]">
+                          {rep.waterName}
+                        </p>
+                        <p className="text-xs text-[#47554E]">
+                          {lang === 'sr' ? 'Prijavio' : 'Reported by'}:{' '}
+                          <strong>{rep.reporterName}</strong>
+                        </p>
+                        {rep.details && (
+                          <p className="mt-1.5 rounded-xl border border-[#DDE3DA] bg-white px-3 py-2 text-xs text-[#3F4D45]">
+                            {rep.details}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        {targetWater && targetWater.isActive && onToggleWaterActive && (
+                          <button
+                            type="button"
+                            disabled={busyId === rep.id}
+                            onClick={async () => {
+                              setBusyId(rep.id);
+                              try {
+                                await onToggleWaterActive(targetWater);
+                                if (onUpdateWaterReportStatus && rep.status === 'open') {
+                                  await onUpdateWaterReportStatus(rep.id, 'resolved');
+                                }
+                              } finally {
+                                setBusyId(null);
+                              }
+                            }}
+                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#B45309] px-3 text-xs font-semibold text-white hover:bg-[#92400E] disabled:opacity-50"
+                          >
+                            {lang === 'sr' ? 'Pauziraj oglas vode' : 'Pause listing'}
+                          </button>
+                        )}
+                        {targetWater && onDeleteWater && (
+                          <button
+                            type="button"
+                            disabled={busyId === rep.id}
+                            onClick={async () => {
+                              setBusyId(rep.id);
+                              try {
+                                await onDeleteWater(targetWater.id);
+                                if (onUpdateWaterReportStatus && rep.status === 'open') {
+                                  await onUpdateWaterReportStatus(rep.id, 'resolved');
+                                }
+                              } finally {
+                                setBusyId(null);
+                              }
+                            }}
+                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#991B1B] px-3 text-xs font-semibold text-white hover:bg-[#7F1D1D] disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            {lang === 'sr' ? 'Obriši oglas vode' : 'Delete listing'}
+                          </button>
+                        )}
+                        {onUpdateWaterReportStatus && rep.status === 'open' && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busyId === rep.id}
+                              onClick={async () => {
+                                setBusyId(rep.id);
+                                try {
+                                  await onUpdateWaterReportStatus(rep.id, 'resolved');
+                                } finally {
+                                  setBusyId(null);
+                                }
+                              }}
+                              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-[#134E3A] px-3 text-xs font-semibold text-white hover:bg-[#0F3F2F] disabled:opacity-50"
+                            >
+                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                              {lang === 'sr' ? 'Označi rešeno' : 'Mark resolved'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyId === rep.id}
+                              onClick={async () => {
+                                setBusyId(rep.id);
+                                try {
+                                  await onUpdateWaterReportStatus(rep.id, 'dismissed');
+                                } finally {
+                                  setBusyId(null);
+                                }
+                              }}
+                              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#DDE3DA] bg-white px-3 text-xs font-semibold text-[#47554E] hover:bg-[#EEF2EC] disabled:opacity-50"
+                            >
+                              {lang === 'sr' ? 'Odbaci prijavu' : 'Dismiss'}
+                            </button>
+                          </>
+                        )}
+                        {onDeleteWaterReport && (
+                          <button
+                            type="button"
+                            disabled={busyId === rep.id}
+                            onClick={async () => {
+                              setBusyId(rep.id);
+                              try {
+                                await onDeleteWaterReport(rep.id);
+                              } finally {
+                                setBusyId(null);
+                              }
+                            }}
+                            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#FCA5A5] bg-white px-2.5 text-xs font-semibold text-[#991B1B] hover:bg-[#FEF2F2] disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            {m.admin.deleteBtn}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
             {/* Section 2: 45-Day Soft-Deleted Classified Ads Archive */}
             <div className="space-y-3 border-t border-[#DDE3DA] pt-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2816,9 +3867,221 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
           </div>
         )}
 
-        {/* TAB: COUNTRY FEATURED ADS & GOOGLE ADSENSE */}
-        {tab === 'partners' && (
+        {/* TAB: COUNTRY FEATURED ADS, COMMERCIAL WATER PROMO (WEB + AAB) & GOOGLE ADSENSE */}
+        {isFullAdmin && tab === 'partners' && (
           <div className="space-y-4">
+            {/* Odmor za dušu · Promocija privrednih jezera u Malim oglasima (Web + Android AAB) */}
+            {onSetWaterPromo && (
+              <section className="rounded-2xl border border-[#134E3A]/25 bg-[#F7F8F5] p-4 space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <Waves className="h-4 w-4 text-[#134E3A]" aria-hidden="true" />
+                      <h3 className="text-sm font-bold text-[#141E19]">
+                        {lang === 'sr'
+                          ? 'Odmor za dušu · Promocija privrednih jezera (Mali oglasi · Web + Android AAB)'
+                          : 'Soul Retreat · Commercial Waters Promo (Classifieds · Web + Android AAB)'}
+                      </h3>
+                    </div>
+                    <p className="mt-1 text-xs text-[#47554E]">
+                      {lang === 'sr'
+                        ? 'Aktivirana jezera se diskretno smenjuju u donjoj traci Malih oglasa (1 klik vodi direktno na to jezero) i automatski izlaze na vrh liste Privrednih jezera — i na sajtu i u Android .aab aplikaciji.'
+                        : 'Activated lakes rotate discreetly in the Classifieds bottom bar (1 click jumps straight to that lake) and appear at the top of Commercial Waters on both Web and Android .aab.'}
+                    </p>
+                  </div>
+                  <div className="text-right text-xs font-semibold text-[#134E3A] tabular-nums">
+                    <span>
+                      {lang === 'sr' ? 'Aktivnih' : 'Active'}: {activeWaterPromoCount}
+                    </span>
+                    {pendingWaterPromoCount > 0 && (
+                      <span className="ml-2 text-[#B45309]">
+                        · {lang === 'sr' ? 'Zahteva' : 'Requests'}: {pendingWaterPromoCount}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {waterPromoError && (
+                  <p className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs font-medium text-[#991B1B]">
+                    {waterPromoError}
+                  </p>
+                )}
+
+                {sortedWatersForPromo.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-[#DDE3DA] bg-white p-3.5 text-xs text-[#5C6B63]">
+                    {lang === 'sr'
+                      ? 'Trenutno nema registrovanih privrednih jezera.'
+                      : 'No commercial waters registered yet.'}
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {sortedWatersForPromo.map((w) => {
+                      const isActivePromo = isWaterPromoActive(w, nowMs);
+                      const isPendingReq = Boolean(w.promoBannerRequested) && !isActivePromo;
+                      const chosenDays =
+                        waterPromoDaysById[w.id] ?? w.promoBannerDurationDays ?? 30;
+                      const chosenTagline =
+                        waterPromoTaglineById[w.id] !== undefined
+                          ? waterPromoTaglineById[w.id]
+                          : w.promoBannerTagline || '';
+                      const expiryLabel = formatPromoExpiry(w.promoBannerExpiresAtIso, lang);
+                      const isBusy = waterPromoBusyId === w.id;
+
+                      return (
+                        <div
+                          key={w.id}
+                          className={`rounded-xl border bg-white p-3 space-y-2.5 ${
+                            isPendingReq
+                              ? 'border-[#F59E0B]'
+                              : isActivePromo
+                                ? 'border-[#134E3A]/40'
+                                : 'border-[#DDE3DA]'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <div className="min-w-0">
+                              <p className="font-bold text-[#141E19] truncate">
+                                {w.name}{' '}
+                                <span className="font-normal text-[#5C6B63]">
+                                  · {w.city} ({w.countryCode || 'RS'})
+                                </span>
+                              </p>
+                              <p className="text-[11px] text-[#5C6B63] tabular-nums">
+                                {isActivePromo ? (
+                                  <span className="font-semibold text-[#134E3A]">
+                                    {lang === 'sr'
+                                      ? `Aktivno${expiryLabel ? ` do ${expiryLabel}` : ''}`
+                                      : `Active${expiryLabel ? ` until ${expiryLabel}` : ''}`}
+                                  </span>
+                                ) : isPendingReq ? (
+                                  <span className="font-semibold text-[#B45309]">
+                                    {lang === 'sr'
+                                      ? `Zahtev domaćina (${w.promoBannerDurationDays || 30} dana)`
+                                      : `Host request (${w.promoBannerDurationDays || 30}d)`}
+                                  </span>
+                                ) : (
+                                  <span>{lang === 'sr' ? 'Nije promovisano' : 'Not promoted'}</span>
+                                )}
+                                {' · '}
+                                {lang === 'sr' ? 'Klikovi' : 'Clicks'}:{' '}
+                                <strong className="font-mono text-[#141E19]">
+                                  {w.promoBannerClicks || 0}
+                                </strong>
+                                {!w.isActive && (
+                                  <span className="ml-1.5 text-[#991B1B]">
+                                    ({lang === 'sr' ? 'jezero pauzirano' : 'lake paused'})
+                                  </span>
+                                )}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                            <input
+                              type="text"
+                              maxLength={90}
+                              value={chosenTagline}
+                              onChange={(e) =>
+                                setWaterPromoTaglineById((prev) => ({
+                                  ...prev,
+                                  [w.id]: e.target.value,
+                                }))
+                              }
+                              placeholder={
+                                lang === 'sr'
+                                  ? 'Kratak promo slogan u traci (opciono)...'
+                                  : 'Short strip tagline (optional)...'
+                              }
+                              className="min-h-[36px] flex-1 rounded-lg border border-[#DDE3DA] bg-[#F7F8F5] px-2.5 text-xs text-[#141E19] focus:bg-white"
+                            />
+                            <select
+                              value={chosenDays}
+                              onChange={(e) =>
+                                setWaterPromoDaysById((prev) => ({
+                                  ...prev,
+                                  [w.id]: Number(e.target.value),
+                                }))
+                              }
+                              aria-label={lang === 'sr' ? 'Trajanje promocije' : 'Promo duration'}
+                              className="min-h-[36px] rounded-lg border border-[#DDE3DA] bg-white px-2 text-xs font-semibold text-[#141E19] tabular-nums"
+                            >
+                              <option value={7}>7 {lang === 'sr' ? 'dana' : 'd'}</option>
+                              <option value={30}>30 {lang === 'sr' ? 'dana' : 'd'}</option>
+                              <option value={60}>60 {lang === 'sr' ? 'dana' : 'd'}</option>
+                              <option value={90}>90 {lang === 'sr' ? 'dana' : 'd'}</option>
+                            </select>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={async () => {
+                                  setWaterPromoError(null);
+                                  setWaterPromoBusyId(w.id);
+                                  try {
+                                    await onSetWaterPromo(w.id, {
+                                      active: true,
+                                      durationDays: chosenDays,
+                                      tagline: chosenTagline,
+                                    });
+                                  } catch (err) {
+                                    setWaterPromoError(
+                                      err instanceof Error ? err.message : 'Greška pri aktivaciji.'
+                                    );
+                                  } finally {
+                                    setWaterPromoBusyId(null);
+                                  }
+                                }}
+                                className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-[#134E3A] px-3 text-xs font-semibold text-white hover:bg-[#0F3F2F] disabled:opacity-60"
+                              >
+                                <Crown className="h-3.5 w-3.5" aria-hidden="true" />
+                                {isBusy
+                                  ? '...'
+                                  : isActivePromo
+                                    ? lang === 'sr'
+                                      ? 'Produži'
+                                      : 'Extend'
+                                    : lang === 'sr'
+                                      ? 'Aktiviraj'
+                                      : 'Activate'}
+                              </button>
+                              {(isActivePromo || isPendingReq) && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={async () => {
+                                    setWaterPromoError(null);
+                                    setWaterPromoBusyId(w.id);
+                                    try {
+                                      await onSetWaterPromo(w.id, { active: false });
+                                    } catch (err) {
+                                      setWaterPromoError(
+                                        err instanceof Error ? err.message : 'Greška pri gašenju.'
+                                      );
+                                    } finally {
+                                      setWaterPromoBusyId(null);
+                                    }
+                                  }}
+                                  className="inline-flex min-h-[36px] items-center rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2.5 text-xs font-semibold text-[#991B1B] hover:bg-[#FEE2E2] disabled:opacity-60"
+                                >
+                                  {isActivePromo
+                                    ? lang === 'sr'
+                                      ? 'Ugasi'
+                                      : 'Turn off'
+                                    : lang === 'sr'
+                                      ? 'Odbij'
+                                      : 'Dismiss'}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
+
             <form
               onSubmit={handleCreateBanner}
               className="rounded-2xl border border-[#DDE3DA] bg-[#F7F8F5] p-4 space-y-3"
@@ -2884,7 +4147,7 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
                   >
                     <option value="GLOBAL">{ui.globalOption}</option>
                     <option value="EU">{ui.euOption}</option>
-                    {EUROPEAN_COUNTRIES.map((cItem) => (
+                    {enabledCountries.map((cItem) => (
                       <option key={cItem.code} value={cItem.code}>
                         {cItem.names[lang] || cItem.names.en} ({cItem.code})
                       </option>
@@ -2911,8 +4174,8 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
                       </option>
                       <option value="commercial_waters">
                         {lang === 'sr'
-                          ? 'Generalni sponzor — Komercijalne vode & Kupovi (vrh sekcije)'
-                          : 'General Sponsor — Commercial Waters & Cups (top hero)'}
+                          ? 'Generalni pokrovitelj — Takmičenja i kupovi (vrh sekcije)'
+                          : 'General Patron — Competitions & Cups (top hero)'}
                       </option>
                     </select>
                   </div>
@@ -2966,7 +4229,7 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
                         />
                         <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
                         {lang === 'sr'
-                          ? 'Prikaži sponzora kao pin na Mapi (radnja / firma)'
+                          ? 'Prikaži sponzora kao pin na Mapi (pokrovitelj / sponzor)'
                           : 'Show sponsor as a pin on Map'}
                       </label>
                       <button
@@ -3029,30 +4292,37 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
                   </div>
                 </>
               ) : (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="block text-xs font-semibold text-[#47554E]">
-                      {ui.adSenseClientLabel}
-                    </label>
-                    <input
-                      type="text"
-                      value={adClient}
-                      onChange={(e) => setAdClient(e.target.value)}
-                      placeholder="ca-pub-xxxxxxxxxxxxxxxx"
-                      className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 font-mono text-sm text-[#141E19]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#47554E]">
-                      {ui.adSenseSlotLabel}
-                    </label>
-                    <input
-                      type="text"
-                      value={adSlot}
-                      onChange={(e) => setAdSlot(e.target.value)}
-                      placeholder="1234567890"
-                      className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 font-mono text-sm text-[#141E19]"
-                    />
+                <div className="space-y-2.5">
+                  <p className="rounded-xl border border-[#DDE3DA] bg-white px-3 py-2 text-[11px] font-medium text-[#47554E]">
+                    {lang === 'sr'
+                      ? 'Google oglasi su potpuno isključeni u web/PWA verziji — ovaj blok se prikazuje isključivo u Android (.aab) aplikaciji.'
+                      : 'Google Ads are disabled in the web/PWA version — this block is displayed exclusively inside the Android (.aab) app.'}
+                  </p>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#47554E]">
+                        {ui.adSenseClientLabel}
+                      </label>
+                      <input
+                        type="text"
+                        value={adClient}
+                        onChange={(e) => setAdClient(e.target.value)}
+                        placeholder="ca-pub-xxxxxxxxxxxxxxxx"
+                        className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 font-mono text-sm text-[#141E19]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#47554E]">
+                        {ui.adSenseSlotLabel}
+                      </label>
+                      <input
+                        type="text"
+                        value={adSlot}
+                        onChange={(e) => setAdSlot(e.target.value)}
+                        placeholder="1234567890"
+                        className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 font-mono text-sm text-[#141E19]"
+                      />
+                    </div>
                   </div>
                 </div>
               )}
@@ -3078,17 +4348,24 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
                       {b.placement === 'commercial_waters' && (
                         <span className="inline-flex items-center gap-1 rounded bg-[#FEF3C7] px-1.5 py-0.5 text-[10px] font-bold text-[#92400E]">
                           <Crown className="h-2.5 w-2.5" aria-hidden="true" />
-                          {lang === 'sr' ? 'Generalni sponzor · Vode & Kupovi' : 'General Sponsor · Waters & Cups'}
+                          {lang === 'sr' ? 'Generalni pokrovitelj · Takmičenja i kupovi' : 'General Patron · Competitions & Cups'}
                         </span>
                       )}
                       <span className="font-bold text-[#141E19]">{b.brandName}</span> — {b.title}{' '}
                       <span className="font-mono text-[#5C6B63]">
                         (
                         {b.slotType === 'google_adsense'
-                          ? 'AdSense'
+                          ? 'Google Ads (AAB)'
                           : getLocalizedCountryName(b.countryTag, lang) || b.countryTag || 'EU'}
                         )
                       </span>
+                      {b.slotType === 'brand_banner' && (
+                        <span className="rounded-md border border-[#DDE3DA] bg-[#F7F8F5] px-1.5 py-0.5 text-[10px] font-semibold text-[#134E3A] tabular-nums">
+                          {lang === 'sr'
+                            ? `Prikazi: ${b.impressionsCount || 0} · Klikovi: ${b.clicksCount || 0}`
+                            : `Views: ${b.impressionsCount || 0} · Clicks: ${b.clicksCount || 0}`}
+                        </span>
+                      )}
                     </div>
                     <div className="flex items-center gap-2">
                       <button
@@ -3118,12 +4395,20 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
           </div>
         )}
 
-        {/* TAB: DELEGATED ADMINISTRATORS */}
-        {tab === 'admins' && (
+        {/* TAB: DELEGATED ADMINISTRATORS, COUNTRY MODERATORS & ACCESS CODES */}
+        {isFullAdmin && tab === 'admins' && (
           <div className="space-y-4">
             <div className="rounded-2xl border border-[#DDE3DA] bg-[#F7F8F5] p-4 space-y-2">
-              <h3 className="text-sm font-bold text-[#141E19]">{m.admin.adminsTitle}</h3>
-              <p className="text-xs text-[#5C6B63]">{m.admin.adminsSubtitle}</p>
+              <h3 className="text-sm font-bold text-[#141E19]">
+                {lang === 'sr'
+                  ? 'Administratori, moderatori po državama i pristupni kodovi'
+                  : 'Administrators, Country Moderators & Access Codes'}
+              </h3>
+              <p className="text-xs text-[#5C6B63]">
+                {lang === 'sr'
+                  ? 'Isključivo glavni administrator može da generiše jednokratne pristupne kodove. Kada pozvana osoba unese svoj email i kod u prijavi, automatski dobija ulogu administratora ili moderatora za dodeljene države.'
+                  : 'Only the Primary Administrator can generate one-time access codes. When the invited user signs in with their email and code, their Admin or Country Moderator role activates automatically.'}
+              </p>
 
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#134E3A]/30 bg-white px-4 py-3 text-xs">
                 <div>
@@ -3131,13 +4416,354 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
                   <p className="font-mono text-sm font-bold text-[#141E19]">{SUPER_ADMIN_EMAIL}</p>
                 </div>
                 <span className="rounded-lg bg-[#ECFDF5] px-2.5 py-1 text-[11px] font-bold text-[#065F46]">
-                  Owner
+                  Owner · Generator kodova
                 </span>
               </div>
             </div>
 
+            {/* PRIMARY ADMIN ONLY: GENERATE ACCESS CODE */}
+            {isPrimaryAdmin && onGenerateStaffInvite ? (
+              <form
+                onSubmit={handleGenerateInviteSubmit}
+                className="rounded-2xl border border-[#134E3A]/30 bg-white p-4 space-y-3.5"
+              >
+                <div className="flex items-center gap-2">
+                  <KeyRound className="h-4 w-4 text-[#134E3A]" aria-hidden="true" />
+                  <h4 className="text-sm font-bold text-[#141E19]">
+                    {lang === 'sr'
+                      ? 'Generiši pristupni kod (Admin ili Moderator države)'
+                      : 'Generate Access Code (Admin or Country Moderator)'}
+                  </h4>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="new-staff-email"
+                      className="block text-xs font-semibold text-[#47554E]"
+                    >
+                      {lang === 'sr' ? 'Email osobe *' : 'Invitee Email *'}
+                    </label>
+                    <input
+                      id="new-staff-email"
+                      type="email"
+                      required
+                      value={newAdminEmail}
+                      onChange={(e) => setNewAdminEmail(e.target.value)}
+                      placeholder="ime.prezime@gmail.com"
+                      className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-sm text-[#141E19]"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="new-staff-role"
+                      className="block text-xs font-semibold text-[#47554E]"
+                    >
+                      {lang === 'sr' ? 'Uloga *' : 'Role *'}
+                    </label>
+                    <select
+                      id="new-staff-role"
+                      value={inviteRole}
+                      onChange={(e) => setInviteRole(e.target.value as StaffInviteRole)}
+                      className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-sm font-semibold text-[#141E19]"
+                    >
+                      <option value="moderator">
+                        {lang === 'sr'
+                          ? 'Moderator države (oglasi, takmičenja, sponzori, prijave, forum)'
+                          : 'Country Moderator (ads, competitions, sponsors, reports, forum)'}
+                      </option>
+                      <option value="admin">
+                        {lang === 'sr'
+                          ? 'Delegirani Administrator (ceo sajt, bez generisanja kodova)'
+                          : 'Delegated Administrator (full panel, cannot generate codes)'}
+                      </option>
+                    </select>
+                  </div>
+                </div>
+
+                {inviteRole === 'moderator' && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[#47554E]">
+                        {lang === 'sr'
+                          ? `Dodeljene države (${inviteCountries.length} izabrano) *`
+                          : `Assigned Countries (${inviteCountries.length} selected) *`}
+                      </span>
+                      <span className="text-[11px] text-[#5C6B63]">
+                        {lang === 'sr'
+                          ? 'Moderator kontroliše samo izabrane države'
+                          : 'Moderator controls only selected countries'}
+                      </span>
+                    </div>
+                    <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] p-2.5">
+                      {EUROPEAN_COUNTRY_MODULES.map((cm) => {
+                        const selected = inviteCountries.includes(cm.code);
+                        return (
+                          <button
+                            key={cm.code}
+                            type="button"
+                            onClick={() => toggleInviteCountry(cm.code)}
+                            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
+                              selected
+                                ? 'bg-[#134E3A] text-white shadow-xs'
+                                : 'border border-[#DDE3DA] bg-white text-[#47554E] hover:border-[#134E3A]/40'
+                            }`}
+                          >
+                            <span className="font-mono font-bold">{cm.code}</span>
+                            <span>{getLocalizedCountryName(cm.code, lang) || cm.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <label
+                    htmlFor="new-admin-note"
+                    className="block text-xs font-semibold text-[#47554E]"
+                  >
+                    {ui.noteLabel}
+                  </label>
+                  <input
+                    id="new-admin-note"
+                    type="text"
+                    maxLength={120}
+                    value={newAdminNote}
+                    onChange={(e) => setNewAdminNote(e.target.value)}
+                    placeholder={
+                      lang === 'sr'
+                        ? 'npr. Moderator za Hrvatsku i Sloveniju'
+                        : ui.notePlaceholder
+                    }
+                    className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-sm text-[#141E19]"
+                  />
+                </div>
+
+                {adminError && (
+                  <p className="text-xs font-semibold text-[#991B1B]">{adminError}</p>
+                )}
+                {adminNotice && (
+                  <p className="text-xs font-semibold text-[#065F46]">{adminNotice}</p>
+                )}
+
+                {generatedInvite && (
+                  <div className="rounded-xl border-2 border-[#134E3A]/40 bg-[#ECFDF5] p-3.5 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-[#065F46]">
+                          {lang === 'sr' ? 'Generisani pristupni kod' : 'Generated Access Code'}
+                        </p>
+                        <p className="mt-0.5 font-mono text-lg font-extrabold tracking-widest text-[#141E19]">
+                          {generatedInvite.code}
+                        </p>
+                        <p className="text-[11px] text-[#47554E]">
+                          {generatedInvite.email} ·{' '}
+                          {generatedInvite.role === 'admin'
+                            ? 'Admin'
+                            : `Moderator (${(generatedInvite.countries || []).join(', ')})`}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyInvite(generatedInvite)}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#134E3A] px-3.5 text-xs font-bold text-white hover:bg-[#0F3F2F]"
+                      >
+                        {copiedCodeId === generatedInvite.code ? (
+                          <Check className="h-4 w-4" aria-hidden="true" />
+                        ) : (
+                          <Copy className="h-4 w-4" aria-hidden="true" />
+                        )}
+                        {copiedCodeId === generatedInvite.code
+                          ? lang === 'sr'
+                            ? 'Kopirano!'
+                            : 'Copied!'
+                          : lang === 'sr'
+                            ? 'Kopiraj poziv i kod'
+                            : 'Copy invite & code'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={busyId === 'generate-invite'}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#134E3A] px-4 text-xs font-bold text-white hover:bg-[#0F3F2F] disabled:opacity-60"
+                >
+                  <KeyRound className="h-4 w-4" aria-hidden="true" />
+                  {busyId === 'generate-invite'
+                    ? lang === 'sr'
+                      ? 'Generisanje...'
+                      : 'Generating...'
+                    : lang === 'sr'
+                      ? 'Generiši pristupni kod'
+                      : 'Generate Access Code'}
+                </button>
+              </form>
+            ) : (
+              <p className="rounded-xl border border-dashed border-[#DDE3DA] bg-[#F7F8F5] p-4 text-xs text-[#5C6B63]">
+                {lang === 'sr'
+                  ? `Generisanje pristupnih kodova za administratore i moderatore dozvoljeno je isključivo sa glavnog naloga (${SUPER_ADMIN_EMAIL}).`
+                  : m.admin.onlyPrimaryNotice}
+              </p>
+            )}
+
+            {/* PENDING & RECENT ACCESS CODES (PRIMARY ADMIN ONLY) */}
+            {isPrimaryAdmin && staffInvites.length > 0 && (
+              <div className="space-y-2">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[#47554E]">
+                  {lang === 'sr'
+                    ? `Pristupni kodovi (${staffInvites.length})`
+                    : `Access Codes (${staffInvites.length})`}
+                </h4>
+                {staffInvites.map((inv) => (
+                  <div
+                    key={inv.code}
+                    className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#DDE3DA] bg-white px-4 py-3 text-xs"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-sm font-extrabold tracking-wider text-[#141E19]">
+                          {inv.code}
+                        </span>
+                        <span
+                          className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${
+                            inv.status === 'pending'
+                              ? 'bg-[#FEF3C7] text-[#92400E]'
+                              : inv.status === 'used'
+                                ? 'bg-[#ECFDF5] text-[#065F46]'
+                                : 'bg-[#FEE2E2] text-[#991B1B]'
+                          }`}
+                        >
+                          {inv.status === 'pending'
+                            ? lang === 'sr'
+                              ? 'Čeka prijavu'
+                              : 'Pending'
+                            : inv.status === 'used'
+                              ? lang === 'sr'
+                                ? 'Aktiviran'
+                                : 'Used'
+                              : lang === 'sr'
+                                ? 'Poništen'
+                                : 'Revoked'}
+                        </span>
+                        <span className="rounded-md bg-[#EEF2EC] px-2 py-0.5 text-[10px] font-bold text-[#134E3A]">
+                          {inv.role === 'admin'
+                            ? 'ADMIN'
+                            : `MOD: ${(inv.countries || []).join(', ')}`}
+                        </span>
+                      </div>
+                      <p className="font-mono text-xs text-[#47554E]">{inv.email}</p>
+                      {inv.note && <p className="text-[11px] text-[#5C6B63]">{inv.note}</p>}
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      {inv.status === 'pending' && (
+                        <button
+                          type="button"
+                          onClick={() => handleCopyInvite(inv)}
+                          className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#134E3A]/30 bg-[#EEF2EC] px-2.5 text-[11px] font-semibold text-[#134E3A] hover:bg-[#DDE7DF]"
+                        >
+                          {copiedCodeId === inv.code ? (
+                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                          {copiedCodeId === inv.code
+                            ? lang === 'sr'
+                              ? 'Kopirano'
+                              : 'Copied'
+                            : lang === 'sr'
+                              ? 'Kopiraj'
+                              : 'Copy'}
+                        </button>
+                      )}
+                      {onRevokeStaffInvite && (
+                        <button
+                          type="button"
+                          disabled={busyId === inv.code}
+                          onClick={async () => {
+                            setBusyId(inv.code);
+                            try {
+                              await onRevokeStaffInvite(inv.code);
+                            } finally {
+                              setBusyId(null);
+                            }
+                          }}
+                          className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#FCA5A5] bg-white px-2.5 text-[11px] font-semibold text-[#991B1B] hover:bg-[#FEF2F2] disabled:opacity-45"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          {lang === 'sr' ? 'Ukloni' : 'Delete'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* ACTIVE COUNTRY MODERATORS */}
+            {countryModerators.length > 0 && (
+              <div className="space-y-2">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[#47554E]">
+                  {lang === 'sr'
+                    ? `Aktivni moderatori po državama (${countryModerators.length})`
+                    : `Active Country Moderators (${countryModerators.length})`}
+                </h4>
+                {countryModerators.map((mod) => (
+                  <div
+                    key={mod.email}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DDE3DA] bg-white px-4 py-3 text-xs"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#0E4D64]">
+                          {lang === 'sr' ? 'Moderator države' : 'Country Moderator'}
+                        </span>
+                        {mod.countries.map((cc) => (
+                          <span
+                            key={cc}
+                            className="rounded-md bg-[#E0F2FE] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#0369A1]"
+                          >
+                            {cc}
+                          </span>
+                        ))}
+                      </div>
+                      <p className="font-mono text-sm font-bold text-[#141E19]">{mod.email}</p>
+                      {mod.note && <p className="text-[#5C6B63]">{mod.note}</p>}
+                    </div>
+                    {isPrimaryAdmin && onRemoveCountryModerator && (
+                      <button
+                        type="button"
+                        disabled={busyId === `mod-${mod.email}`}
+                        onClick={async () => {
+                          setBusyId(`mod-${mod.email}`);
+                          try {
+                            await onRemoveCountryModerator(mod.email);
+                          } finally {
+                            setBusyId(null);
+                          }
+                        }}
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#FCA5A5] bg-white px-3 text-xs font-semibold text-[#991B1B] hover:bg-[#FEF2F2] disabled:opacity-45"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        {lang === 'sr' ? 'Ukloni moderatora' : 'Remove Moderator'}
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* ACTIVE DELEGATED ADMINISTRATORS */}
             {delegatedAdmins.length > 0 && (
               <div className="space-y-2">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[#47554E]">
+                  {lang === 'sr'
+                    ? `Aktivni delegirani administratori (${delegatedAdmins.length})`
+                    : `Active Delegated Administrators (${delegatedAdmins.length})`}
+                </h4>
                 {delegatedAdmins.map((entry) => (
                   <div
                     key={entry.email}
@@ -3172,75 +4798,11 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
                 ))}
               </div>
             )}
-
-            {isPrimaryAdmin && onAddDelegatedAdmin ? (
-              <form
-                onSubmit={handleAddAdminSubmit}
-                className="rounded-2xl border border-[#134E3A]/25 bg-white p-4 space-y-3"
-              >
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <label
-                      htmlFor="new-admin-email"
-                      className="block text-xs font-semibold text-[#47554E]"
-                    >
-                      {m.admin.addAdminEmailLabel}
-                    </label>
-                    <input
-                      id="new-admin-email"
-                      type="email"
-                      required
-                      value={newAdminEmail}
-                      onChange={(e) => setNewAdminEmail(e.target.value)}
-                      placeholder={m.admin.addAdminEmailPlaceholder}
-                      className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-sm text-[#141E19]"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="new-admin-note"
-                      className="block text-xs font-semibold text-[#47554E]"
-                    >
-                      {ui.noteLabel}
-                    </label>
-                    <input
-                      id="new-admin-note"
-                      type="text"
-                      maxLength={120}
-                      value={newAdminNote}
-                      onChange={(e) => setNewAdminNote(e.target.value)}
-                      placeholder={ui.notePlaceholder}
-                      className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-sm text-[#141E19]"
-                    />
-                  </div>
-                </div>
-
-                {adminError && (
-                  <p className="text-xs font-semibold text-[#991B1B]">{adminError}</p>
-                )}
-                {adminNotice && (
-                  <p className="text-xs font-semibold text-[#065F46]">{adminNotice}</p>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={busyId === 'add-admin'}
-                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#134E3A] px-4 text-xs font-semibold text-white hover:bg-[#0F3F2F] disabled:opacity-60"
-                >
-                  <UserPlus className="h-4 w-4" aria-hidden="true" />
-                  {m.admin.addAdminBtn}
-                </button>
-              </form>
-            ) : (
-              <p className="rounded-xl border border-dashed border-[#DDE3DA] bg-[#F7F8F5] p-4 text-xs text-[#5C6B63]">
-                {m.admin.onlyPrimaryNotice}
-              </p>
-            )}
           </div>
         )}
 
         {/* TAB: AI MODERATION LOGS */}
-        {tab === 'ai_mod' && (
+        {isFullAdmin && tab === 'ai_mod' && (
           <div className="space-y-3">
             <div className="rounded-xl border border-[#134E3A]/25 bg-[#EEF2EC]/70 px-4 py-3 text-xs text-[#141E19]">
               <strong>AI Moderator evidencija blokiranih poruka:</strong> Svaki blokirani pokušaj pisanja politike, psovki, pretnji, uvreda, krivolova ili spama na forumu beleži se ovde. Korisnici sa 3+ prekršaja u 24h automatski dobijaju 24h zabranu pisanja.
@@ -3652,11 +5214,131 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
                 ))
               )}
             </div>
+
+            {/* 4. Public Revir & Water Live Cameras Moderation */}
+            <div className="rounded-2xl border border-[#BAE6FD] bg-[#F0F9FF]/60 p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="flex items-center gap-1.5 font-display text-sm font-bold text-[#0369A1]">
+                  <Video className="h-4 w-4" aria-hidden="true" />
+                  {lang === 'sr'
+                    ? `Javne kamere revira i voda (${waterCameras.length})`
+                    : `Public Water & Revir Cameras (${waterCameras.length})`}
+                </h3>
+              </div>
+              {waterCameras.length === 0 ? (
+                <p className="text-xs text-[#5C6B63]">
+                  {lang === 'sr'
+                    ? 'Nema prijavljenih javnih kamera revira.'
+                    : 'No submitted public water cameras.'}
+                </p>
+              ) : (
+                [...waterCameras]
+                  .sort((a, b) => orderStatus(a.approvalStatus) - orderStatus(b.approvalStatus))
+                  .map((cam) => {
+                    const badge = STATUS_LABELS[cam.approvalStatus || 'pending'];
+                    return (
+                      <div
+                        key={cam.id}
+                        className="flex flex-col gap-2 rounded-xl border border-[#BAE6FD] bg-white p-3 text-xs sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <strong className="text-[#141E19]">{cam.waterName}</strong>
+                            <span className="text-[#47554E]">— {cam.cameraLabel}</span>
+                            <span className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${badge.cls}`}>
+                              {badge.label}
+                            </span>
+                            {cam.countryCode && (
+                              <span className="rounded-md bg-[#EEF2EC] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#141E19]">
+                                {cam.countryCode}
+                              </span>
+                            )}
+                          </div>
+                          <p className="truncate font-mono text-[11px] text-[#0369A1]">
+                            {cam.streamMode} · {cam.streamUrl}
+                          </p>
+                          <p className="text-[11px] text-[#5C6B63]">
+                            {cam.authorName}
+                            {cam.city ? ` · ${cam.city}` : ''}
+                            {cam.notes ? ` · ${cam.notes}` : ''}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setPreviewCamera({ kind: 'public', camera: cam })}
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#BAE6FD] bg-[#F0F9FF] px-2.5 text-[11px] font-semibold text-[#0369A1] hover:bg-[#E0F2FE]"
+                          >
+                            <Eye className="h-3 w-3" aria-hidden="true" />
+                            {lang === 'sr' ? 'Pregled' : 'Preview'}
+                          </button>
+
+                          {onModerateWaterCamera && cam.approvalStatus !== 'approved' && (
+                            <button
+                              type="button"
+                              disabled={busyId === cam.id}
+                              onClick={async () => {
+                                setBusyId(cam.id);
+                                try {
+                                  await onModerateWaterCamera(cam.id, 'approved');
+                                } finally {
+                                  setBusyId(null);
+                                }
+                              }}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#134E3A] px-2.5 text-[11px] font-semibold text-white hover:bg-[#0F3F2F]"
+                            >
+                              <Check className="h-3 w-3" aria-hidden="true" />
+                              {m.admin.approveBtn}
+                            </button>
+                          )}
+
+                          {onModerateWaterCamera && cam.approvalStatus !== 'rejected' && (
+                            <button
+                              type="button"
+                              disabled={busyId === cam.id}
+                              onClick={async () => {
+                                setBusyId(cam.id);
+                                try {
+                                  await onModerateWaterCamera(cam.id, 'rejected');
+                                } finally {
+                                  setBusyId(null);
+                                }
+                              }}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#FCD34D] bg-[#FFFBEB] px-2.5 text-[11px] font-semibold text-[#92400E]"
+                            >
+                              {m.admin.rejectBtn}
+                            </button>
+                          )}
+
+                          {onDeleteWaterCamera && (
+                            <button
+                              type="button"
+                              disabled={busyId === cam.id}
+                              onClick={async () => {
+                                setBusyId(cam.id);
+                                try {
+                                  await onDeleteWaterCamera(cam.id);
+                                } finally {
+                                  setBusyId(null);
+                                }
+                              }}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#FCA5A5] px-2.5 text-[11px] font-semibold text-[#991B1B] hover:bg-[#FEF2F2]"
+                            >
+                              <Trash2 className="h-3 w-3" aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+              )}
+            </div>
           </div>
         )}
 
         {/* TAB: LIGE & KOMERCIJALNE VODE */}
-        {tab === 'leagues_waters' && (
+        {isFullAdmin && tab === 'leagues_waters' && (
           <div className="space-y-5">
             <div className="space-y-2.5">
               <h3 className="font-display text-sm font-bold text-[#141E19]">
@@ -3675,8 +5357,27 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
                     <div>
                       <strong className="text-[#141E19]">{w.name}</strong> · {w.city} ({w.countryCode || 'RS'}) ·{' '}
                       {w.dailyTicketPrice} {w.currency}
+                      {isWaterPromoActive(w, nowMs) && (
+                        <span className="ml-2 font-semibold text-[#92400E] tabular-nums">
+                          · Odmor za dušu ({w.promoBannerClicks || 0})
+                        </span>
+                      )}
+                      {!isWaterPromoActive(w, nowMs) && w.promoBannerRequested && (
+                        <span className="ml-2 font-semibold text-[#B45309]">
+                          · {lang === 'sr' ? 'Traži promociju' : 'Promo requested'}
+                        </span>
+                      )}
                     </div>
                     <div className="flex items-center gap-1.5">
+                      {onSetWaterPromo && (
+                        <button
+                          type="button"
+                          onClick={() => setTab('partners')}
+                          className="min-h-[32px] rounded-lg border border-[#134E3A]/30 bg-white px-2.5 text-[11px] font-semibold text-[#134E3A] hover:bg-[#EEF2EC]"
+                        >
+                          {lang === 'sr' ? 'Promocija' : 'Promo'}
+                        </button>
+                      )}
                       {onToggleWaterActive && (
                         <button
                           type="button"
@@ -3849,8 +5550,171 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
           </div>
         )}
 
+        {/* TABS: PENDING ACCOUNTS, PAYMENTS & DONATIONS, YOUTUBERS (Admin + Agent) */}
+        {(tab === 'accounts' || tab === 'payments' || tab === 'youtubers') && (
+          <div className="space-y-4">
+            {tab === 'accounts' && isFullAdmin && isPrimaryAdmin && (
+              <div className="rounded-2xl border border-[#134E3A]/30 bg-[#EEF2EC]/70 p-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="flex items-center gap-2 font-display text-sm font-bold text-[#141E19]">
+                      <Users className="h-4 w-4 text-[#134E3A]" aria-hidden="true" />
+                      {lang === 'sr'
+                        ? `Izvezi bekap korisnika (.JSON / .CSV) · ${userProfiles.length} naloga`
+                        : `Export Users Backup (.JSON / .CSV) · ${userProfiles.length} accounts`}
+                    </h3>
+                    <p className="mt-0.5 text-xs text-[#47554E]">
+                      {lang === 'sr'
+                        ? 'Preuzima kompletnu listu iz users kolekcije (ID, ime, email, uloga, status članarine, datum isteka, država) direktno na računar — bez dodatnih kolekcija u bazi.'
+                        : 'Downloads the full users collection (ID, name, email, role, membership status, expiry date, country) directly to your computer — no extra Firestore collections.'}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleExportUsersBackup('json')}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#134E3A] px-3.5 text-xs font-bold text-white hover:bg-[#0F3F2F]"
+                    >
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                      {lang === 'sr' ? 'Izvezi bekap korisnika (.JSON)' : 'Export Users (.JSON)'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleExportUsersBackup('csv')}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#134E3A]/40 bg-white px-3.5 text-xs font-bold text-[#134E3A] hover:bg-[#F7F8F5]"
+                    >
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                      {lang === 'sr' ? 'Izvezi bekap korisnika (.CSV)' : 'Export Users (.CSV)'}
+                    </button>
+                  </div>
+                </div>
+                {usersBackupMsg && (
+                  <p className="text-[11px] font-semibold text-[#065F46]">{usersBackupMsg}</p>
+                )}
+                <p className="text-[11px] text-[#5C6B63]">
+                  {lang === 'sr'
+                    ? 'Savet: Za potpunu automatsku dnevnu zaštitu baze uključite Point-in-Time Recovery (PITR) ili zakazani Cloud Storage export u Firebase / Google Cloud konzoli.'
+                    : 'Tip: For automated daily database protection, enable Point-in-Time Recovery (PITR) or scheduled Cloud Storage export in the Firebase / Google Cloud Console.'}
+                </p>
+              </div>
+            )}
+
+            <AdminOperationsHub
+            mode={tab}
+            isAdmin={isFullAdmin}
+            siteSettings={appSettings}
+            userProfiles={userProfiles}
+            privateContacts={privateContacts}
+            paymentSubmissions={paymentSubmissions}
+            youtuberProfiles={youtuberProfiles}
+            youtuberReports={youtuberReports}
+            youtuberAuditLogs={youtuberAuditLogs}
+            onApproveUserAccount={async (uid) => {
+              if (onApproveUserAccount) await onApproveUserAccount(uid);
+            }}
+            onRejectUserAccount={async (uid) => {
+              if (onRejectUserAccount) await onRejectUserAccount(uid);
+            }}
+            onSaveBankSettings={async (patch) => {
+              if (onUpdateAppSettings) await onUpdateAppSettings(patch);
+            }}
+            onApprovePayment={async (sub) => {
+              if (onApprovePayment) await onApprovePayment(sub);
+            }}
+            onRejectPayment={async (subId, reason) => {
+              if (onRejectPayment) await onRejectPayment(subId, reason);
+            }}
+            onApproveYoutuber={async (profile, days) => {
+              if (onApproveYoutuber) await onApproveYoutuber(profile, days);
+            }}
+            onRejectYoutuber={async (profile, reason) => {
+              if (onRejectYoutuber) await onRejectYoutuber(profile, reason);
+            }}
+            onApproveYoutuberUrlChange={async (profile) => {
+              if (onApproveYoutuberUrlChange) await onApproveYoutuberUrlChange(profile);
+            }}
+            onRejectYoutuberUrlChange={async (profile) => {
+              if (onRejectYoutuberUrlChange) await onRejectYoutuberUrlChange(profile);
+            }}
+            onWarnYoutuber={async (profile, reason) => {
+              if (onWarnYoutuber) await onWarnYoutuber(profile, reason);
+            }}
+            onDisableYoutuber={async (profile, reason) => {
+              if (onDisableYoutuber) await onDisableYoutuber(profile, reason);
+            }}
+            onRestoreYoutuber={async (profile, days) => {
+              if (onRestoreYoutuber) await onRestoreYoutuber(profile, days);
+            }}
+            onDeleteYoutuberPermanently={async (profile) => {
+              if (onDeleteYoutuberPermanently) await onDeleteYoutuberPermanently(profile);
+            }}
+            onResolveYoutuberReport={async (repId, st) => {
+              if (onResolveYoutuberReport) await onResolveYoutuberReport(repId, st);
+            }}
+          />
+          </div>
+        )}
+
+        {/* TAB: EVROPA (EU) - POLAR NAPLATA I ODOBRENJA */}
+        {isFullAdmin && tab === 'eu_polar' && (
+          <AdminEuPolarTab
+            euRequests={euBillingRequests}
+            euDonations={euDonations}
+            onModerateEuRequest={async (reqId, decision, note) => {
+              if (onModerateEuRequest) await onModerateEuRequest(reqId, decision, note);
+            }}
+          />
+        )}
+
+        {/* TAB: ACCESS CODES & DEMO/PREMIUM v1.0 */}
+        {isFullAdmin && tab === 'codes' && (
+          <AdminAccessCodesPanel
+            appTierMode={appSettings.appTierMode === 'premium' ? 'premium' : 'demo'}
+            premiumLockedModules={
+              appSettings.premiumLockedModules && appSettings.premiumLockedModules.length > 0
+                ? appSettings.premiumLockedModules
+                : ['private_cameras', 'sonar', 'private_spots', 'advanced_diary']
+            }
+            onSaveTierSettings={async (mode: AppTierMode, lockedModules: PremiumModuleKey[]) => {
+              if (!onUpdateAppSettings) return;
+              await onUpdateAppSettings({
+                appTierMode: mode,
+                premiumLockedModules: lockedModules,
+              });
+            }}
+            accessCodes={accessCodes}
+            orgCodeRequests={orgCodeRequests}
+            codeContactRequests={codeContactRequests}
+            registeredMembersCount={registeredMembersCount}
+            registeredOrgsCount={
+              associations.filter((a) => a.approvalStatus === 'approved').length +
+              nationalFederations.filter((f) => f.approvalStatus === 'approved').length +
+              commercialOrganizers.filter((o) => o.approvalStatus === 'approved').length +
+              wardenProfiles.filter((w) => w.approvalStatus === 'approved').length
+            }
+            onGenerateCodes={async (payload) => {
+              if (!onGenerateAccessCodes) return [];
+              return onGenerateAccessCodes(payload);
+            }}
+            onApproveOrgRequest={async (req) => {
+              if (!onApproveOrgCodeRequest) return [];
+              return onApproveOrgCodeRequest(req);
+            }}
+            onRejectOrgRequest={async (reqId, reason) => {
+              if (!onRejectOrgCodeRequest) return;
+              await onRejectOrgCodeRequest(reqId, reason);
+            }}
+            onApproveCodeContactRequest={onApproveCodeContactRequest}
+            onRejectCodeContactRequest={onRejectCodeContactRequest}
+            onRevokeCode={async (codeId) => {
+              if (!onRevokeAccessCode) return;
+              await onRevokeAccessCode(codeId);
+            }}
+          />
+        )}
+
         {/* TAB: SITE SETTINGS */}
-        {tab === 'site_settings' && (
+        {isFullAdmin && tab === 'site_settings' && (
           <div className="space-y-4">
             <div className="rounded-2xl border border-[#DDE3DA] bg-[#F7F8F5] p-4 space-y-4">
               <div>
@@ -3899,43 +5763,464 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
               </div>
             </div>
 
+            {/* Modular European Countries Management */}
+            <div className="rounded-2xl border border-[#134E3A]/30 bg-white p-4 space-y-3.5">
+              <div>
+                <h3 className="flex items-center gap-2 font-display text-sm font-bold text-[#141E19]">
+                  <Globe2 className="h-4 w-4 text-[#134E3A]" aria-hidden="true" />
+                  {pg.adminCountriesTitle}
+                </h3>
+                <p className="mt-0.5 text-xs text-[#5C6B63]">{pg.adminCountriesDesc}</p>
+              </div>
+
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#47554E]">
+                  {pg.adminCountriesActiveLabel} ({activeEnabledCountries.length})
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {activeEnabledCountries.map((code) => {
+                    const mod = EUROPEAN_COUNTRY_MODULES.find((c) => c.code === code);
+                    const localized = getLocalizedCountryName(code, lang) || mod?.name || code;
+                    const canDisable = activeEnabledCountries.length > 1;
+                    return (
+                      <div
+                        key={code}
+                        className="inline-flex items-center gap-2 rounded-xl border border-[#134E3A]/30 bg-[#EEF2EC] px-3 py-1.5 text-xs font-semibold text-[#141E19]"
+                      >
+                        <span className="font-mono text-[11px] font-bold text-[#134E3A]">{code}</span>
+                        <span>{localized}</span>
+                        {onUpdateAppSettings && (
+                          <button
+                            type="button"
+                            disabled={!canDisable || busyId === 'countries'}
+                            title={canDisable ? pg.adminCountriesDisableBtn : pg.adminCountriesOnlyOneHint}
+                            onClick={async () => {
+                              if (!canDisable) return;
+                              setBusyId('countries');
+                              try {
+                                const next = activeEnabledCountries.filter((c) => c !== code);
+                                await onUpdateAppSettings({ enabledCountries: next });
+                              } finally {
+                                setBusyId(null);
+                              }
+                            }}
+                            className="ml-1 inline-flex h-5 items-center rounded-md border border-[#FCA5A5] bg-white px-1.5 text-[10px] font-bold text-[#991B1B] hover:bg-[#FEE2E2] disabled:opacity-40"
+                          >
+                            {pg.adminCountriesDisableBtn}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {onUpdateAppSettings && inactiveCountryModules.length > 0 && (
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <select
+                    value={countryToEnable}
+                    onChange={(e) => setCountryToEnable(e.target.value)}
+                    className="min-h-[42px] flex-1 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-xs font-medium text-[#141E19]"
+                  >
+                    <option value="">{pg.adminCountriesSelectPh}</option>
+                    {inactiveCountryModules.map((cm) => (
+                      <option key={cm.code} value={cm.code}>
+                        {cm.code} — {getLocalizedCountryName(cm.code, lang) || cm.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={!countryToEnable || busyId === 'countries'}
+                    onClick={async () => {
+                      if (!countryToEnable) return;
+                      setBusyId('countries');
+                      try {
+                        const next = Array.from(new Set([...activeEnabledCountries, countryToEnable]));
+                        await onUpdateAppSettings({ enabledCountries: next });
+                        setCountryToEnable('');
+                      } finally {
+                        setBusyId(null);
+                      }
+                    }}
+                    className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#134E3A] px-4 text-xs font-bold text-white hover:bg-[#0F3F2F] disabled:opacity-50"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    {pg.adminCountriesEnableBtn}
+                  </button>
+                </div>
+              )}
+
+              <p className="text-[11px] text-[#5C6B63]">
+                {activeEnabledCountries.length <= 1
+                  ? pg.adminCountriesSingleActiveNote
+                  : pg.adminCountriesMultiActiveNote}
+              </p>
+            </div>
+
+            {/* Public App URL & Admin-Only Phone QR Install */}
+            {onUpdateAppSettings && (
+              <div className="rounded-2xl border border-[#DDE3DA] bg-[#F7F8F5] p-4 space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h3 className="flex items-center gap-2 font-display text-sm font-bold text-[#141E19]">
+                      <Link2 className="h-4 w-4 text-[#134E3A]" aria-hidden="true" />
+                      {pg.adminPublicUrlTitle}
+                    </h3>
+                    <p className="mt-0.5 text-xs text-[#5C6B63]">{pg.adminPublicUrlDesc}</p>
+                  </div>
+                  {onOpenPhoneQrModal && (
+                    <button
+                      type="button"
+                      onClick={onOpenPhoneQrModal}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#134E3A] px-3.5 text-xs font-bold text-white shadow-xs hover:bg-[#0F3F2F]"
+                    >
+                      <QrCode className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      {lang === 'sr' ? 'Ubaci u telefon (QR · Admin)' : 'Phone Install QR (Admin)'}
+                    </button>
+                  )}
+                </div>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    type="url"
+                    value={publicUrlDraft}
+                    onChange={(e) => {
+                      setPublicUrlDraft(e.target.value);
+                      setPublicUrlSavedFlag(false);
+                    }}
+                    placeholder={pg.adminPublicUrlPlaceholder}
+                    className="min-h-[42px] flex-1 rounded-xl border border-[#DDE3DA] bg-white px-3 text-xs text-[#141E19]"
+                  />
+                  <button
+                    type="button"
+                    disabled={busyId === 'public-url'}
+                    onClick={async () => {
+                      setBusyId('public-url');
+                      try {
+                        const clean = publicUrlDraft.trim();
+                        await onUpdateAppSettings({
+                          publicAppUrl: clean ? normalizeWebsiteUrl(clean) || clean : '',
+                        });
+                        setPublicUrlSavedFlag(true);
+                      } finally {
+                        setBusyId(null);
+                      }
+                    }}
+                    className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#134E3A] px-4 text-xs font-bold text-white hover:bg-[#0F3F2F] disabled:opacity-50"
+                  >
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    {pg.adminPublicUrlSaveBtn}
+                  </button>
+                </div>
+                {publicUrlSavedFlag && (
+                  <p className="text-[11px] font-semibold text-[#065F46]">{pg.adminPublicUrlSaved}</p>
+                )}
+              </div>
+            )}
+
             {onDownloadSite && (
               <div className="rounded-2xl border border-[#134E3A]/30 bg-[#EEF2EC]/60 p-4 space-y-3">
                 <div>
                   <h3 className="flex items-center gap-2 font-display text-sm font-bold text-[#141E19]">
                     <Globe className="h-4 w-4 text-[#134E3A]" aria-hidden="true" />
-                    {pd.adminExportTitle}
+                    {lang === 'sr'
+                      ? 'Objava / Nadogradnja sajta i Arhiva za USB'
+                      : 'Site Deploy / Upgrade & Full USB Archive'}
                   </h3>
-                  <p className="mt-0.5 text-xs text-[#47554E]">{pd.adminExportSubtitle}</p>
+                  <p className="mt-0.5 text-xs text-[#47554E]">
+                    {lang === 'sr'
+                      ? 'Preuzmi punu produkcionu verziju sajta (sa Admin panelom, bazom i svim funkcijama) za GitHub / hosting ili kompletnu arhivu izvornog koda za čuvanje originala na USB-u.'
+                      : 'Download the full production build (with Admin panel, database & all live features) for GitHub/hosting, or a complete source code archive for USB disaster-recovery backup.'}
+                  </p>
                 </div>
 
-                <div className="flex flex-col gap-2 sm:flex-row">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <button
                     type="button"
                     disabled={downloadingSiteMode !== null}
                     onClick={() => onDownloadSite('static')}
-                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#134E3A] px-4 text-xs font-bold text-white shadow-xs hover:bg-[#0F3F2F] disabled:opacity-60"
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#134E3A] px-3.5 text-xs font-bold text-white shadow-xs hover:bg-[#0F3F2F] disabled:opacity-60"
                   >
                     <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    {downloadingSiteMode === 'static' ? pd.adminPreparingBtn : pd.adminDownloadStaticBtn}
+                    {downloadingSiteMode === 'static'
+                      ? pd.adminPreparingBtn
+                      : lang === 'sr'
+                        ? 'Objava / Nadogradnja sajta (.ZIP)'
+                        : 'Deploy / Upgrade Site (.ZIP)'}
                   </button>
                   <button
                     type="button"
                     disabled={downloadingSiteMode !== null}
                     onClick={() => onDownloadSite('full')}
-                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl border border-[#134E3A]/40 bg-white px-4 text-xs font-bold text-[#134E3A] hover:bg-[#F7F8F5] disabled:opacity-60"
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#134E3A]/40 bg-white px-3.5 text-xs font-bold text-[#134E3A] hover:bg-[#F7F8F5] disabled:opacity-60"
                   >
-                    <FolderArchive className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    {downloadingSiteMode === 'full' ? pd.adminPreparingBtn : pd.adminDownloadFullBtn}
+                    <HardDrive className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {downloadingSiteMode === 'full'
+                      ? pd.adminPreparingBtn
+                      : lang === 'sr'
+                        ? 'Preuzmi ceo sajt — Arhiva za USB (.ZIP)'
+                        : 'Download Full Site — USB Archive (.ZIP)'}
                   </button>
                 </div>
 
-                <p className="text-[11px] text-[#5C6B63]">{pd.adminExportNote}</p>
+                <p className="text-[11px] text-[#47554E]">
+                  {lang === 'sr'
+                    ? '• Objava / Nadogradnja: čist pun sajt bez demo zaključavanja, spreman za GitHub ili hosting. • Arhiva za USB: ceo izvorni kod, server, Firebase pravila i gotova verzija za sigurnosnu kopiju.'
+                    : '• Deploy / Upgrade: clean full production site ready for GitHub or hosting. • USB Archive: complete source code, server, Firebase rules & built site for safe backup.'}
+                </p>
+              </div>
+            )}
+
+            {/* Primary-Admin-only Users Database Manual Backup (.JSON / .CSV) */}
+            {isFullAdmin && isPrimaryAdmin && (
+              <div className="rounded-2xl border border-[#134E3A]/30 bg-white p-4 space-y-3">
+                <div>
+                  <h3 className="flex items-center gap-2 font-display text-sm font-bold text-[#141E19]">
+                    <Users className="h-4 w-4 text-[#134E3A]" aria-hidden="true" />
+                    {lang === 'sr'
+                      ? `Izvezi bekap korisnika (.JSON / .CSV) — ${userProfiles.length} naloga`
+                      : `Export Users Backup (.JSON / .CSV) — ${userProfiles.length} accounts`}
+                  </h3>
+                  <p className="mt-0.5 text-xs text-[#47554E]">
+                    {lang === 'sr'
+                      ? 'Jednim klikom preuzima kompletnu listu iz Firestore users kolekcije (ID, ime, email, uloga, status članarine, datum isteka, država) direktno na računar za čuvanje na USB-u.'
+                      : 'Downloads the full Firestore users collection (ID, name, email, role, membership status, expiry date, country) directly to your computer for offline USB storage.'}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => handleExportUsersBackup('json')}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#134E3A] px-3.5 text-xs font-bold text-white shadow-xs hover:bg-[#0F3F2F]"
+                  >
+                    <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {lang === 'sr' ? 'Izvezi bekap korisnika (.JSON)' : 'Export Users Backup (.JSON)'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleExportUsersBackup('csv')}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#134E3A]/40 bg-[#F7F8F5] px-3.5 text-xs font-bold text-[#134E3A] hover:bg-[#EEF2EC]"
+                  >
+                    <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {lang === 'sr' ? 'Izvezi bekap korisnika (.CSV)' : 'Export Users Backup (.CSV)'}
+                  </button>
+                </div>
+
+                {usersBackupMsg && (
+                  <p className="text-[11px] font-semibold text-[#065F46]">{usersBackupMsg}</p>
+                )}
+
+                <p className="text-[11px] text-[#5C6B63]">
+                  {lang === 'sr'
+                    ? 'Napomena: Ne kreira nove kolekcije u Firestore bazi. Za automatski dnevni bekap cele baze uključite Point-in-Time Recovery (PITR) ili zakazani Cloud Storage export u Firebase / Google Cloud konzoli.'
+                    : 'Note: Does not add extra Firestore collections. For automated daily database backups, enable Point-in-Time Recovery (PITR) or scheduled Cloud Storage export in the Firebase / Google Cloud Console.'}
+                </p>
+              </div>
+            )}
+
+            {/* Primary-Admin-only Presentation Test Data Reset */}
+            {isPrimaryAdmin && onResetTestDataForPresentation && (
+              <div className="rounded-2xl border border-[#DC2626]/35 bg-[#FEF2F2]/75 p-4 space-y-3">
+                <div>
+                  <h3 className="flex items-center gap-2 font-display text-sm font-bold text-[#991B1B]">
+                    <Trash2 className="h-4 w-4 text-[#DC2626]" aria-hidden="true" />
+                    {lang === 'sr'
+                      ? 'Očisti testne podatke (priprema za prezentaciju)'
+                      : 'Reset test data (presentation prep)'}
+                  </h3>
+                  <p className="mt-1 text-xs text-[#7F1D1D]">
+                    {lang === 'sr'
+                      ? 'Briše probne unose iz Firebase baze i lokalnog keša kako bi sve stranice bile prazne i čiste za prezentaciju. Admin prava, moderatori, pristupni kodovi, podešavanja sajta, merne stanice i riblji kalendar ostaju netaknuti.'
+                      : 'Deletes test entries from Firestore and local browser cache so all pages start clean for presentations. Admin roles, moderators, access codes, site settings, stations, and fish calendar stay intact.'}
+                  </p>
+                </div>
+
+                <div className="space-y-2 rounded-xl border border-[#FECACA] bg-white p-3 text-xs text-[#141E19]">
+                  <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={resetPersonalLogs}
+                      onChange={(e) => setResetPersonalLogs(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-[#DDE3DA] accent-[#DC2626]"
+                    />
+                    <span>
+                      <strong className="font-bold">
+                        {lang === 'sr' ? 'Moj dnevnik ulova i lični unosi' : 'My catch log & personal entries'}
+                      </strong>{' '}
+                      <span className="text-[#5C6B63]">
+                        {lang === 'sr'
+                          ? '(ulovi, sesije, GPS tačke, oprema, prihrana, troškovi, dozvola, ček-lista)'
+                          : '(catches, sessions, GPS spots, gear, feeding, expenses, license, checklist)'}
+                      </span>
+                    </span>
+                  </label>
+                  <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={resetOrganizations}
+                      onChange={(e) => setResetOrganizations(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-[#DDE3DA] accent-[#DC2626]"
+                    />
+                    <span>
+                      <strong className="font-bold">
+                        {lang === 'sr' ? 'Organizacije i službe' : 'Organizations & services'}
+                      </strong>{' '}
+                      <span className="text-[#5C6B63]">
+                        {lang === 'sr'
+                          ? '(udruženja, članovi, savezi, komercijalni organizatori, ribočuvari, izveštaji, knjige, četovi, zone zabrane, rampe)'
+                          : '(associations, members, federations, commercial organizers, wardens, reports, ledgers, chats, zones, ramps)'}
+                      </span>
+                    </span>
+                  </label>
+                  <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={resetMarketAndEvents}
+                      onChange={(e) => setResetMarketAndEvents(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-[#DDE3DA] accent-[#DC2626]"
+                    />
+                    <span>
+                      <strong className="font-bold">
+                        {lang === 'sr'
+                          ? 'Takmičenja, mali oglasi, sponzori i forum'
+                          : 'Competitions, classifieds, sponsors & forum'}
+                      </strong>{' '}
+                      <span className="text-[#5C6B63]">
+                        {lang === 'sr'
+                          ? '(takmičenja i kupovi, lige, komercijalne vode, mali oglasi, sponzori, baneri, forum objave, prijave, SOS, Na vodi)'
+                          : '(competitions & cups, leagues, commercial waters, classifieds, sponsors, banners, forum posts, reports, SOS, On Water)'}
+                      </span>
+                    </span>
+                  </label>
+                </div>
+
+                <label className="flex items-start gap-2.5 rounded-xl border border-[#FCA5A5] bg-white px-3 py-2.5 text-xs font-semibold text-[#991B1B] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={resetConfirmChecked}
+                    onChange={(e) => setResetConfirmChecked(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-[#FCA5A5] accent-[#DC2626]"
+                  />
+                  <span>
+                    {lang === 'sr'
+                      ? 'Potvrđujem da trajno brišem sve izabrane testne podatke radi čiste prezentacije.'
+                      : 'I confirm permanent deletion of all selected test data for a clean presentation.'}
+                  </span>
+                </label>
+
+                <button
+                  type="button"
+                  disabled={
+                    resetRunning ||
+                    !resetConfirmChecked ||
+                    (!resetPersonalLogs && !resetOrganizations && !resetMarketAndEvents)
+                  }
+                  onClick={async () => {
+                    setResetRunning(true);
+                    setResetErrorMsg(null);
+                    setResetResultMsg(null);
+                    try {
+                      const res = await onResetTestDataForPresentation({
+                        personalLogs: resetPersonalLogs,
+                        organizations: resetOrganizations,
+                        marketplaceAndEvents: resetMarketAndEvents,
+                      });
+                      setResetConfirmChecked(false);
+                      setResetResultMsg(
+                        lang === 'sr'
+                          ? `Očišćeno ukupno ${res.deletedCount} zapisa.${
+                              res.failedGroups.length > 0
+                                ? ` Preskočeno: ${res.failedGroups.join(', ')}.`
+                                : ' Aplikacija je prazna i spremna za prezentaciju.'
+                            }`
+                          : `Cleaned ${res.deletedCount} records.${
+                              res.failedGroups.length > 0
+                                ? ` Skipped: ${res.failedGroups.join(', ')}.`
+                                : ' The app is clean and ready for presentation.'
+                            }`
+                      );
+                    } catch (err) {
+                      setResetErrorMsg(
+                        err instanceof Error
+                          ? err.message
+                          : lang === 'sr'
+                            ? 'Greška pri brisanju testnih podataka.'
+                            : 'Failed to clear test data.'
+                      );
+                    } finally {
+                      setResetRunning(false);
+                    }
+                  }}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#DC2626] px-4 text-xs font-bold text-white shadow-xs hover:bg-[#B91C1C] disabled:opacity-50"
+                >
+                  <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {resetRunning
+                    ? lang === 'sr'
+                      ? 'Brišem testne podatke...'
+                      : 'Clearing test data...'
+                    : lang === 'sr'
+                      ? 'Očisti izabrane testne podatke'
+                      : 'Clear selected test data'}
+                </button>
+
+                {resetResultMsg && (
+                  <p className="rounded-xl border border-[#10B981]/30 bg-[#ECFDF5] px-3 py-2 text-xs font-semibold text-[#065F46]">
+                    {resetResultMsg}
+                  </p>
+                )}
+                {resetErrorMsg && (
+                  <p className="rounded-xl border border-[#DC2626]/30 bg-white px-3 py-2 text-xs font-semibold text-[#B91C1C]">
+                    {resetErrorMsg}
+                  </p>
+                )}
               </div>
             )}
           </div>
         )}
+
+        {/* TAB: SECURITY, KILL SWITCHES, BANS & AUDIT LOG */}
+        {isFullAdmin && tab === 'security' && (
+          <AdminSecurityPanel
+            appSettings={appSettings}
+            onUpdateAppSettings={onUpdateAppSettings}
+            securityBans={securityBans}
+            securityAuditLogs={securityAuditLogs}
+            onCreateSecurityBan={onCreateSecurityBan}
+            onRevokeSecurityBan={onRevokeSecurityBan}
+            onGetAuthToken={onGetAuthToken}
+          />
+        )}
+
+        {/* TAB: UNRESTRICTED ADMIN AI AGENT */}
+        {isFullAdmin && tab === 'ai_agent' && onGetAuthToken && (
+          <AdminAiAgentPanel
+            lang={lang}
+            onGetAuthToken={onGetAuthToken}
+            siteContext={[
+              `Aktivne države (${enabledCountries.length}): ${enabledCountries.join(', ')}`,
+              `Registrovani članovi: ${registeredMembersCount ?? 0}`,
+              `Udruženja: ${associations.length} (na čekanju: ${pendingClubsCount})`,
+              `Savezi i komercijalni organizatori: ${nationalFederations.length + commercialOrganizers.length} (na čekanju: ${pendingEntitiesCount})`,
+              `Takmičenja i kupovi: ${competitions.length} (na čekanju: ${pendingCompsCount})`,
+              `Privredne / komercijalne vode: ${commercialWaters.length} (aktivni promo: ${activeWaterPromoCount}, zahtevi za promo: ${pendingWaterPromoCount})`,
+              `Ribočuvari: ${wardenProfiles.length} (na čekanju: ${pendingWardensCount})`,
+              `Prodavnice i oglasi: ${shopsWithAds.length} (na čekanju: ${pendingAdsCount}, VIP zahtevi: ${vipRequestsCount})`,
+              `Mali oglasi na čekanju: ${pendingClassifieds.length}`,
+              `Otvorene prijave korisnika: ${totalOpenReportsCount} (oglasi: ${openClassifiedReportsCount}, prodavnice: ${openShopReportsCount}, takmičenja: ${openCompetitionReportsCount}, vode: ${openWaterReportsCount})`,
+              `Prijave krivolova: ${poachingReports.length}`,
+              `Rampe za čamce: ${mapRamps.length} · Zone zabrane: ${restrictedZones.length}`,
+              `Aktivne blokade bezbednosti: ${securityBans.filter((b) => b.active).length} · AI moderacija logovi: ${aiModerationLogs.length}`,
+              `Režim aplikacije: ${appSettings.appTierMode === 'premium' ? 'Premijum v1.0' : 'Besplatni / DEMO'}`,
+            ].join('\n')}
+          />
+        )}
       </div>
+
+      <LiveCameraViewerModal
+        item={previewCamera}
+        onClose={() => setPreviewCamera(null)}
+      />
     </div>
   );
 };

@@ -1,8 +1,8 @@
 {
-  "packageId": "rs.ribolovackiduh.app",
-  "host": "ribolovackiduh.app",
-  "name": "EvroFishHub",
-  "launcherName": "EvroFishHub",
+  "packageId": "com.eurofishhub.app",
+  "host": "eurofishhub.app",
+  "name": "EuroFishHub",
+  "launcherName": "EuroFishHub",
   "display": "standalone",
   "themeColor": "#134E3A",
   "navigationColor": "#134E3A",
@@ -14,7 +14,7 @@
   "splashScreenFadeOutDuration": 300,
   "signingKey": {
     "path": "./android.keystore",
-    "alias": "ribolovacki-duh-key"
+    "alias": "eurofishhub-key"
   },
   "appVersionName": "1.0.0",
   "appVersionCode": 1,
@@ -26,7 +26,7 @@
       "chosenIconUrl": "/pwa-192x192.png"
     },
     {
-      "name": "Vodostaj RHMZ",
+      "name": "Vodostaj",
       "shortName": "Vodostaj",
       "url": "/?tab=vodostaj",
       "chosenIconUrl": "/pwa-192x192.png"

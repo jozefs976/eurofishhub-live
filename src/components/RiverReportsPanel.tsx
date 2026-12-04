@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Lock, MessageSquarePlus, Trash2, Users } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
-import { LanguageCode, RiverReport, UserMembership } from '../types/fishing';
+import { LangRecord, RiverReport, UserMembership } from '../types/fishing';
 
 interface MemberReportsCopy {
   subtitle: string;
@@ -16,7 +16,7 @@ interface MemberReportsCopy {
   submitErrorFallback: string;
 }
 
-const MEMBER_REPORTS_COPY: Record<LanguageCode, MemberReportsCopy> = {
+const MEMBER_REPORTS_COPY: LangRecord<MemberReportsCopy> = {
   sr: {
     subtitle: 'Izveštaji sa vode se šalju i vide isključivo u udruženjima u kojima si član.',
     memberBadge: 'Samo za članove udruženja',

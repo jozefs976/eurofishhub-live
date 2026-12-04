@@ -594,6 +594,48 @@ const IT: PhaseETranslations = {
   actionPinReset: 'Password reimpostata',
 };
 
+const PL: PhaseETranslations = {
+  ...EN,
+  newRegistrationBtn: 'Nowa rejestracja',
+  closeRegistrationBtn: 'Zamknij rejestrację',
+  orgPageBooksHeading: 'Księgowość i koszty organizacji (chronione hasłem)',
+  vaultUnlockBtn: 'Odblokuj księgi',
+  vaultLockBtn: 'Zablokuj księgi',
+  subTabAudit: 'Dziennik zmian',
+  subTabSecurity: 'Hasła i ochrona',
+  roleLabels: { predsednik: 'Prezes', zamenik: 'Zastępca', admin: 'Admin' },
+  editBtn: 'Edytuj',
+  saveChangesBtn: 'Zapisz zmiany',
+};
+
+const NL: PhaseETranslations = {
+  ...EN,
+  newRegistrationBtn: 'Nieuwe registratie',
+  closeRegistrationBtn: 'Registratie sluiten',
+  orgPageBooksHeading: 'Boekhouding en kosten van de vereniging (wachtwoordbeveiligd)',
+  vaultUnlockBtn: 'Boeken ontgrendelen',
+  vaultLockBtn: 'Boeken vergrendelen',
+  subTabAudit: 'Wijzigingslog',
+  subTabSecurity: 'Wachtwoorden & beveiliging',
+  roleLabels: { predsednik: 'Voorzitter', zamenik: 'Vicevoorzitter', admin: 'Admin' },
+  editBtn: 'Bewerken',
+  saveChangesBtn: 'Wijzigingen opslaan',
+};
+
+const RO: PhaseETranslations = {
+  ...EN,
+  newRegistrationBtn: 'Înregistrare nouă',
+  closeRegistrationBtn: 'Închide înregistrarea',
+  orgPageBooksHeading: 'Contabilitate și cheltuieli organizație (protejat cu parolă)',
+  vaultUnlockBtn: 'Deblochează registrele',
+  vaultLockBtn: 'Blochează registrele',
+  subTabAudit: 'Jurnal modificări',
+  subTabSecurity: 'Parole și protecție',
+  roleLabels: { predsednik: 'Președinte', zamenik: 'Vicepreședinte', admin: 'Admin' },
+  editBtn: 'Editează',
+  saveChangesBtn: 'Salvează modificările',
+};
+
 const PHASE_E_MAP: Record<LanguageCode, PhaseETranslations> = {
   sr: SR,
   en: EN,
@@ -603,6 +645,9 @@ const PHASE_E_MAP: Record<LanguageCode, PhaseETranslations> = {
   fr: FR,
   es: ES,
   it: IT,
+  pl: PL,
+  nl: NL,
+  ro: RO,
   other: EN,
 };
 

@@ -9,6 +9,7 @@ import {
   Trash2,
   Utensils,
   Volume2,
+  X,
 } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 import { getPhaseDText } from '../i18n/phaseDTranslations';
@@ -23,6 +24,69 @@ interface FeedingPanelProps {
   mode?: 'full' | 'log_only' | 'timer_only';
   onLogFeeding: (entry: Omit<FeedingLog, 'id'>) => Promise<void>;
   onDeleteFeeding: (id: string) => void;
+  hasPremiumAccess?: boolean;
+  onRequirePremium?: (reason: string) => void;
+}
+
+const CUSTOM_FEED_TYPES_KEY = 'efh_custom_feed_types_v1';
+const CUSTOM_FEED_METHODS_KEY = 'efh_custom_feed_methods_v1';
+
+const DEFAULT_FEED_TYPES_SR = [
+  'Kuvani kukuruz',
+  'Boile',
+  'Pelete',
+  'Praškasta prihrana',
+  'Spod miks',
+  'Crvići / živi mamac',
+];
+const DEFAULT_FEED_TYPES_EN = [
+  'Boiled maize',
+  'Boilies',
+  'Pellets',
+  'Groundbait mix',
+  'Spod mix',
+  'Maggots / live bait',
+];
+
+const DEFAULT_FEED_METHODS_SR = [
+  'Hranilica / Feeder',
+  'Spod / Raketa',
+  'Kobra',
+  'Praćka',
+  'Iz ruke (kugle)',
+  'PVA kesa / mrežica',
+  'Čamac za prihranu',
+];
+const DEFAULT_FEED_METHODS_EN = [
+  'Feeder cage',
+  'Spod / Spomb',
+  'Throwing stick',
+  'Catapult',
+  'By hand (balls)',
+  'PVA bag / mesh',
+  'Bait boat',
+];
+
+function loadCustomList(storageKey: string): string[] {
+  try {
+    const raw = window.localStorage.getItem(storageKey);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+      .slice(0, 20);
+  } catch {
+    return [];
+  }
+}
+
+function saveCustomList(storageKey: string, items: string[]) {
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify(items.slice(0, 20)));
+  } catch {
+    // Ignore storage quota errors
+  }
 }
 
 function playFeedingChime() {
@@ -60,8 +124,11 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
   mode = 'full',
   onLogFeeding,
   onDeleteFeeding,
+  hasPremiumAccess = true,
+  onRequirePremium,
 }) => {
   const { c, lang, locale } = useI18n();
+  const isSr = lang === 'sr';
   const pd = getPhaseDText(lang);
   const [intervalMin, setIntervalMin] = useState<number>(30);
   const [customMinInput, setCustomMinInput] = useState<string>('30');
@@ -72,10 +139,25 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
   const [selectedSpotId, setSelectedSpotId] = useState<string>(preselectedSpotId || '');
   const [customSpotName, setCustomSpotName] = useState<string>('');
   const [baitMix, setBaitMix] = useState<string>('');
+  const [selectedFeedTypes, setSelectedFeedTypes] = useState<string[]>([]);
+  const [customFeedTypes, setCustomFeedTypes] = useState<string[]>(() =>
+    loadCustomList(CUSTOM_FEED_TYPES_KEY)
+  );
+  const [newCustomFeedType, setNewCustomFeedType] = useState<string>('');
+
+  const [feedingMethod, setFeedingMethod] = useState<string>('');
+  const [customFeedMethods, setCustomFeedMethods] = useState<string[]>(() =>
+    loadCustomList(CUSTOM_FEED_METHODS_KEY)
+  );
+  const [newCustomMethod, setNewCustomMethod] = useState<string>('');
+
   const [amountNote, setAmountNote] = useState<string>('');
   const [saving, setSaving] = useState<boolean>(false);
 
   const timerRef = useRef<number | null>(null);
+
+  const baseFeedTypes = isSr ? DEFAULT_FEED_TYPES_SR : DEFAULT_FEED_TYPES_EN;
+  const baseFeedMethods = isSr ? DEFAULT_FEED_METHODS_SR : DEFAULT_FEED_METHODS_EN;
 
   useEffect(() => {
     if (preselectedSpotId) {
@@ -121,17 +203,82 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
     setSecondsLeft(safeMins * 60);
   };
 
+  const toggleFeedType = (label: string) => {
+    setSelectedFeedTypes((prev) =>
+      prev.includes(label) ? prev.filter((item) => item !== label) : [...prev, label]
+    );
+  };
+
+  const handleAddCustomFeedType = () => {
+    const clean = newCustomFeedType.trim().slice(0, 45);
+    if (!clean) return;
+    if (!baseFeedTypes.includes(clean) && !customFeedTypes.includes(clean)) {
+      const next = [clean, ...customFeedTypes].slice(0, 20);
+      setCustomFeedTypes(next);
+      saveCustomList(CUSTOM_FEED_TYPES_KEY, next);
+    }
+    setSelectedFeedTypes((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+    setNewCustomFeedType('');
+  };
+
+  const handleRemoveCustomFeedType = (label: string) => {
+    const next = customFeedTypes.filter((item) => item !== label);
+    setCustomFeedTypes(next);
+    saveCustomList(CUSTOM_FEED_TYPES_KEY, next);
+    setSelectedFeedTypes((prev) => prev.filter((item) => item !== label));
+  };
+
+  const handleAddCustomMethod = () => {
+    const clean = newCustomMethod.trim().slice(0, 45);
+    if (!clean) return;
+    if (!baseFeedMethods.includes(clean) && !customFeedMethods.includes(clean)) {
+      const next = [clean, ...customFeedMethods].slice(0, 20);
+      setCustomFeedMethods(next);
+      saveCustomList(CUSTOM_FEED_METHODS_KEY, next);
+    }
+    setFeedingMethod(clean);
+    setNewCustomMethod('');
+  };
+
+  const handleRemoveCustomMethod = (label: string) => {
+    const next = customFeedMethods.filter((item) => item !== label);
+    setCustomFeedMethods(next);
+    saveCustomList(CUSTOM_FEED_METHODS_KEY, next);
+    if (feedingMethod === label) setFeedingMethod('');
+  };
+
   const minsDisplay = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
   const secsDisplay = String(secondsLeft % 60).padStart(2, '0');
   const latestFeed = feedings[0];
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!baitMix.trim()) return;
+    const composedBaitParts = [
+      ...selectedFeedTypes,
+      ...(baitMix.trim() ? [baitMix.trim()] : []),
+    ];
+    const finalBaitMix = composedBaitParts.join(' + ').trim();
+    if (!finalBaitMix) return;
+
     const matchedSpot = spots.find((s) => s.id === selectedSpotId);
     const resolvedSpotName = matchedSpot
       ? matchedSpot.name
       : customSpotName.trim() || activeRiver;
+
+    const methodAndAmountParts = [
+      ...(feedingMethod.trim() ? [feedingMethod.trim()] : []),
+      ...(amountNote.trim() ? [amountNote.trim()] : []),
+    ];
+    const finalAmountNote = methodAndAmountParts.join(' · ').trim();
+
+    if (!hasPremiumAccess) {
+      const msg =
+        lang === 'sr'
+          ? 'Prihrana je uneta! Za čuvanje novih zapisa prihrane u Dnevniku potreban je godišnji Premium nalog.'
+          : 'Feeding entry ready! An annual Premium membership is required to save new feeding logs.';
+      if (onRequirePremium) onRequirePremium(msg);
+      return;
+    }
 
     setSaving(true);
     try {
@@ -139,12 +286,13 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
         river: (matchedSpot?.river || activeRiver).slice(0, 80),
         spotId: matchedSpot?.id,
         spotName: resolvedSpotName.slice(0, 100),
-        baitMix: baitMix.trim().slice(0, 160),
-        amountNote: amountNote.trim().slice(0, 80) || undefined,
+        baitMix: finalBaitMix.slice(0, 160),
+        amountNote: finalAmountNote.slice(0, 80) || undefined,
         fedAt: new Date().toISOString(),
         intervalMinutes: intervalMin,
       });
       setBaitMix('');
+      setSelectedFeedTypes([]);
       setAmountNote('');
       if (mode !== 'log_only') {
         setTimerDone(false);
@@ -345,6 +493,164 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
               )}
             </div>
 
+            {/* Vrsta prihrane / hrane (preset + ručno dodavanje svoje vrste hrane) */}
+            <div className="space-y-1.5 rounded-xl border border-[#DDE3DA] bg-white p-2.5">
+              <p className="text-[11px] font-bold text-[#36443D]">
+                {isSr ? 'Vrsta prihrane / hrane (izaberi ili dodaj svoju)' : 'Feed / bait type (select or add custom)'}
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {baseFeedTypes.map((item) => {
+                  const active = selectedFeedTypes.includes(item);
+                  return (
+                    <button
+                      key={item}
+                      type="button"
+                      onClick={() => toggleFeedType(item)}
+                      className={`min-h-[30px] rounded-lg border px-2.5 text-[11px] font-semibold transition-colors ${
+                        active
+                          ? 'border-[#134E3A] bg-[#134E3A] text-white'
+                          : 'border-[#DDE3DA] bg-[#F7F8F5] text-[#36443D] hover:bg-[#EEF2EC]'
+                      }`}
+                    >
+                      {item}
+                    </button>
+                  );
+                })}
+                {customFeedTypes.map((item) => {
+                  const active = selectedFeedTypes.includes(item);
+                  return (
+                    <span
+                      key={item}
+                      className={`inline-flex items-center rounded-lg border text-[11px] font-semibold transition-colors ${
+                        active
+                          ? 'border-[#134E3A] bg-[#134E3A] text-white'
+                          : 'border-[#0F766E]/40 bg-[#F0FDFA] text-[#115E59]'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => toggleFeedType(item)}
+                        className="min-h-[30px] pl-2.5 pr-1.5"
+                      >
+                        {item}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveCustomFeedType(item)}
+                        aria-label={isSr ? `Ukloni ${item}` : `Remove ${item}`}
+                        className="min-h-[30px] pr-1.5 opacity-75 hover:opacity-100"
+                      >
+                        <X className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    </span>
+                  );
+                })}
+              </div>
+              <div className="flex items-center gap-1.5 pt-1">
+                <input
+                  type="text"
+                  value={newCustomFeedType}
+                  onChange={(e) => setNewCustomFeedType(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddCustomFeedType();
+                    }
+                  }}
+                  placeholder={isSr ? 'Dodaj svoju vrstu hrane (npr. Tajger, Konopac, Kućni miks)...' : 'Add custom feed type...'}
+                  className="min-h-[34px] flex-1 rounded-lg border border-[#DDE3DA] bg-[#F7F8F5] px-2.5 text-xs text-[#141E19] focus:border-[#134E3A] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddCustomFeedType}
+                  disabled={!newCustomFeedType.trim()}
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#134E3A] bg-white px-2.5 text-[11px] font-bold text-[#134E3A] hover:bg-[#EEF2EC] disabled:opacity-40"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  {isSr ? 'Dodaj' : 'Add'}
+                </button>
+              </div>
+            </div>
+
+            {/* Način / tehnika hranjenja (preset + ručno dodavanje svoje tehnike) */}
+            <div className="space-y-1.5 rounded-xl border border-[#DDE3DA] bg-white p-2.5">
+              <p className="text-[11px] font-bold text-[#36443D]">
+                {isSr ? 'Način / tehnika hranjenja (izaberi ili dodaj svoju)' : 'Feeding technique / method (select or add custom)'}
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {baseFeedMethods.map((method) => {
+                  const active = feedingMethod === method;
+                  return (
+                    <button
+                      key={method}
+                      type="button"
+                      onClick={() => setFeedingMethod(active ? '' : method)}
+                      className={`min-h-[30px] rounded-lg border px-2.5 text-[11px] font-semibold transition-colors ${
+                        active
+                          ? 'border-[#134E3A] bg-[#134E3A] text-white'
+                          : 'border-[#DDE3DA] bg-[#F7F8F5] text-[#36443D] hover:bg-[#EEF2EC]'
+                      }`}
+                    >
+                      {method}
+                    </button>
+                  );
+                })}
+                {customFeedMethods.map((method) => {
+                  const active = feedingMethod === method;
+                  return (
+                    <span
+                      key={method}
+                      className={`inline-flex items-center rounded-lg border text-[11px] font-semibold transition-colors ${
+                        active
+                          ? 'border-[#134E3A] bg-[#134E3A] text-white'
+                          : 'border-[#B45309]/40 bg-[#FFFBEB] text-[#92400E]'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setFeedingMethod(active ? '' : method)}
+                        className="min-h-[30px] pl-2.5 pr-1.5"
+                      >
+                        {method}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveCustomMethod(method)}
+                        aria-label={isSr ? `Ukloni ${method}` : `Remove ${method}`}
+                        className="min-h-[30px] pr-1.5 opacity-75 hover:opacity-100"
+                      >
+                        <X className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    </span>
+                  );
+                })}
+              </div>
+              <div className="flex items-center gap-1.5 pt-1">
+                <input
+                  type="text"
+                  value={newCustomMethod}
+                  onChange={(e) => setNewCustomMethod(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddCustomMethod();
+                    }
+                  }}
+                  placeholder={isSr ? 'Dodaj svoju tehniku hranjenja (npr. Lopatica, Method čašica)...' : 'Add custom feeding technique...'}
+                  className="min-h-[34px] flex-1 rounded-lg border border-[#DDE3DA] bg-[#F7F8F5] px-2.5 text-xs text-[#141E19] focus:border-[#134E3A] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddCustomMethod}
+                  disabled={!newCustomMethod.trim()}
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#134E3A] bg-white px-2.5 text-[11px] font-bold text-[#134E3A] hover:bg-[#EEF2EC] disabled:opacity-40"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  {isSr ? 'Dodaj' : 'Add'}
+                </button>
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <div className={!selectedSpotId ? '' : 'sm:col-span-2'}>
                 <label htmlFor="feed-bait" className="block text-xs font-semibold text-[#47554E]">
@@ -353,7 +659,7 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
                 <input
                   id="feed-bait"
                   type="text"
-                  required
+                  required={selectedFeedTypes.length === 0}
                   value={baitMix}
                   onChange={(e) => setBaitMix(e.target.value)}
                   placeholder={c.feeding.baitMixPlaceholder}
@@ -385,7 +691,7 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
               </p>
               <button
                 type="submit"
-                disabled={saving}
+                disabled={saving || (selectedFeedTypes.length === 0 && !baitMix.trim())}
                 className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#134E3A] px-4 text-xs font-semibold text-white hover:bg-[#0F3F2F] disabled:opacity-60 whitespace-nowrap shrink-0"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
@@ -404,8 +710,8 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
                 {c.feeding.noFeedingsYet}
               </p>
             ) : (
-              <div className="space-y-2 max-h-[210px] overflow-y-auto pr-1">
-                {feedings.slice(0, 8).map((f) => (
+              <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1">
+                {feedings.slice(0, 10).map((f) => (
                   <div
                     key={f.id}
                     className="flex items-start justify-between gap-2 rounded-xl border border-[#EEF2EC] bg-[#F7F8F5] px-3.5 py-2.5"
@@ -444,3 +750,4 @@ export const FeedingPanel: React.FC<FeedingPanelProps> = ({
     </section>
   );
 };
+

@@ -1,4 +1,21 @@
-export type LanguageCode = 'sr' | 'en' | 'de' | 'sk' | 'hu' | 'fr' | 'es' | 'it' | 'other';
+export type LanguageCode =
+  | 'sr'
+  | 'en'
+  | 'de'
+  | 'sk'
+  | 'hu'
+  | 'fr'
+  | 'es'
+  | 'it'
+  | 'pl'
+  | 'nl'
+  | 'ro'
+  | 'other';
+
+export type LangRecord<T> = Partial<Record<LanguageCode, T>> & {
+  sr: T;
+  en: T;
+};
 
 export type EuropeRegion =
   | 'balkan'
@@ -38,10 +55,127 @@ export type WaterAlertLevel = 'none' | 'yellow' | 'red';
 
 export type RegistrationCenterVisibility = 'all' | 'unregistered_only' | 'hidden';
 
+export type AppTierMode = 'demo' | 'premium';
+
+export type PremiumModuleKey =
+  | 'private_cameras'
+  | 'sonar'
+  | 'private_spots'
+  | 'advanced_diary'
+  | 'ai_advice'
+  | 'classifieds_post'
+  | 'org_chat'
+  | 'warden_reports'
+  | 'solunar_7d';
+
+export type UserAccountRole =
+  | 'angler'
+  | 'association'
+  | 'federation'
+  | 'commercial'
+  | 'sponsor'
+  | 'youtuber';
+
+export type UserApprovalStatus = 'active' | 'pending_approval' | 'rejected';
+
 export interface AppSiteSettings {
   registrationCenterVisibility: RegistrationCenterVisibility;
+  appTierMode?: AppTierMode;
+  premiumLockedModules?: PremiumModuleKey[];
+  enabledCountries?: string[];
+  publicAppUrl?: string;
+  killSwitchAi?: boolean;
+  killSwitchClassifieds?: boolean;
+  killSwitchRegistrations?: boolean;
+  maintenanceBanner?: string;
+  // Serbia direct bank transfer & donations settings
+  serbiaBankRecipient?: string;
+  serbiaBankAccount?: string;
+  serbiaPaymentPurpose?: string;
+  serbiaDonationPurpose?: string;
+  donationsEnabled?: boolean;
+  aiAutoApprovePayments?: boolean;
   updatedBy?: string;
   updatedAtIso?: string;
+}
+
+export type SecurityBanTargetType = 'uid' | 'email' | 'phone' | 'device';
+export type SecurityBanDuration = '7d' | 'permanent';
+
+export interface SecurityBanRecord {
+  id: string;
+  targetType: SecurityBanTargetType;
+  targetValue: string;
+  targetHash: string;
+  durationMode: SecurityBanDuration;
+  expiresAtIso?: string;
+  reason: string;
+  active: boolean;
+  createdBy: string;
+  createdAtIso?: string;
+  updatedAtIso?: string;
+}
+
+export interface SecurityBanLock {
+  id: string;
+  targetType: SecurityBanTargetType;
+  durationMode: SecurityBanDuration;
+  active: boolean;
+  expiresAtIso?: string;
+}
+
+export interface SecurityAuditLogEntry {
+  id: string;
+  action: string;
+  target: string;
+  details: string;
+  actorEmail: string;
+  actorUid: string;
+  createdAtIso?: string;
+}
+
+export interface ServerIpBanItem {
+  ip: string;
+  reason: string;
+  expiresAtIso: string;
+  createdBy: string;
+}
+
+export interface ServerSecurityStatus {
+  monthKey: string;
+  aiMonthlyCalls: number;
+  aiMonthlyHardCap: number;
+  turnstileConfigured: boolean;
+  uptimeSeconds: number;
+  tempIpBans: ServerIpBanItem[];
+}
+
+export type OrgChatEntityKind = 'association' | 'federation' | 'commercial';
+export type OrgChatMode = 'open' | 'info_only';
+export type OrgChatAuthorRole = 'owner' | 'delegate' | 'warden' | 'member' | 'admin';
+
+export interface OrgChatRoom {
+  id?: string;
+  orgKind: OrgChatEntityKind;
+  orgId: string;
+  orgName: string;
+  chatMode: OrgChatMode;
+  pinnedNotice?: string;
+  updatedBy?: string;
+  updatedByName?: string;
+  updatedAtIso?: string;
+}
+
+export interface OrgChatMessage {
+  id: string;
+  orgKind: OrgChatEntityKind;
+  orgId: string;
+  authorId: string;
+  authorName: string;
+  authorRole: OrgChatAuthorRole;
+  body: string;
+  isPinned?: boolean;
+  createdAtIso: string;
 }
 
 export type BoatRampSurface = 'beton' | 'sljunak' | 'zemlja' | 'ponton';
@@ -51,6 +185,8 @@ export interface MapBoatRamp {
   authorId: string;
   authorName: string;
   assocId?: string;
+  fedId?: string;
+  organizerId?: string;
   wardenOwnerId?: string;
   name: string;
   river: string;
@@ -257,6 +393,22 @@ export interface CatchEntry {
   moonIlluminationPct?: number;
   caughtAt: string;
   sessionId?: string;
+  hideExactGps?: boolean;
+}
+
+export interface CompetitionPrepNote {
+  id: string;
+  ownerId?: string;
+  competitionName: string;
+  waterName: string;
+  dateIso: string;
+  sector: string;
+  roundLabel: string;
+  whatWorkedInPrep: string;
+  feedingAndFishingRhythm: string;
+  measurementsAndWeight: string;
+  bringNextTime: string;
+  createdAtIso?: string;
 }
 
 export interface FishingLicense {
@@ -313,7 +465,25 @@ export type GearKind =
   | 'sistem'
   | 'mamac'
   | 'prihrana'
-  | 'komplet';
+  | 'komplet'
+  | 'sator_kamp'
+  | 'rodpod_indikatori'
+  | 'meredov_dusek'
+  | 'stolica_krevet'
+  | 'rasveta_elektronika'
+  | 'camac_prateca'
+  | 'ostala_oprema';
+
+export type DefaultGearWaterCategory =
+  | 'sve_vode'
+  | 'komercijalna'
+  | 'takmicenje'
+  | 'reka'
+  | 'jezero'
+  | 'nocno'
+  | 'ostalo';
+
+export type GearWaterCategory = DefaultGearWaterCategory | (string & {});
 
 export interface GearItem {
   id: string;
@@ -325,12 +495,14 @@ export interface GearItem {
   notes?: string;
   setupDate?: string;
   river?: string;
+  waterCategory?: GearWaterCategory;
   rod?: string;
   reel?: string;
   mainLine?: string;
   leader?: string;
   hook?: string;
   rigSystem?: string;
+  bait?: string;
   changeLog?: string;
 }
 
@@ -340,6 +512,7 @@ export interface FishingSession {
   title: string;
   river: string;
   startedAt: string;
+  endedAt?: string;
   durationHours: number;
   baitUsed?: string;
   gearUsed?: string;
@@ -357,7 +530,7 @@ export interface ChecklistItem {
   checked: boolean;
 }
 
-export type ExpenseCategory =
+export type DefaultExpenseCategory =
   | 'Oprema'
   | 'Mamci'
   | 'Dozvole'
@@ -366,6 +539,8 @@ export type ExpenseCategory =
   | 'Hrana'
   | 'Piće'
   | 'Gorivo / Ostalo';
+
+export type ExpenseCategory = string;
 
 export interface ExpenseItem {
   id: string;
@@ -391,6 +566,18 @@ export interface RiverReport {
   createdAtLabel?: string;
 }
 
+export type SponsorTier = 'generalni' | 'partner' | 'prijatelj';
+
+export type SponsorCategory =
+  | 'radnje_sopovi'
+  | 'prihrana_mamci'
+  | 'domaci_majstori'
+  | 'servisi_opreme'
+  | 'nautika_kamp'
+  | 'komercijalni_reviri'
+  | 'udruzenja_klubovi'
+  | 'pratece_delatnosti';
+
 export interface TackleShop {
   id: string;
   ownerId: string;
@@ -399,6 +586,7 @@ export interface TackleShop {
   contactEmail?: string;
   river: string;
   city: string;
+  region?: string;
   countryCode?: string;
   countryName?: string;
   address?: string;
@@ -413,6 +601,11 @@ export interface TackleShop {
   photoDataUrl?: string;
   videoUrl?: string;
   websiteUrl?: string;
+  instagramUrl?: string;
+  sponsorTier?: SponsorTier;
+  sponsorCategory?: SponsorCategory;
+  shortDescription?: string;
+  memberBenefit?: string;
   allowMessages?: boolean;
   isPromoted: boolean;
   adApprovalStatus?: ApprovalStatus;
@@ -463,11 +656,36 @@ export interface ShopMessage {
   createdAtLabel?: string;
 }
 
+export type StaffInviteRole = 'admin' | 'moderator';
+
 export interface AdminRoleEntry {
   email: string;
   grantedBy: string;
   note?: string;
+  inviteCode?: string;
   createdAtIso?: string;
+}
+
+export interface CountryModeratorEntry {
+  email: string;
+  countries: string[];
+  grantedBy: string;
+  note?: string;
+  inviteCode?: string;
+  createdAtIso?: string;
+}
+
+export interface StaffInviteEntry {
+  code: string;
+  email: string;
+  role: StaffInviteRole;
+  countries: string[];
+  status: 'pending' | 'used' | 'revoked';
+  note?: string;
+  grantedBy: string;
+  usedByUid?: string;
+  createdAtIso?: string;
+  usedAtIso?: string;
 }
 
 export type SponsorBannerPlacement = 'global' | 'commercial_waters';
@@ -491,6 +709,12 @@ export interface SponsorBanner {
   lng?: number;
   showOnMap?: boolean;
   isActive: boolean;
+  expiresAtIso?: string;
+  expiresAtMs?: number;
+  impressionsCount?: number;
+  clicksCount?: number;
+  /** Identifies originating Firestore collection for live impression/click tracking */
+  sourceCollection?: 'sponsor_banners' | 'eu_billing_requests';
   createdBy: string;
 }
 
@@ -594,6 +818,7 @@ export interface FishingAssociation {
   name: string;
   river: string;
   city: string;
+  region?: string;
   countryCode?: string;
   email?: string;
   phone?: string;
@@ -655,7 +880,7 @@ export interface FishingRegulation {
 export interface FederationsDirectoryEntry {
   id: string;
   countryCode: string;
-  level: 'national' | 'local' | 'commercial';
+  level: 'national' | 'local' | 'commercial' | 'sponsor' | 'youtuber';
   name: string;
   city: string;
   phone?: string;
@@ -673,6 +898,7 @@ export interface NationalFederation {
   name: string;
   acronym?: string;
   countryCode: string;
+  region?: string;
   city: string;
   address: string;
   representativeName: string;
@@ -702,6 +928,7 @@ export interface CommercialOrganizerProfile {
   contactPerson: string;
   waterName: string;
   countryCode: string;
+  region?: string;
   city: string;
   address: string;
   registrationNumber?: string;
@@ -729,8 +956,23 @@ export interface WaterPresenceEntry {
   countryCode?: string;
   assocName?: string;
   note?: string;
+  lat?: number;
+  lng?: number;
   updatedAtIso?: string;
   expiresAtIso?: string;
+}
+
+export interface OnWaterDirectMessage {
+  id: string;
+  chatId?: string;
+  participants: string[];
+  senderId: string;
+  senderName: string;
+  recipientId: string;
+  recipientName: string;
+  text: string;
+  waterName?: string;
+  createdAtIso: string;
 }
 
 export interface MapPoi {
@@ -753,16 +995,33 @@ export interface KnotGuide {
   svgType: 'palomar' | 'clinch' | 'hair' | 'feeder' | 'dropshot';
 }
 
-export type ClassifiedAdType = 'prodajem' | 'kupujem';
+export type ClassifiedAdType = 'prodajem' | 'kupujem' | 'menjam' | 'sponzor';
 export type ClassifiedCurrency = 'RSD' | 'EUR';
+export type ClassifiedTechnique =
+  | 'saran'
+  | 'fider'
+  | 'varalica'
+  | 'plovak'
+  | 'som'
+  | 'musica'
+  | 'ostalo';
+export type ClassifiedCondition = 'novo' | 'polovno' | 'za_delove';
+export type ClassifiedDeliveryMethod = 'licno' | 'kurir' | 'oboje';
+
 export type ClassifiedAdCategory =
   | 'stapovi'
   | 'masinice'
-  | 'camci_pente'
-  | 'sonari'
+  | 'varalice_mamci'
   | 'mamci_prihrana'
-  | 'garderoba_kamp'
-  | 'ostalo';
+  | 'sitni_pribor'
+  | 'kamp_oprema'
+  | 'camci_pente'
+  | 'odeca_obuca'
+  | 'servis_3d_rucni'
+  | 'ostalo'
+  // Legacy aliases preserved for backward compatibility with existing Firestore records
+  | 'sonari'
+  | 'garderoba_kamp';
 
 export interface ClassifiedAd {
   id: string;
@@ -770,6 +1029,21 @@ export interface ClassifiedAd {
   authorName: string;
   adType: ClassifiedAdType;
   category?: ClassifiedAdCategory;
+  technique?: ClassifiedTechnique;
+  condition?: ClassifiedCondition;
+  priceNegotiable?: boolean;
+  tradePossible?: boolean;
+  deliveryMethod?: ClassifiedDeliveryMethod;
+  rodLength?: string;
+  castingWeight?: string;
+  reelSize?: string;
+  sponsorShopId?: string;
+  verifiedMember?: boolean;
+  sellerRatingSum?: number;
+  sellerRatingCount?: number;
+  approvalStatus?: ApprovalStatus;
+  renewedAtIso?: string;
+  brand?: string;
   title: string;
   description: string;
   priceRsd: number;
@@ -779,6 +1053,7 @@ export interface ClassifiedAd {
   hasWhatsApp?: boolean;
   countryCode?: string;
   countryName?: string;
+  region?: string;
   city?: string;
   photoDataUrl?: string;
   photos?: string[];
@@ -830,6 +1105,24 @@ export interface ClassifiedMessage {
 
 export type CommercialWaterKind = 'jezero' | 'reka' | 'ribnjak' | 'revir';
 
+export type CommercialWaterAmenity =
+  | 'smestaj'
+  | 'restoran'
+  | 'dostava_hrane'
+  | 'camac'
+  | 'brodic_prihrana'
+  | 'iznajmljivanje_opreme'
+  | 'prodaja_mamaca'
+  | 'saveti_domacina'
+  | 'nocno_pecanje'
+  | 'parking_pozicija'
+  | 'toalet_tus'
+  | 'struja_pozicija'
+  | 'kamp_rostilj'
+  | 'za_porodice';
+
+export type CommercialWaterRegime = 'uhvati_i_pusti' | 'otkup_nosenje' | 'kombinovano';
+
 export interface CommercialWater {
   id: string;
   ownerId: string;
@@ -839,20 +1132,114 @@ export interface CommercialWater {
   name: string;
   countryCode?: string;
   countryName?: string;
+  region?: string;
   city: string;
   fishSpecies: string;
   dailyTicketPrice: number;
   currency: ClassifiedCurrency;
   rulesAndConditions: string;
   facilities?: string;
+  amenities?: CommercialWaterAmenity[];
+  fishingRegime?: CommercialWaterRegime;
+  hostTips?: string;
+  pegCount?: number;
+  maxRods?: number;
+  lakeRecord?: string;
+  mandatoryGear?: string;
+  reservationRequired?: boolean;
   phone: string;
   lat?: number;
   lng?: number;
   showOnMap?: boolean;
   photoDataUrl?: string;
+  rulesAccepted?: boolean;
+  legalDeclarationAccepted?: boolean;
+  legalDeclarationAtIso?: string;
+  legalDisclaimerVersion?: string;
+  promoBannerRequested?: boolean;
+  promoBannerActive?: boolean;
+  promoBannerTagline?: string;
+  promoBannerDurationDays?: number;
+  promoBannerExpiresAtIso?: string;
+  promoBannerClicks?: number;
   isActive: boolean;
   createdAtIso?: string;
   createdAtLabel?: string;
+}
+
+export type CommercialWaterReservationDuration = 'dnevno' | '24h' | '48h' | '72h' | 'vise_dana';
+
+export type CommercialWaterReservationExtra = 'smestaj' | 'camac' | 'oprema' | 'mamci' | 'hrana';
+
+export type CommercialWaterReservationStatus = 'pending' | 'confirmed' | 'rejected' | 'cancelled';
+
+export interface CommercialWaterReservation {
+  id: string;
+  waterId: string;
+  waterName: string;
+  waterOwnerId: string;
+  organizerEntityId?: string;
+  anglerId: string;
+  anglerName: string;
+  anglerPhone: string;
+  arrivalDate: string;
+  duration: CommercialWaterReservationDuration;
+  anglersCount: number;
+  preferredPeg?: string;
+  requestedExtras?: CommercialWaterReservationExtra[];
+  note?: string;
+  legalAccepted: boolean;
+  status: CommercialWaterReservationStatus;
+  hostReply?: string;
+  createdAtIso?: string;
+  createdAtLabel?: string;
+}
+
+export interface CommercialWaterReview {
+  id: string;
+  waterId: string;
+  authorId: string;
+  authorName: string;
+  rating: number;
+  comment: string;
+  legalAccepted: boolean;
+  createdAtIso?: string;
+  createdAtLabel?: string;
+}
+
+export interface CommercialWaterPrivateFeedback {
+  id: string;
+  waterId: string;
+  waterName: string;
+  waterOwnerId: string;
+  senderId: string;
+  senderName: string;
+  senderPhone?: string;
+  rating?: number;
+  message: string;
+  legalAccepted: boolean;
+  isReadByOwner: boolean;
+  createdAtIso?: string;
+  createdAtLabel?: string;
+}
+
+export type CommercialWaterReportReason =
+  | 'netacni_podaci'
+  | 'prevara_naplata'
+  | 'nebezbedna_voda'
+  | 'drugo';
+
+export interface CommercialWaterReport {
+  id: string;
+  waterId: string;
+  waterName: string;
+  waterOwnerId: string;
+  reporterId: string;
+  reporterName: string;
+  reason: CommercialWaterReportReason;
+  details?: string;
+  status: 'open' | 'resolved' | 'dismissed';
+  createdAtIso?: string;
 }
 
 export type CompetitionEventKind = 'takmicenje' | 'kup' | 'asocijacija_kup';
@@ -923,6 +1310,8 @@ export interface CompetitionReferee {
   uid: string;
   displayName: string;
   roleLabel?: string;
+  refereeCode?: string;
+  claimedByUid?: string;
   assignedAtIso?: string;
 }
 
@@ -966,11 +1355,13 @@ export interface FishingCompetition {
   waterName: string;
   countryCode?: string;
   countryName?: string;
+  region?: string;
   city: string;
   lat?: number;
   lng?: number;
   showOnMap?: boolean;
   eventDate: string;
+  gatheringTime?: string;
   startTime?: string;
   durationPreset?: CompetitionDurationPreset;
   durationHours?: number;
@@ -987,6 +1378,9 @@ export interface FishingCompetition {
   eventSponsorName?: string;
   eventSponsorLogoUrl?: string;
   eventSponsorUrl?: string;
+  competitionSponsors?: CompetitionSponsorsBlock;
+  supporterBadge?: boolean;
+  liveStreamLinks?: CompetitionLiveStreamLinks;
   listingTier?: CompetitionListingTier;
   phone: string;
   photoDataUrl?: string;
@@ -1009,6 +1403,33 @@ export interface FishingCompetition {
   isActive: boolean;
   createdAtIso?: string;
   createdAtLabel?: string;
+}
+
+export interface CompetitionGeneralSponsor {
+  name: string;
+  logoUrl?: string;
+  link?: string;
+  note?: string;
+  hiddenByAdmin?: boolean;
+}
+
+export interface CompetitionOtherSponsor {
+  id: string;
+  name: string;
+  logoUrl?: string;
+  link?: string;
+  hiddenByAdmin?: boolean;
+}
+
+export interface CompetitionSponsorsBlock {
+  generalSponsor?: CompetitionGeneralSponsor;
+  otherSponsors?: CompetitionOtherSponsor[];
+}
+
+export interface CompetitionLiveStreamLinks {
+  youtube?: string;
+  facebook?: string;
+  tiktok?: string;
 }
 
 export interface CompetitionPodiumEntry {
@@ -1374,4 +1795,473 @@ export type AiAssistantSection =
   | 'dnevnik'
   | 'dozvola'
   | 'forum';
+
+export type CameraAppBrand =
+  | 'icsee'
+  | 'hikconnect'
+  | 'ezviz'
+  | 'dmss'
+  | 'tuya'
+  | 'reolink'
+  | 'custom_stream';
+
+export type CameraStreamMode =
+  | 'app_launch'
+  | 'youtube_live'
+  | 'hls_stream'
+  | 'snapshot_image'
+  | 'web_embed';
+
+export type PublicCameraStreamMode = Exclude<CameraStreamMode, 'app_launch'>;
+
+export interface PrivateCamera {
+  id: string;
+  ownerId?: string;
+  name: string;
+  locationLabel?: string;
+  appBrand: CameraAppBrand;
+  streamMode: CameraStreamMode;
+  streamUrl?: string;
+  refreshSec?: number;
+  lat?: number;
+  lng?: number;
+  showOnPrivateMap?: boolean;
+  notes?: string;
+  createdAtIso?: string;
+}
+
+export interface WaterCamera {
+  id: string;
+  ownerId: string;
+  authorName: string;
+  orgKind?: OrgChatEntityKind;
+  orgId?: string;
+  orgName?: string;
+  waterId?: string;
+  waterName: string;
+  cameraLabel: string;
+  countryCode?: string;
+  city?: string;
+  streamMode: PublicCameraStreamMode;
+  streamUrl: string;
+  refreshSec?: number;
+  lat?: number;
+  lng?: number;
+  showOnMap?: boolean;
+  approvalStatus: 'pending' | 'approved' | 'rejected';
+  isPublic: boolean;
+  publicViewDeclarationAccepted?: boolean;
+  legalDisclaimerVersion?: string;
+  legalDeclarationAtIso?: string;
+  notes?: string;
+  createdAtIso?: string;
+}
+
+export type AccessCodeKind =
+  | 'premium_user'
+  | 'sponsor_ad'
+  | 'org_association'
+  | 'org_federation'
+  | 'org_commercial'
+  | 'org_warden';
+export type AccessCodeDurationDays = 30 | 60 | 90 | 180 | 365 | 36500;
+export type AccessCodeStatus = 'active' | 'used' | 'revoked';
+export type SponsorCodeTier = 'shop' | 'standard' | 'vip';
+
+export interface AccessCodeRecord {
+  id: string;
+  code: string;
+  kind: AccessCodeKind;
+  durationDays: AccessCodeDurationDays;
+  permanent?: boolean;
+  maxUses?: number;
+  useCount?: number;
+  usedByUids?: string[];
+  sponsorTier?: SponsorCodeTier;
+  status: AccessCodeStatus;
+  issuedByEmail: string;
+  label?: string;
+  orgKind?: OrgChatEntityKind;
+  orgId?: string;
+  orgName?: string;
+  orgOwnerId?: string;
+  requestId?: string;
+  usedByUid?: string;
+  usedByEmail?: string;
+  usedTargetId?: string;
+  usedAtIso?: string;
+  createdAtIso?: string;
+  updatedAtIso?: string;
+}
+
+export interface OrgCodeRequestRecord {
+  id: string;
+  orgKind: OrgChatEntityKind;
+  orgId: string;
+  orgName: string;
+  ownerId: string;
+  ownerName: string;
+  quantity: number;
+  durationDays: AccessCodeDurationDays;
+  note?: string;
+  status: 'pending' | 'approved' | 'rejected';
+  reviewedBy?: string;
+  reviewNote?: string;
+  createdAtIso?: string;
+  updatedAtIso?: string;
+}
+
+export type CodeContactRequestKind =
+  | 'member_account'
+  | 'org_association'
+  | 'org_federation'
+  | 'org_commercial'
+  | 'org_warden'
+  | 'sponsor_shop'
+  | 'sponsor_standard'
+  | 'sponsor_vip';
+
+export interface CodeContactRequestRecord {
+  id: string;
+  requesterUid?: string;
+  requesterName: string;
+  requesterEmail: string;
+  requesterPhone?: string;
+  organizationName?: string;
+  requestKind: CodeContactRequestKind;
+  message?: string;
+  status: 'pending' | 'approved' | 'rejected';
+  issuedCode?: string;
+  reviewedBy?: string;
+  createdAtIso?: string;
+  updatedAtIso?: string;
+}
+
+export type OrgAllianceEntityKind = 'association' | 'federation' | 'commercial' | 'warden';
+
+export interface OrgFriendshipRecord {
+  id: string;
+  fromOrgId: string;
+  fromOrgKind: OrgAllianceEntityKind;
+  fromOrgName: string;
+  fromOwnerId: string;
+  fromDelegateUids?: string[];
+  toOrgId: string;
+  toOrgKind: OrgAllianceEntityKind;
+  toOrgName: string;
+  toOwnerId: string;
+  toDelegateUids?: string[];
+  status: 'pending' | 'accepted' | 'rejected';
+  createdAtIso?: string;
+  updatedAtIso?: string;
+}
+
+export interface OrgAllianceMessage {
+  id: string;
+  friendshipId: string;
+  roomType: 'leadership' | 'public';
+  senderId: string;
+  senderName: string;
+  senderOrgId: string;
+  senderOrgName: string;
+  senderRole: 'president' | 'deputy' | 'member' | 'admin';
+  text: string;
+  createdAtIso?: string;
+}
+
+export interface PublicSiteStats {
+  registeredMembersCount: number;
+  updatedAtIso?: string;
+}
+
+export interface PresentationDemoPersona {
+  id: string;
+  uid: string;
+  displayName: string;
+  email: string;
+  roleType: 'angler' | 'association' | 'federation' | 'commercial' | 'warden' | 'referee';
+  badgeLabel: string;
+  city: string;
+  river: string;
+  orgId?: string;
+  orgKind?: OrgAllianceEntityKind;
+  orgName?: string;
+}
+
+export interface ApprovedUserOrgOption {
+  orgKind: OrgChatEntityKind;
+  orgId: string;
+  orgName: string;
+  ownerId: string;
+  countryCode?: string;
+}
+
+export type ChatAnnouncementAudience =
+  | 'all'
+  | 'members'
+  | 'associations'
+  | 'organizers'
+  | 'sponsors'
+  | 'wardens';
+
+export type ChatAnnouncementSeverity = 'info' | 'important' | 'urgent';
+
+export interface ChatAnnouncement {
+  id: string;
+  title: string;
+  body: string;
+  countryCode: string; // 'ALL' or ISO country code e.g. 'RS'
+  audiences: ChatAnnouncementAudience[];
+  severity: ChatAnnouncementSeverity;
+  isActive: boolean;
+  authorEmail: string;
+  createdAtIso?: string;
+  updatedAtIso?: string;
+}
+
+export interface UserProfileRecord {
+  id: string;
+  ownerId: string;
+  email?: string;
+  displayName?: string;
+  preferredLanguage?: LanguageCode;
+  preferredCountryCode?: string;
+  accountRole?: UserAccountRole;
+  approvalStatus?: UserApprovalStatus;
+  pendingOrgName?: string;
+  trialEndsAtMs?: number | null;
+  premiumUntilMs?: number | null;
+  premiumPermanent?: boolean;
+  subscriptionStatus?: string;
+  premiumSource?: string;
+  premiumCodeUsed?: string;
+  joinedOrgCode?: string;
+  joinedOrgId?: string;
+  joinedOrgName?: string;
+  joinedOrgKind?: OrgChatEntityKind;
+  youtuberWarningsCount?: number;
+  lastWarningReason?: string;
+  lastWarningAtIso?: string;
+  createdAtIso?: string;
+  updatedAtIso?: string;
+}
+
+export interface UserPrivateContact {
+  ownerId: string;
+  phone: string;
+  contactChannel?: 'viber_whatsapp' | 'phone';
+  email?: string;
+  accountRole?: UserAccountRole;
+  organizationName?: string;
+  createdAtIso?: string;
+  updatedAtIso?: string;
+}
+
+export type PaymentSubmissionKind = 'premium' | 'donation';
+export type PaymentSubmissionMethod = 'serbia_bank' | 'polar';
+export type PaymentSubmissionStatus = 'pending' | 'approved' | 'rejected';
+
+export interface PaymentSubmissionRecord {
+  id: string;
+  ownerId: string;
+  userEmail: string;
+  userName: string;
+  kind: PaymentSubmissionKind;
+  method: PaymentSubmissionMethod;
+  accountRole: UserAccountRole;
+  countryCode: string;
+  amount: number;
+  currency: 'RSD' | 'EUR';
+  referenceCode: string;
+  payerNote?: string;
+  receiptImageDataUrl?: string;
+  aiCheckStatus?: 'unverified' | 'matched' | 'mismatch' | 'unclear';
+  aiCheckSummary?: string;
+  status: PaymentSubmissionStatus;
+  reviewedBy?: string;
+  reviewNote?: string;
+  reviewedAtIso?: string;
+  createdAtIso?: string;
+  updatedAtIso?: string;
+}
+
+export interface OrgJoinCodeRecord {
+  id: string;
+  code: string;
+  orgKind: OrgChatEntityKind;
+  orgId: string;
+  orgName: string;
+  ownerId: string;
+  countryCode?: string;
+  isActive: boolean;
+  createdAtIso?: string;
+  updatedAtIso?: string;
+}
+
+export type YoutuberStatus = 'pending' | 'active' | 'archived' | 'rejected';
+
+export interface YoutuberProfile {
+  id: string;
+  ownerId: string;
+  displayName: string;
+  channelName: string;
+  channelUrl: string;
+  pendingChannelUrl?: string;
+  logoDataUrl?: string;
+  shortDescription: string;
+  countryCode: string;
+  status: YoutuberStatus;
+  rulesAccepted: boolean;
+  approvedBy?: string;
+  approvedAtIso?: string;
+  expiresAtMs?: number | null;
+  archivedAtIso?: string;
+  archiveExpiresAtMs?: number | null;
+  archivedBy?: string;
+  archivedByRole?: 'admin' | 'agent';
+  archiveReason?: string;
+  warningsCount?: number;
+  lastWarningReason?: string;
+  lastWarningBy?: string;
+  lastWarningAtIso?: string;
+  embedVideoUrl?: string;
+  createdAtIso?: string;
+  updatedAtIso?: string;
+}
+
+export interface YoutuberReport {
+  id: string;
+  youtuberUid: string;
+  channelName: string;
+  countryCode: string;
+  reporterUid: string;
+  reporterName: string;
+  reason: string;
+  status: 'open' | 'reviewed' | 'dismissed';
+  reviewedBy?: string;
+  createdAtIso?: string;
+  updatedAtIso?: string;
+}
+
+export type YoutuberAuditAction =
+  | 'approved'
+  | 'rejected'
+  | 'url_change_approved'
+  | 'url_change_rejected'
+  | 'warning'
+  | 'disabled'
+  | 'restored'
+  | 'deleted';
+
+export interface YoutuberAuditLogEntry {
+  id: string;
+  targetUid: string;
+  channelName: string;
+  countryCode: string;
+  action: YoutuberAuditAction;
+  actorUid: string;
+  actorEmail: string;
+  actorRole: 'admin' | 'agent';
+  reason?: string;
+  durationDays?: number;
+  createdAtIso?: string;
+}
+
+// ============================================================================
+// EU POLAR.SH BILLING, PRE-APPROVAL WORKFLOW & VOLUNTARY DONATIONS
+// ============================================================================
+
+export type EuBillingPlanId =
+  | 'eu_member'
+  | 'eu_organization'
+  | 'eu_commercial_lake'
+  | 'eu_tackle_shop'
+  | 'eu_site_sponsor'
+  | 'eu_main_patron'
+  | 'eu_donation';
+
+export type EuBillingRequestStatus =
+  | 'pending_review'
+  | 'approved_for_payment'
+  | 'active'
+  | 'published'
+  | 'rejected'
+  | 'expired'
+  | 'canceled';
+
+export type EuAiReviewVerdict = 'pending' | 'recommended' | 'needs_attention' | 'flagged';
+
+export interface EuBillingRequest {
+  id: string;
+  ownerId: string;
+  ownerEmail?: string;
+  ownerName?: string;
+  planId: EuBillingPlanId;
+  countryCode: string;
+  countryName: string;
+  status: EuBillingRequestStatus;
+  /** Entity / Business / Lake / Brand name */
+  title: string;
+  city?: string;
+  address?: string;
+  websiteUrl?: string;
+  contactInfo?: string;
+  description: string;
+  /** Lake-specific optional fields */
+  gpsLat?: number;
+  gpsLng?: number;
+  fishSpecies?: string;
+  lakeRules?: string;
+  permitPrices?: string;
+  /** Banner or photo Data URL / HTTPS URL */
+  bannerImageDataUrl?: string;
+  extraPhotos?: string[];
+  /** Selected duration in months (1-12) for monthly plans */
+  monthsCount?: number;
+  totalEurExclVat?: number;
+  /** AI background pre-review */
+  aiReviewNote?: string;
+  aiReviewVerdict?: EuAiReviewVerdict;
+  aiReviewScore?: number;
+  /** Admin moderation */
+  adminNote?: string;
+  reviewedBy?: string;
+  reviewedAtIso?: string;
+  /** Polar webhook activation tracking */
+  polarCheckoutId?: string;
+  polarOrderId?: string;
+  polarSubscriptionId?: string;
+  activatedAtIso?: string;
+  expiresAtIso?: string;
+  expiresAtMs?: number;
+  impressionsCount?: number;
+  clicksCount?: number;
+  createdAtIso?: string;
+  updatedAtIso?: string;
+}
+
+export interface EuDonationRecord {
+  id: string;
+  ownerId?: string;
+  donorName: string;
+  donorEmail?: string;
+  countryCode?: string;
+  amountEur: number;
+  currency: string;
+  competitionId?: string;
+  competitionTitle?: string;
+  polarOrderId?: string;
+  note?: string;
+  status: 'pending' | 'paid';
+  createdAtIso?: string;
+}
+
+export interface PolarWebhookStatusInfo {
+  webhookSecretConfigured: boolean;
+  accessTokenConfigured: boolean;
+  firestoreAdminConfigured: boolean;
+  configuredPlans: Record<string, boolean>;
+  webhookEndpoint: string;
+}
+
 

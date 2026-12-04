@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
+import fishingCompetitionBannerImg from '../assets/images/fishing_competition_banner_1794919521228.jpg';
+import commercialLakeBannerImg from '../assets/images/commercial_lake_banner_1794919520360.jpg';
 import {
   Award,
   Building2,
@@ -19,9 +21,13 @@ import {
   Fish,
   Flag,
   Globe2,
+  Heart,
   Image as ImageIcon,
+  Lock,
   Mail,
   MapPin,
+  Megaphone,
+  MessageSquare,
   Navigation,
   PauseCircle,
   Phone,
@@ -30,20 +36,31 @@ import {
   Radio,
   Search,
   Send,
+  Share2,
   ShieldCheck,
   Shuffle,
   Sparkles,
+  Star,
   Trash2,
   Trophy,
   UserPlus,
   Users,
+  Video,
   Waves,
   X,
 } from 'lucide-react';
+import { useEnabledCountries } from '../context/EnabledCountriesContext';
 import { EUROPEAN_COUNTRIES, getLocalizedCountryName } from '../data/europeanCountries';
+import {
+  getRegionsForCountry,
+  inferRegionFromCity,
+  matchesRegionFilter,
+  resolveItemRegion,
+} from '../data/europeanRegions';
 import { SUPER_ADMIN_EMAIL } from '../firebase';
 import { useI18n } from '../i18n/I18nContext';
 import { getPhaseBText } from '../i18n/phaseBTranslations';
+import { getPhaseGText } from '../i18n/phaseGTranslations';
 import { searchEuropeanLocations } from '../services/europeanRiversService';
 import {
   ClassifiedCurrency,
@@ -52,33 +69,66 @@ import {
   CommercialOrganizerProfile,
   CommercialTeamRecord,
   CommercialWater,
+  CommercialWaterAmenity,
   CommercialWaterKind,
+  CommercialWaterPrivateFeedback,
+  CommercialWaterRegime,
+  CommercialWaterReportReason,
+  CommercialWaterReservation,
+  CommercialWaterReservationDuration,
+  CommercialWaterReservationExtra,
+  CommercialWaterReservationStatus,
+  CommercialWaterReview,
   CompetitionDiscipline,
   CompetitionDurationPreset,
   CompetitionEventKind,
   CompetitionInvitation,
   CompetitionLeague,
   CompetitionLiveStatus,
+  CompetitionLiveStreamLinks,
   CompetitionLiveUpdate,
   CompetitionLiveUpdateKind,
   CompetitionOfficialReport,
+  CompetitionOtherSponsor,
   CompetitionPegAssignment,
   CompetitionReferee,
   CompetitionRegistration,
   CompetitionReportPhoto,
   CompetitionReportReason,
   CompetitionScope,
+  CompetitionSponsorsBlock,
   FishingAssociation,
   FishingCompetition,
+  LangRecord,
   LanguageCode,
   LeagueStandingEntry,
   NationalFederation,
+  PresentationDemoPersona,
+  PublicCameraStreamMode,
   SponsorBanner,
   UserMembership,
+  WaterCamera,
 } from '../types/fishing';
+import { detectPublicStreamMode, sanitizeCameraUrl } from '../utils/cameraLinks';
+import { LiveCameraViewerModal, ViewableCamera } from './LiveCameraViewerModal';
 import { compressImageFile } from '../utils/imageUtils';
 import { CommercialOrganizerDashboard } from './CommercialOrganizerDashboard';
-import { CompetitionLiveCenterModal } from './CompetitionLiveCenterModal';
+import {
+  WaterPublishLegalBox,
+  WaterReportModal,
+  WaterReservationModal,
+  WaterReservationsInboxPanel,
+  WaterReviewsAndFeedbackModal,
+} from './CommercialWaterModals';
+import {
+  formatPromoExpiry,
+  isWaterPromoActive,
+  WaterPromoRequestModal,
+} from './CommercialWaterPromoStrip';
+import {
+  CompetitionLiveCenterModal,
+  CompetitionMemberCandidate,
+} from './CompetitionLiveCenterModal';
 import { CompetitionReportModal } from './CompetitionReportModal';
 import { CompetitionSponsorStrip } from './CompetitionSponsorStrip';
 import {
@@ -87,6 +137,7 @@ import {
   CompetitionPegDrawDrawer,
 } from './CompetitionToolsPanel';
 import { SponsorBannerSlot } from './SponsorBannerSlot';
+import { RegionFilterBar } from './RegionFilterBar';
 
 export type CompetitionsSubTab = 'competitions' | 'live' | 'leagues' | 'waters';
 export type CompetitionsViewMode = 'all' | 'commercial' | 'club';
@@ -136,20 +187,26 @@ function formatDurationBadge(comp: FishingCompetition): string | null {
   const preset = comp.durationPreset;
   if (!preset && !hrs && (!comp.endDate || comp.endDate === comp.eventDate)) return null;
   let durText = '';
-  if (preset === 'jednodnevno' || (hrs && hrs < 24)) {
-    durText = hrs ? `Jednodnevno (${hrs}h)` : 'Jednodnevno';
-  } else if (hrs && hrs >= 24) {
-    const days = Math.round((hrs / 24) * 10) / 10;
-    const dayWord = days === 1 ? 'dan' : 'dana';
-    durText = `${hrs}h (${days} ${dayWord})`;
+  if (hrs && hrs >= 24) {
+    const wholeDays = Math.floor(hrs / 24);
+    const remHrs = hrs % 24;
+    const dayWord = wholeDays === 1 ? 'dan' : 'dana';
+    durText =
+      remHrs > 0
+        ? `${wholeDays} ${dayWord} ${remHrs}h (${hrs}h)`
+        : `${wholeDays} ${dayWord} (${hrs}h)`;
+  } else if (hrs && hrs > 0) {
+    durText = `Jednodnevno (${hrs}h)`;
+  } else if (preset === 'jednodnevno') {
+    durText = 'Jednodnevno';
   } else if (preset === '24h') {
-    durText = '24h (1 dan)';
+    durText = '1 dan (24h)';
   } else if (preset === '48h') {
-    durText = '48h (2 dana)';
+    durText = '2 dana (48h)';
   } else if (preset === '72h') {
-    durText = '72h (3 dana)';
+    durText = '3 dana (72h)';
   } else if (preset === '96h_plus') {
-    durText = '96h+ (4 dana)';
+    durText = '4 dana (96h+)';
   }
   const shortDate = (iso?: string) => {
     if (!iso || iso.length < 10) return '';
@@ -177,6 +234,8 @@ interface CompetitionsAndWatersViewProps {
   preselectedAssoc?: { assocId: string; assocName: string } | null;
   onClearPreselectedAssoc?: () => void;
   activeCountryCode?: string;
+  myRegion?: string;
+  onChangeMyRegion?: (region: string) => void;
   waters: CommercialWater[];
   competitions: FishingCompetition[];
   invitations?: CompetitionInvitation[];
@@ -186,6 +245,7 @@ interface CompetitionsAndWatersViewProps {
   currentUserId?: string;
   isSignedIn: boolean;
   isAdmin: boolean;
+  isPresentationMode?: boolean;
   onSignIn: () => void;
   // Waters CRUD
   onCreateWater: (
@@ -198,12 +258,21 @@ interface CompetitionsAndWatersViewProps {
       name: string;
       countryCode?: string;
       countryName?: string;
+      region?: string;
       city: string;
       fishSpecies: string;
       dailyTicketPrice: number;
       currency: ClassifiedCurrency;
       rulesAndConditions: string;
       facilities?: string;
+      amenities?: CommercialWaterAmenity[];
+      fishingRegime?: CommercialWaterRegime;
+      hostTips?: string;
+      pegCount?: number;
+      maxRods?: number;
+      lakeRecord?: string;
+      mandatoryGear?: string;
+      reservationRequired?: boolean;
       phone: string;
       lat?: number;
       lng?: number;
@@ -213,6 +282,55 @@ interface CompetitionsAndWatersViewProps {
   ) => Promise<void>;
   onToggleWaterActive: (water: CommercialWater) => Promise<void>;
   onDeleteWater: (waterId: string) => Promise<void>;
+  focusedWaterId?: string | null;
+  onClearFocusedWater?: () => void;
+  onRequestWaterPromo?: (
+    water: CommercialWater,
+    payload: { tagline: string; durationDays: number }
+  ) => Promise<void>;
+  onSetWaterPromo?: (
+    waterId: string,
+    opts: { active: boolean; durationDays?: number; tagline?: string }
+  ) => Promise<void>;
+  waterReservations?: CommercialWaterReservation[];
+  onCreateWaterReservation?: (
+    water: CommercialWater,
+    input: {
+      anglerName: string;
+      anglerPhone: string;
+      arrivalDate: string;
+      duration: CommercialWaterReservationDuration;
+      anglersCount: number;
+      preferredPeg?: string;
+      requestedExtras?: CommercialWaterReservationExtra[];
+      note?: string;
+      legalAccepted: boolean;
+    }
+  ) => Promise<void>;
+  onUpdateWaterReservationStatus?: (
+    res: CommercialWaterReservation,
+    status: CommercialWaterReservationStatus,
+    hostReply?: string
+  ) => Promise<void>;
+  onDeleteWaterReservation?: (resId: string) => Promise<void>;
+  waterReviewsByWater?: Record<string, CommercialWaterReview[]>;
+  onLoadWaterReviews?: (waterId: string) => Promise<void>;
+  onSaveWaterReview?: (
+    water: CommercialWater,
+    input: { rating: number; comment: string; legalAccepted: boolean }
+  ) => Promise<void>;
+  onDeleteWaterReview?: (waterId: string, reviewId: string) => Promise<void>;
+  waterPrivateFeedback?: CommercialWaterPrivateFeedback[];
+  onSendWaterPrivateFeedback?: (
+    water: CommercialWater,
+    input: { message: string; rating?: number; senderPhone?: string; legalAccepted: boolean }
+  ) => Promise<void>;
+  onMarkWaterFeedbackRead?: (feedbackId: string) => Promise<void>;
+  onDeleteWaterPrivateFeedback?: (feedbackId: string) => Promise<void>;
+  onReportCommercialWater?: (
+    water: CommercialWater,
+    payload: { reason: CommercialWaterReportReason; details?: string }
+  ) => Promise<void>;
   // Competitions CRUD
   onCreateCompetition: (
     comp: Omit<FishingCompetition, 'id' | 'ownerId' | 'isActive' | 'createdAtIso' | 'createdAtLabel'>,
@@ -230,8 +348,10 @@ interface CompetitionsAndWatersViewProps {
       waterName: string;
       countryCode?: string;
       countryName?: string;
+      region?: string;
       city: string;
       eventDate: string;
+      gatheringTime?: string;
       startTime?: string;
       durationPreset?: CompetitionDurationPreset;
       durationHours?: number;
@@ -246,6 +366,8 @@ interface CompetitionsAndWatersViewProps {
       eventSponsorName?: string;
       eventSponsorLogoUrl?: string;
       eventSponsorUrl?: string;
+      competitionSponsors?: CompetitionSponsorsBlock;
+      liveStreamLinks?: CompetitionLiveStreamLinks;
       phone: string;
       lat?: number;
       lng?: number;
@@ -383,6 +505,7 @@ interface CompetitionsAndWatersViewProps {
     compId: string,
     referees: CompetitionReferee[]
   ) => Promise<void>;
+  onClaimCompetitionRefereeCode?: (compId: string, code: string) => Promise<string>;
   onCreateCompetitionLiveUpdate?: (
     compId: string,
     payload: {
@@ -392,6 +515,7 @@ interface CompetitionsAndWatersViewProps {
       sectorOrPeg?: string;
       photoDataUrl?: string;
       authorRole: 'organizer' | 'delegate' | 'referee' | 'admin';
+      authorNameOverride?: string;
     }
   ) => Promise<void>;
   onDeleteCompetitionLiveUpdate?: (compId: string, updateId: string) => Promise<void>;
@@ -399,11 +523,23 @@ interface CompetitionsAndWatersViewProps {
     comp: FishingCompetition,
     update: CompetitionLiveUpdate
   ) => Promise<void>;
+  waterCameras?: WaterCamera[];
+  onSubmitWaterCamera?: (
+    cam: Omit<
+      WaterCamera,
+      'id' | 'ownerId' | 'authorName' | 'approvalStatus' | 'isPublic' | 'createdAtIso'
+    >
+  ) => Promise<void>;
+  demoReferees?: PresentationDemoPersona[];
+  memberCandidates?: CompetitionMemberCandidate[];
+  onDonateCompetition?: (params: {
+    competitionId?: string;
+    competitionTitle?: string;
+    countryCode?: string;
+  }) => Promise<{ ok: boolean; message?: string }>;
 }
 
-const COMP_EXTRA: Record<
-  LanguageCode,
-  {
+const COMP_EXTRA: LangRecord<{
     dubinkaLabel: string;
     fishpondLabel: string;
     heroOverlineComp: string;
@@ -1240,11 +1376,29 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
   currentUserId,
   isSignedIn,
   isAdmin,
+  isPresentationMode = false,
   onSignIn,
   onCreateWater,
   onUpdateWater,
   onToggleWaterActive,
   onDeleteWater,
+  focusedWaterId = null,
+  onClearFocusedWater,
+  onRequestWaterPromo,
+  onSetWaterPromo,
+  waterReservations = [],
+  onCreateWaterReservation,
+  onUpdateWaterReservationStatus,
+  onDeleteWaterReservation,
+  waterReviewsByWater = {},
+  onLoadWaterReviews,
+  onSaveWaterReview,
+  onDeleteWaterReview,
+  waterPrivateFeedback = [],
+  onSendWaterPrivateFeedback,
+  onMarkWaterFeedbackRead,
+  onDeleteWaterPrivateFeedback,
+  onReportCommercialWater,
   onCreateCompetition,
   onUpdateCompetition,
   onToggleCompetitionActive,
@@ -1283,15 +1437,42 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
   onLoadCompetitionLiveUpdates,
   onSetCompetitionLiveStatus,
   onUpdateCompetitionReferees,
+  onClaimCompetitionRefereeCode,
   onCreateCompetitionLiveUpdate,
   onDeleteCompetitionLiveUpdate,
   onShareLiveUpdateToForum,
+  waterCameras = [],
+  onSubmitWaterCamera,
+  demoReferees = [],
+  memberCandidates = [],
+  myRegion = '',
+  onChangeMyRegion,
+  onDonateCompetition,
 }) => {
   const { lang, m, locale } = useI18n();
+  const { enabledCountries, isMultiCountry } = useEnabledCountries();
   const pb = getPhaseBText(lang);
   const ui = COMP_EXTRA[lang] || COMP_EXTRA.en;
   const isClubMode = mode === 'club';
   const isAllMode = mode === 'all';
+
+  const [compDonationPrompt, setCompDonationPrompt] = useState<{
+    title: string;
+    countryCode?: string;
+  } | null>(null);
+  const [dismissedPanelDonationCard, setDismissedPanelDonationCard] = useState(false);
+  const [compDonationBusy, setCompDonationBusy] = useState(false);
+  const [compDonationMsg, setCompDonationMsg] = useState<string | null>(null);
+
+  const [activeCameraViewer, setActiveCameraViewer] = useState<ViewableCamera | null>(null);
+  const [camModalWater, setCamModalWater] = useState<CommercialWater | null>(null);
+  const [revirCamLabel, setRevirCamLabel] = useState('');
+  const [revirCamUrl, setRevirCamUrl] = useState('');
+  const [revirCamMode, setRevirCamMode] = useState<PublicCameraStreamMode>('youtube_live');
+  const [revirCamDesc, setRevirCamDesc] = useState('');
+  const [revirCamDecl, setRevirCamDecl] = useState(false);
+  const [savingRevirCam, setSavingRevirCam] = useState(false);
+  const [revirCamError, setRevirCamError] = useState<string | null>(null);
 
   const disciplineLabels: Record<CompetitionDiscipline, string> = useMemo(
     () => ({
@@ -1359,6 +1540,8 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
   const [compDurationFilter, setCompDurationFilter] = useState<'sve' | 'jednodnevno' | 'visednevno'>('sve');
   const [compDiscFilter, setCompDiscFilter] = useState<'sve' | CompetitionDiscipline>('sve');
   const [compCountryFilter, setCompCountryFilter] = useState<string>('ALL');
+  const [compRegionFilter, setCompRegionFilter] = useState<string>('ALL');
+  const [compOrgFilter, setCompOrgFilter] = useState<string>('ALL');
   const [compSearch, setCompSearch] = useState('');
 
   // Competition form
@@ -1380,20 +1563,22 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
   const [compCountryCode, setCompCountryCode] = useState<string>(() =>
     resolveDefaultCountry(activeCountryCode)
   );
+  const [compRegion, setCompRegion] = useState('');
   const [compCity, setCompCity] = useState('');
   const [compEventDate, setCompEventDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [compStartTime, setCompStartTime] = useState('06:30');
+  const [compGatheringTime, setCompGatheringTime] = useState('06:00');
+  const [compStartTime, setCompStartTime] = useState('07:00');
   const [compDurationPreset, setCompDurationPreset] = useState<CompetitionDurationPreset>(
     isClubMode ? 'jednodnevno' : '48h'
   );
   const [compDurationHours, setCompDurationHours] = useState<number>(isClubMode ? 6 : 48);
   const [compEndDate, setCompEndDate] = useState<string>(() => {
     const today = new Date().toISOString().slice(0, 10);
-    return computeEndDateTime(today, '06:30', isClubMode ? 6 : 48).endDate;
+    return computeEndDateTime(today, '07:00', isClubMode ? 6 : 48).endDate;
   });
   const [compEndTime, setCompEndTime] = useState<string>(() => {
     const today = new Date().toISOString().slice(0, 10);
-    return computeEndDateTime(today, '06:30', isClubMode ? 6 : 48).endTime;
+    return computeEndDateTime(today, '07:00', isClubMode ? 6 : 48).endTime;
   });
   const [compRegDeadline, setCompRegDeadline] = useState('');
   const [compEntryFee, setCompEntryFee] = useState('');
@@ -1402,6 +1587,12 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
   const [compEventSponsor, setCompEventSponsor] = useState('');
   const [compEventSponsorLogo, setCompEventSponsorLogo] = useState<string | undefined>(undefined);
   const [compEventSponsorUrl, setCompEventSponsorUrl] = useState('');
+  const [compEventSponsorNote, setCompEventSponsorNote] = useState('');
+  const [compOtherSponsors, setCompOtherSponsors] = useState<CompetitionOtherSponsor[]>([]);
+  const [compLiveYoutube, setCompLiveYoutube] = useState('');
+  const [compLiveFacebook, setCompLiveFacebook] = useState('');
+  const [compLiveTiktok, setCompLiveTiktok] = useState('');
+  const [sharedCompId, setSharedCompId] = useState<string | null>(null);
   const [compSponsorLogoBusy, setCompSponsorLogoBusy] = useState(false);
   const [compInvitedAssocIds, setCompInvitedAssocIds] = useState<string[]>([]);
   const [compPrizes, setCompPrizes] = useState('');
@@ -1488,12 +1679,51 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
     [commercialOrganizers, currentUserId]
   );
 
-  const canPublishClubComp = isAdmin || eligibleAssocs.length > 0;
-  const canPublishFedComp = isAdmin || eligibleFederations.length > 0;
-  const canPublishCommercialComp = isAdmin || eligibleCommercialOrgs.length > 0;
+  const pg = getPhaseGText(lang);
+  const canBypassOrgLock = isAdmin;
+  const canPublishClubComp = canBypassOrgLock || eligibleAssocs.length > 0;
+  const canPublishFedComp = canBypassOrgLock || eligibleFederations.length > 0;
+  const canPublishCommercialComp = canBypassOrgLock || eligibleCommercialOrgs.length > 0;
   const canPublishAnyCompetition =
-    isAdmin || canPublishClubComp || canPublishFedComp || canPublishCommercialComp;
-  const canPublishWater = isAdmin || eligibleCommercialOrgs.length > 0;
+    canBypassOrgLock || canPublishClubComp || canPublishFedComp || canPublishCommercialComp;
+  const eligibleWaterOrgs = useMemo(() => {
+    const list: Array<{ id: string; label: string; countryCode?: string; city?: string; waterName?: string }> = [];
+    eligibleCommercialOrgs.forEach((o) =>
+      list.push({
+        id: o.id,
+        label: `${o.organizationName} (Komercijalni revir · ${o.city})`,
+        countryCode: o.countryCode,
+        city: o.city,
+        waterName: o.waterName,
+      })
+    );
+    eligibleAssocs.forEach((a) =>
+      list.push({
+        id: a.id,
+        label: `${a.name} (Udruženje · ${a.city})`,
+        countryCode: a.countryCode,
+        city: a.city,
+      })
+    );
+    eligibleFederations.forEach((f) =>
+      list.push({
+        id: f.id,
+        label: `${f.name} (Savez · ${f.city})`,
+        countryCode: f.countryCode,
+        city: f.city,
+      })
+    );
+    return list;
+  }, [eligibleCommercialOrgs, eligibleAssocs, eligibleFederations]);
+  const canPublishWater = canBypassOrgLock || eligibleWaterOrgs.length > 0;
+  const hasPendingOrg = useMemo(() => {
+    if (!currentUserId || canPublishAnyCompetition) return false;
+    return (
+      associations.some((a) => a.ownerId === currentUserId && a.approvalStatus === 'pending') ||
+      nationalFederations.some((f) => f.ownerId === currentUserId && f.approvalStatus === 'pending') ||
+      commercialOrganizers.some((o) => o.ownerId === currentUserId && o.approvalStatus === 'pending')
+    );
+  }, [associations, nationalFederations, commercialOrganizers, currentUserId, canPublishAnyCompetition]);
 
   const approvedOrganizerOwnerIds = useMemo(
     () =>
@@ -1534,27 +1764,162 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
   // Waters filters
   const [waterKindFilter, setWaterKindFilter] = useState<'sve' | CommercialWaterKind>('sve');
   const [waterCountryFilter, setWaterCountryFilter] = useState<string>('ALL');
+  const [waterRegionFilter, setWaterRegionFilter] = useState<string>('ALL');
+  const [waterOrgFilter, setWaterOrgFilter] = useState<string>('ALL');
+  const [waterAmenityFilters, setWaterAmenityFilters] = useState<CommercialWaterAmenity[]>([]);
+  const [waterRegimeFilter, setWaterRegimeFilter] = useState<'sve' | CommercialWaterRegime>('sve');
   const [waterSearch, setWaterSearch] = useState('');
 
   // Waters form
   const [showWaterForm, setShowWaterForm] = useState(false);
   const [editingWater, setEditingWater] = useState<CommercialWater | null>(null);
+  const [waterOrgId, setWaterOrgId] = useState('');
   const [waterKind, setWaterKind] = useState<CommercialWaterKind>('jezero');
   const [waterName, setWaterName] = useState('');
   const [waterCountryCode, setWaterCountryCode] = useState<string>(() =>
     resolveDefaultCountry(activeCountryCode)
   );
+  const [waterRegion, setWaterRegion] = useState('');
   const [waterCity, setWaterCity] = useState('');
   const [waterSpecies, setWaterSpecies] = useState('');
   const [waterPrice, setWaterPrice] = useState('');
   const [waterCurrency, setWaterCurrency] = useState<ClassifiedCurrency>(lang === 'sr' ? 'RSD' : 'EUR');
   const [waterRules, setWaterRules] = useState('');
   const [waterFacilities, setWaterFacilities] = useState('');
+  const [waterAmenities, setWaterAmenities] = useState<CommercialWaterAmenity[]>([]);
+  const [waterRegime, setWaterRegime] = useState<'' | CommercialWaterRegime>('');
+  const [waterHostTips, setWaterHostTips] = useState('');
+  const [waterPegCount, setWaterPegCount] = useState('');
+  const [waterMaxRods, setWaterMaxRods] = useState('');
+  const [waterLakeRecord, setWaterLakeRecord] = useState('');
+  const [waterMandatoryGear, setWaterMandatoryGear] = useState('');
+  const [waterReservationRequired, setWaterReservationRequired] = useState(false);
   const [waterPhone, setWaterPhone] = useState('');
   const [waterPhoto, setWaterPhoto] = useState<string | undefined>(undefined);
   const [waterPhotoBusy, setWaterPhotoBusy] = useState(false);
+  const [waterLegalAccepted, setWaterLegalAccepted] = useState(false);
   const [waterSubmitting, setWaterSubmitting] = useState(false);
   const [waterFormError, setWaterFormError] = useState<string | null>(null);
+  const [reservationModalWater, setReservationModalWater] = useState<CommercialWater | null>(null);
+  const [reviewsModalState, setReviewsModalState] = useState<{
+    water: CommercialWater;
+    tab: 'public' | 'private';
+  } | null>(null);
+  const [reportModalWater, setReportModalWater] = useState<CommercialWater | null>(null);
+  const [promoModalWater, setPromoModalWater] = useState<CommercialWater | null>(null);
+  const loadedWaterReviewIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!focusedWaterId) return;
+    setSubTab('waters');
+    setWaterKindFilter('sve');
+    setWaterCountryFilter('ALL');
+    setWaterRegionFilter('ALL');
+    setWaterOrgFilter('ALL');
+    setWaterRegimeFilter('sve');
+    setWaterAmenityFilters([]);
+    setWaterSearch('');
+    const scrollTimer = window.setTimeout(() => {
+      const el = document.getElementById(`water-card-${focusedWaterId}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 160);
+    const clearTimer = window.setTimeout(() => {
+      onClearFocusedWater?.();
+    }, 7000);
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [focusedWaterId, onClearFocusedWater]);
+
+  useEffect(() => {
+    if (subTab !== 'waters' || !onLoadWaterReviews) return;
+    const toLoad = waters.slice(0, 20).filter((w) => !loadedWaterReviewIdsRef.current.has(w.id));
+    if (toLoad.length === 0) return;
+    toLoad.forEach((w) => {
+      loadedWaterReviewIdsRef.current.add(w.id);
+      void onLoadWaterReviews(w.id);
+    });
+  }, [subTab, waters, onLoadWaterReviews]);
+
+  const waterAmenityCatalog = useMemo<
+    Array<{ key: CommercialWaterAmenity; label: string; group: 'comfort' | 'fishing' }>
+  >(
+    () =>
+      lang === 'sr'
+        ? [
+            { key: 'smestaj', label: 'Smeštaj (bungalovi / sobe)', group: 'comfort' },
+            { key: 'restoran', label: 'Restoran / kafić', group: 'comfort' },
+            { key: 'dostava_hrane', label: 'Dostava hrane na poziciju', group: 'comfort' },
+            { key: 'toalet_tus', label: 'Toalet i tuš', group: 'comfort' },
+            { key: 'struja_pozicija', label: 'Struja na poziciji', group: 'comfort' },
+            { key: 'parking_pozicija', label: 'Parking kod pozicije', group: 'comfort' },
+            { key: 'kamp_rostilj', label: 'Kamp / šator i roštilj', group: 'comfort' },
+            { key: 'za_porodice', label: 'Za porodice i decu', group: 'comfort' },
+            { key: 'camac', label: 'Iznajmljivanje čamca', group: 'fishing' },
+            { key: 'brodic_prihrana', label: 'Dozvoljen brodić / sonar', group: 'fishing' },
+            { key: 'iznajmljivanje_opreme', label: 'Iznajmljivanje opreme', group: 'fishing' },
+            { key: 'prodaja_mamaca', label: 'Prodaja mamaca i prihrane', group: 'fishing' },
+            { key: 'saveti_domacina', label: 'Saveti domaćina / vodič', group: 'fishing' },
+            { key: 'nocno_pecanje', label: 'Noćno pecanje (24h/48h+)', group: 'fishing' },
+          ]
+        : [
+            { key: 'smestaj', label: 'Accommodation (cabins/rooms)', group: 'comfort' },
+            { key: 'restoran', label: 'Restaurant / cafe', group: 'comfort' },
+            { key: 'dostava_hrane', label: 'Food delivery to peg', group: 'comfort' },
+            { key: 'toalet_tus', label: 'Toilets & showers', group: 'comfort' },
+            { key: 'struja_pozicija', label: 'Power at peg', group: 'comfort' },
+            { key: 'parking_pozicija', label: 'Parking at peg', group: 'comfort' },
+            { key: 'kamp_rostilj', label: 'Camping / BBQ allowed', group: 'comfort' },
+            { key: 'za_porodice', label: 'Family friendly', group: 'comfort' },
+            { key: 'camac', label: 'Boat rental', group: 'fishing' },
+            { key: 'brodic_prihrana', label: 'Bait boat / sonar allowed', group: 'fishing' },
+            { key: 'iznajmljivanje_opreme', label: 'Tackle rental', group: 'fishing' },
+            { key: 'prodaja_mamaca', label: 'Bait & tackle shop on site', group: 'fishing' },
+            { key: 'saveti_domacina', label: 'Host fishing tips / guide', group: 'fishing' },
+            { key: 'nocno_pecanje', label: 'Night fishing (24h/48h+)', group: 'fishing' },
+          ],
+    [lang]
+  );
+
+  const waterAmenityLabelMap = useMemo(() => {
+    const map = new Map<CommercialWaterAmenity, string>();
+    waterAmenityCatalog.forEach((a) => map.set(a.key, a.label));
+    return map;
+  }, [waterAmenityCatalog]);
+
+  const waterRegimeLabel = (r?: CommercialWaterRegime): string => {
+    if (r === 'uhvati_i_pusti') return lang === 'sr' ? 'Uhvati i pusti (C&R)' : 'Catch & Release (C&R)';
+    if (r === 'otkup_nosenje') return lang === 'sr' ? 'Dozvoljen otkup / nošenje' : 'Take / purchase fish';
+    if (r === 'kombinovano') return lang === 'sr' ? 'Kombinovani režim (C&R + otkup)' : 'Mixed (C&R + take)';
+    return '';
+  };
+
+  const toggleWaterFormAmenity = (key: CommercialWaterAmenity) => {
+    setWaterAmenities((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  };
+
+  const toggleWaterFilterAmenity = (key: CommercialWaterAmenity) => {
+    setWaterAmenityFilters((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  };
+
+  useEffect(() => {
+    if (!canPublishWater && showWaterForm) {
+      setShowWaterForm(false);
+    }
+  }, [canPublishWater, showWaterForm]);
+
+  useEffect(() => {
+    if (!editingWater && !waterOrgId && eligibleWaterOrgs.length > 0 && !isAdmin) {
+      setWaterOrgId(eligibleWaterOrgs[0].id);
+    }
+  }, [editingWater, waterOrgId, eligibleWaterOrgs, isAdmin]);
 
   useEffect(() => {
     if (isClubMode && subTab !== 'competitions') {
@@ -1660,13 +2025,15 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
     setCompTitle('');
     setCompWaterName('');
     setCompCountryCode(resolveDefaultCountry(activeCountryCode));
+    setCompRegion('');
     setCompCity('');
     const todayIso = new Date().toISOString().slice(0, 10);
     const defaultPreset: CompetitionDurationPreset = initScope === 'komercijalno' ? '48h' : 'jednodnevno';
     const defaultHrs = initScope === 'komercijalno' ? 48 : 6;
-    const endCalc = computeEndDateTime(todayIso, '06:30', defaultHrs);
+    const endCalc = computeEndDateTime(todayIso, '07:00', defaultHrs);
     setCompEventDate(todayIso);
-    setCompStartTime('06:30');
+    setCompGatheringTime('06:00');
+    setCompStartTime('07:00');
     setCompDurationPreset(defaultPreset);
     setCompDurationHours(defaultHrs);
     setCompEndDate(endCalc.endDate);
@@ -1678,6 +2045,11 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
     setCompEventSponsor('');
     setCompEventSponsorLogo(undefined);
     setCompEventSponsorUrl('');
+    setCompEventSponsorNote('');
+    setCompOtherSponsors([]);
+    setCompLiveYoutube('');
+    setCompLiveFacebook('');
+    setCompLiveTiktok('');
     setCompInvitedAssocIds([]);
     setCompPrizes('');
     setCompRules('');
@@ -1707,12 +2079,14 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
     setCompTitle(comp.title);
     setCompWaterName(comp.waterName);
     setCompCountryCode(comp.countryCode || resolveDefaultCountry(activeCountryCode));
+    setCompRegion(comp.region || '');
     setCompCity(comp.city);
     setCompEventDate(comp.eventDate);
+    setCompGatheringTime(comp.gatheringTime || '');
     setCompStartTime(comp.startTime || '');
     const editPreset: CompetitionDurationPreset = comp.durationPreset || 'jednodnevno';
     const editHours = comp.durationHours || 6;
-    const calcEnd = computeEndDateTime(comp.eventDate, comp.startTime || '06:30', editHours);
+    const calcEnd = computeEndDateTime(comp.eventDate, comp.startTime || '07:00', editHours);
     setCompDurationPreset(editPreset);
     setCompDurationHours(editHours);
     setCompEndDate(comp.endDate || calcEnd.endDate);
@@ -1721,9 +2095,15 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
     setCompEntryFee(comp.entryFee > 0 ? String(comp.entryFee) : '');
     setCompCurrency(comp.currency);
     setCompMaxTeams(String(comp.maxTeams || 25));
-    setCompEventSponsor(comp.eventSponsorName || '');
-    setCompEventSponsorLogo(comp.eventSponsorLogoUrl);
-    setCompEventSponsorUrl(comp.eventSponsorUrl || '');
+    const genSp = comp.competitionSponsors?.generalSponsor;
+    setCompEventSponsor(genSp?.name || comp.eventSponsorName || '');
+    setCompEventSponsorLogo(genSp?.logoUrl || comp.eventSponsorLogoUrl);
+    setCompEventSponsorUrl(genSp?.link || comp.eventSponsorUrl || '');
+    setCompEventSponsorNote(genSp?.note || '');
+    setCompOtherSponsors(comp.competitionSponsors?.otherSponsors || []);
+    setCompLiveYoutube(comp.liveStreamLinks?.youtube || '');
+    setCompLiveFacebook(comp.liveStreamLinks?.facebook || '');
+    setCompLiveTiktok(comp.liveStreamLinks?.tiktok || '');
     setCompInvitedAssocIds([]);
     setCompPrizes(comp.prizes);
     setCompRules(comp.rulesAndConditions);
@@ -1742,18 +2122,61 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
     setCompSponsorLogoBusy(true);
     setCompFormError(null);
     try {
-      let compressed = await compressImageFile(file, 480, 0.72);
-      if (compressed.length > 240000) {
-        compressed = await compressImageFile(file, 360, 0.56);
-      }
-      if (compressed.length > 245000) {
-        throw new Error('Logo sponzora je prevelik. Izaberi manju sliku (PNG/JPG).');
+      let compressed = await compressImageFile(file, 360, 0.68, 70000);
+      if (compressed.length > 80000) {
+        compressed = await compressImageFile(file, 260, 0.55, 55000);
       }
       setCompEventSponsorLogo(compressed);
     } catch (err) {
       setCompFormError(err instanceof Error ? err.message : 'Greška pri učitavanju loga sponzora.');
     } finally {
       setCompSponsorLogoBusy(false);
+    }
+  };
+
+  const handleOtherSponsorLogoUpload = async (sponsorId: string, file: File | null) => {
+    if (!file) return;
+    setCompSponsorLogoBusy(true);
+    setCompFormError(null);
+    try {
+      const compressed = await compressImageFile(file, 240, 0.6, 42000);
+      setCompOtherSponsors((prev) =>
+        prev.map((s) => (s.id === sponsorId ? { ...s, logoUrl: compressed } : s))
+      );
+    } catch (err) {
+      setCompFormError(err instanceof Error ? err.message : 'Greška pri učitavanju loga.');
+    } finally {
+      setCompSponsorLogoBusy(false);
+    }
+  };
+
+  const sanitizeLiveUrl = (raw: string): string | undefined => {
+    const trimmed = raw.trim().slice(0, 300);
+    if (!trimmed) return undefined;
+    return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  };
+
+  const handleShareCompetition = async (comp: FishingCompetition) => {
+    const shareUrl =
+      typeof window !== 'undefined'
+        ? `${window.location.origin}${window.location.pathname}#comp-${comp.id}`
+        : '';
+    const shareTitle = `${comp.title} — EuroFishHub`;
+    const shareText = `${comp.title} · ${comp.waterName} (${comp.city}) · ${comp.eventDate}`;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.share) {
+        await navigator.share({ title: shareTitle, text: shareText, url: shareUrl });
+        return;
+      }
+    } catch {
+      // fallback to clipboard
+    }
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setSharedCompId(comp.id);
+      window.setTimeout(() => setSharedCompId((cur) => (cur === comp.id ? null : cur)), 2500);
+    } catch {
+      // ignore
     }
   };
 
@@ -1873,8 +2296,11 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
       return;
     }
 
+    const cleanGatheringTime = compGatheringTime.trim()
+      ? compGatheringTime.trim().slice(0, 10)
+      : undefined;
     const cleanStartTime = compStartTime.trim() ? compStartTime.trim().slice(0, 10) : undefined;
-    const safeDurationHours = Math.min(336, Math.max(1, Math.round(compDurationHours || 6)));
+    const safeDurationHours = Math.min(720, Math.max(1, Math.round(compDurationHours || 6)));
     const cleanEndDate = compEndDate.trim() ? compEndDate.trim().slice(0, 40) : undefined;
     const cleanEndTime = compEndTime.trim() ? compEndTime.trim().slice(0, 10) : undefined;
     const cleanRegDeadline = compRegDeadline.trim() ? compRegDeadline.trim().slice(0, 40) : undefined;
@@ -1894,7 +2320,7 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
     const cleanEventSponsorLogo = cleanEventSponsor ? compEventSponsorLogo : undefined;
     const effectiveScope: CompetitionScope = compScope;
 
-    if (!editingComp && !isAdmin) {
+    if (!editingComp && !canBypassOrgLock) {
       if (effectiveScope === 'udruzenje' && !compAssocId) {
         setCompFormError(
           'Samo odobreni predsednik ili ovlašćeni zamenik udruženja može objaviti lokalno takmičenje udruženja.'
@@ -1939,6 +2365,55 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
         }
       }
 
+      const cleanOtherSponsors: CompetitionOtherSponsor[] = compOtherSponsors
+        .filter((s) => s.name.trim().length > 0)
+        .slice(0, 6)
+        .map((s) => ({
+          id: s.id,
+          name: s.name.trim().slice(0, 80),
+          ...(s.logoUrl ? { logoUrl: s.logoUrl } : {}),
+          ...(s.link?.trim() ? { link: sanitizeLiveUrl(s.link) } : {}),
+          ...(s.hiddenByAdmin ? { hiddenByAdmin: true } : {}),
+        }));
+
+      const builtCompetitionSponsors: CompetitionSponsorsBlock | undefined =
+        cleanEventSponsor || cleanOtherSponsors.length > 0
+          ? {
+              ...(cleanEventSponsor
+                ? {
+                    generalSponsor: {
+                      name: cleanEventSponsor,
+                      ...(cleanEventSponsorLogo ? { logoUrl: cleanEventSponsorLogo } : {}),
+                      ...(cleanEventSponsorUrl ? { link: sanitizeLiveUrl(cleanEventSponsorUrl) } : {}),
+                      ...(compEventSponsorNote.trim()
+                        ? { note: compEventSponsorNote.trim().slice(0, 140) }
+                        : {}),
+                      ...(editingComp?.competitionSponsors?.generalSponsor?.hiddenByAdmin
+                        ? { hiddenByAdmin: true }
+                        : {}),
+                    },
+                  }
+                : {}),
+              ...(cleanOtherSponsors.length > 0 ? { otherSponsors: cleanOtherSponsors } : {}),
+            }
+          : undefined;
+
+      const ytUrl = sanitizeLiveUrl(compLiveYoutube);
+      const fbUrl = sanitizeLiveUrl(compLiveFacebook);
+      const ttUrl = sanitizeLiveUrl(compLiveTiktok);
+      const builtLiveLinks: CompetitionLiveStreamLinks | undefined =
+        ytUrl || fbUrl || ttUrl
+          ? {
+              ...(ytUrl ? { youtube: ytUrl } : {}),
+              ...(fbUrl ? { facebook: fbUrl } : {}),
+              ...(ttUrl ? { tiktok: ttUrl } : {}),
+            }
+          : undefined;
+
+      const resolvedCompRegion =
+        (compRegion.trim() || inferRegionFromCity(cleanCity, compCountryCode) || '').slice(0, 80) ||
+        undefined;
+
       if (editingComp) {
         await onUpdateCompetition(editingComp.id, {
           organizerName: cleanOrg.slice(0, 100),
@@ -1950,8 +2425,10 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
           waterName: cleanWater.slice(0, 100),
           countryCode: compCountryCode,
           countryName: chosenCountryName,
+          region: resolvedCompRegion,
           city: cleanCity.slice(0, 80),
           eventDate: compEventDate.slice(0, 40),
+          gatheringTime: cleanGatheringTime,
           startTime: cleanStartTime,
           durationPreset: compDurationPreset,
           durationHours: safeDurationHours,
@@ -1966,6 +2443,8 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
           eventSponsorName: cleanEventSponsor,
           eventSponsorLogoUrl: cleanEventSponsorLogo,
           eventSponsorUrl: cleanEventSponsorUrl,
+          competitionSponsors: builtCompetitionSponsors,
+          liveStreamLinks: builtLiveLinks,
           phone: cleanPhone.slice(0, 40),
           lat: resolvedLat,
           lng: resolvedLng,
@@ -1995,8 +2474,10 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
             waterName: cleanWater.slice(0, 100),
             countryCode: compCountryCode,
             countryName: chosenCountryName,
+            region: resolvedCompRegion,
             city: cleanCity.slice(0, 80),
             eventDate: compEventDate.slice(0, 40),
+            gatheringTime: cleanGatheringTime,
             startTime: cleanStartTime,
             durationPreset: compDurationPreset,
             durationHours: safeDurationHours,
@@ -2011,6 +2492,8 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
             eventSponsorName: cleanEventSponsor,
             eventSponsorLogoUrl: cleanEventSponsorLogo,
             eventSponsorUrl: cleanEventSponsorUrl,
+            competitionSponsors: builtCompetitionSponsors,
+            liveStreamLinks: builtLiveLinks,
             listingTier: effectiveScope === 'komercijalno' ? 'demo_free' : undefined,
             phone: cleanPhone.slice(0, 40),
             lat: resolvedLat,
@@ -2032,6 +2515,8 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
           setPendingApprovalTitle(cleanTitle);
           setNotice(`${isSignedIn ? ui.savedCompPending : ui.savedCompLocal}${inviteSuffix}`);
         }
+        setCompDonationPrompt({ title: cleanTitle, countryCode: compCountryCode });
+        setDismissedPanelDonationCard(false);
       }
       resetCompForm();
       setShowCompForm(false);
@@ -2096,7 +2581,7 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
   };
 
   const handleCopyRoster = async (comp: FishingCompetition, regs: CompetitionRegistration[]) => {
-    const header = `${comp.title} (${comp.eventDate}${comp.startTime ? ` · ${comp.startTime}` : ''} · ${comp.waterName}, ${comp.city})`;
+    const header = `${comp.title} (${comp.eventDate}${comp.gatheringTime ? ` · Skup ${comp.gatheringTime}` : ''}${comp.startTime ? ` · Start ${comp.startTime}` : ''} · ${comp.waterName}, ${comp.city})`;
     const lines = regs.map((r, idx) => {
       const club = r.clubName ? ` (${r.clubName})` : '';
       const phone = r.contactPhone ? ` · Tel: ${r.contactPhone}` : '';
@@ -2241,14 +2726,24 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
     setWaterKind('jezero');
     setWaterName('');
     setWaterCountryCode(resolveDefaultCountry(activeCountryCode));
+    setWaterRegion('');
     setWaterCity('');
     setWaterSpecies('');
     setWaterPrice('');
     setWaterCurrency(lang === 'sr' ? 'RSD' : 'EUR');
     setWaterRules('');
     setWaterFacilities('');
+    setWaterAmenities([]);
+    setWaterRegime('');
+    setWaterHostTips('');
+    setWaterPegCount('');
+    setWaterMaxRods('');
+    setWaterLakeRecord('');
+    setWaterMandatoryGear('');
+    setWaterReservationRequired(false);
     setWaterPhone('');
     setWaterPhoto(undefined);
+    setWaterLegalAccepted(false);
     setWaterFormError(null);
   };
 
@@ -2257,14 +2752,24 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
     setWaterKind(w.waterKind);
     setWaterName(w.name);
     setWaterCountryCode(w.countryCode || resolveDefaultCountry(activeCountryCode));
+    setWaterRegion(w.region || '');
     setWaterCity(w.city);
     setWaterSpecies(w.fishSpecies);
     setWaterPrice(w.dailyTicketPrice > 0 ? String(w.dailyTicketPrice) : '');
     setWaterCurrency(w.currency);
     setWaterRules(w.rulesAndConditions);
     setWaterFacilities(w.facilities || '');
+    setWaterAmenities(Array.isArray(w.amenities) ? w.amenities : []);
+    setWaterRegime(w.fishingRegime || '');
+    setWaterHostTips(w.hostTips || '');
+    setWaterPegCount(typeof w.pegCount === 'number' ? String(w.pegCount) : '');
+    setWaterMaxRods(typeof w.maxRods === 'number' ? String(w.maxRods) : '');
+    setWaterLakeRecord(w.lakeRecord || '');
+    setWaterMandatoryGear(w.mandatoryGear || '');
+    setWaterReservationRequired(Boolean(w.reservationRequired));
     setWaterPhone(w.phone);
     setWaterPhoto(w.photoDataUrl);
+    setWaterLegalAccepted(Boolean(w.legalDeclarationAccepted));
     setWaterFormError(null);
     setShowWaterForm(true);
   };
@@ -2311,6 +2816,14 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
       setWaterFormError(ui.errWaterPrice);
       return;
     }
+    if (!waterLegalAccepted) {
+      setWaterFormError(
+        lang === 'sr'
+          ? 'Moraš da štikliraš „Prihvatam sve uslove“ pre objave ili izmene privredne vode.'
+          : 'You must accept all terms before publishing or updating a commercial water listing.'
+      );
+      return;
+    }
 
     setWaterSubmitting(true);
     try {
@@ -2331,18 +2844,50 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
         }
       }
 
+      const resolvedWaterRegion =
+        (waterRegion.trim() || inferRegionFromCity(cleanCity, waterCountryCode) || '').slice(0, 80) ||
+        undefined;
+      const parsedPegs = waterPegCount.trim() ? Math.round(Number(waterPegCount)) : undefined;
+      const validPegCount =
+        parsedPegs !== undefined && !Number.isNaN(parsedPegs) && parsedPegs >= 1 && parsedPegs <= 500
+          ? parsedPegs
+          : undefined;
+      const parsedRods = waterMaxRods.trim() ? Math.round(Number(waterMaxRods)) : undefined;
+      const validMaxRods =
+        parsedRods !== undefined && !Number.isNaN(parsedRods) && parsedRods >= 1 && parsedRods <= 10
+          ? parsedRods
+          : undefined;
+      const cleanHostTips = waterHostTips.trim().slice(0, 400) || undefined;
+      const cleanLakeRecord = waterLakeRecord.trim().slice(0, 80) || undefined;
+      const cleanMandatoryGear = waterMandatoryGear.trim().slice(0, 200) || undefined;
+      const resolvedAmenities = Array.from(
+        new Set<CommercialWaterAmenity>([
+          ...waterAmenities,
+          ...(cleanHostTips ? (['saveti_domacina'] as CommercialWaterAmenity[]) : []),
+        ])
+      );
+
       if (editingWater) {
         await onUpdateWater(editingWater.id, {
           waterKind,
           name: cleanName.slice(0, 120),
           countryCode: waterCountryCode,
           countryName: chosenCountryName,
+          region: resolvedWaterRegion,
           city: cleanCity.slice(0, 80),
           fishSpecies: cleanSpecies.slice(0, 160),
           dailyTicketPrice: Math.round(parsedPrice),
           currency: waterCurrency,
           rulesAndConditions: cleanRules.slice(0, 600),
           facilities: cleanFacilities ? cleanFacilities.slice(0, 160) : undefined,
+          amenities: resolvedAmenities.length > 0 ? resolvedAmenities : undefined,
+          fishingRegime: waterRegime || undefined,
+          hostTips: cleanHostTips,
+          pegCount: validPegCount,
+          maxRods: validMaxRods,
+          lakeRecord: cleanLakeRecord,
+          mandatoryGear: cleanMandatoryGear,
+          reservationRequired: waterReservationRequired || undefined,
           phone: cleanPhone.slice(0, 40),
           lat: waterLat,
           lng: waterLng,
@@ -2351,24 +2896,39 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
         });
         setNotice(ui.savedWaterUpdated);
       } else {
+        if (!canPublishWater) {
+          setWaterFormError('Samo registrovane i odobrene organizacije mogu dodati privrednu vodu.');
+          return;
+        }
+        const chosenWaterOrgId =
+          waterOrgId || (!canBypassOrgLock ? eligibleWaterOrgs[0]?.id : undefined);
         await onCreateWater({
-          organizerEntityId: eligibleCommercialOrgs[0]?.id,
+          organizerEntityId: chosenWaterOrgId,
           waterKind,
           name: cleanName.slice(0, 120),
           countryCode: waterCountryCode,
           countryName: chosenCountryName,
+          region: resolvedWaterRegion,
           city: cleanCity.slice(0, 80),
           fishSpecies: cleanSpecies.slice(0, 160),
           dailyTicketPrice: Math.round(parsedPrice),
           currency: waterCurrency,
           rulesAndConditions: cleanRules.slice(0, 600),
           facilities: cleanFacilities ? cleanFacilities.slice(0, 160) : undefined,
+          amenities: resolvedAmenities.length > 0 ? resolvedAmenities : undefined,
+          fishingRegime: waterRegime || undefined,
+          hostTips: cleanHostTips,
+          pegCount: validPegCount,
+          maxRods: validMaxRods,
+          lakeRecord: cleanLakeRecord,
+          mandatoryGear: cleanMandatoryGear,
+          reservationRequired: waterReservationRequired || undefined,
           phone: cleanPhone.slice(0, 40),
           lat: waterLat,
           lng: waterLng,
           photoDataUrl: waterPhoto,
         });
-        setNotice(isSignedIn ? ui.savedWaterCloud : ui.savedWaterLocal);
+        setNotice(ui.savedWaterCloud);
       }
       resetWaterForm();
       setShowWaterForm(false);
@@ -2400,8 +2960,225 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
 
   const todayIsoDate = new Date().toISOString().slice(0, 10);
 
+  const orgFilterLabels = useMemo(() => {
+    const map: LangRecord<{
+        ariaLabel: string;
+        allOrgs: string;
+        noOrgsInCountry: string;
+        kindFed: string;
+        kindAssoc: string;
+        kindComm: string;
+        resetFilter: string;
+      }
+    > = {
+      sr: {
+        ariaLabel: 'Registrovana udruženja i asocijacije',
+        allOrgs: 'Sva registrovana udruženja / asocijacije',
+        noOrgsInCountry: 'Nema registrovanih udruženja u izabranoj državi',
+        kindFed: 'Savez / Asocijacija',
+        kindAssoc: 'Udruženje',
+        kindComm: 'Revir / Organizator',
+        resetFilter: 'Poništi filtere',
+      },
+      en: {
+        ariaLabel: 'Registered associations and federations',
+        allOrgs: 'All registered associations / federations',
+        noOrgsInCountry: 'No registered organizations in selected country',
+        kindFed: 'Federation',
+        kindAssoc: 'Association',
+        kindComm: 'Commercial organizer',
+        resetFilter: 'Reset filters',
+      },
+      de: {
+        ariaLabel: 'Registrierte Vereine und Verbände',
+        allOrgs: 'Alle registrierten Vereine / Verbände',
+        noOrgsInCountry: 'Keine registrierten Organisationen im ausgewählten Land',
+        kindFed: 'Verband',
+        kindAssoc: 'Verein',
+        kindComm: 'Veranstalter',
+        resetFilter: 'Filter zurücksetzen',
+      },
+      sk: {
+        ariaLabel: 'Registrované združenia a asociácie',
+        allOrgs: 'Všetky registrované združenia / asociácie',
+        noOrgsInCountry: 'Žiadne registrované organizácie vo vybranej krajine',
+        kindFed: 'Zväz / Asociácia',
+        kindAssoc: 'Združenie',
+        kindComm: 'Organizátor',
+        resetFilter: 'Zrušiť filtre',
+      },
+      hu: {
+        ariaLabel: 'Regisztrált egyesületek és szövetségek',
+        allOrgs: 'Összes regisztrált egyesület / szövetség',
+        noOrgsInCountry: 'Nincs regisztrált szervezet a kiválasztott országban',
+        kindFed: 'Szövetség',
+        kindAssoc: 'Egyesület',
+        kindComm: 'Szervező',
+        resetFilter: 'Szűrők törlése',
+      },
+      fr: {
+        ariaLabel: 'Associations et fédérations enregistrées',
+        allOrgs: 'Toutes les associations / fédérations enregistrées',
+        noOrgsInCountry: 'Aucune organisation enregistrée dans ce pays',
+        kindFed: 'Fédération',
+        kindAssoc: 'Association',
+        kindComm: 'Organisateur',
+        resetFilter: 'Réinitialiser les filtres',
+      },
+      es: {
+        ariaLabel: 'Asociaciones y federaciones registradas',
+        allOrgs: 'Todas las asociaciones / federaciones registradas',
+        noOrgsInCountry: 'No hay organizaciones registradas en este país',
+        kindFed: 'Federación',
+        kindAssoc: 'Asociación',
+        kindComm: 'Organizador',
+        resetFilter: 'Restablecer filtros',
+      },
+      it: {
+        ariaLabel: 'Associazioni e federazioni registrate',
+        allOrgs: 'Tutte le associazioni / federazioni registrate',
+        noOrgsInCountry: 'Nessuna organizzazione registrata nel paese selezionato',
+        kindFed: 'Federazione',
+        kindAssoc: 'Associazione',
+        kindComm: 'Organizzatore',
+        resetFilter: 'Ripristina filtri',
+      },
+      other: {
+        ariaLabel: 'Registered associations and federations',
+        allOrgs: 'All registered associations / federations',
+        noOrgsInCountry: 'No registered organizations in selected country',
+        kindFed: 'Federation',
+        kindAssoc: 'Association',
+        kindComm: 'Commercial organizer',
+        resetFilter: 'Reset filters',
+      },
+    };
+    return map[lang] || map.en;
+  }, [lang]);
+
+  const registeredOrgOptions = useMemo(() => {
+    type OrgOption = {
+      key: string;
+      id: string;
+      kind: 'fed' | 'assoc' | 'comm';
+      name: string;
+      city: string;
+      countryCode: string;
+      countryName: string;
+      ownerId: string;
+    };
+    const items: OrgOption[] = [];
+
+    for (const f of nationalFederations) {
+      if ((f.approvalStatus || 'approved') !== 'approved') continue;
+      const code = (f.countryCode || 'RS').toUpperCase();
+      items.push({
+        key: `fed:${f.id}`,
+        id: f.id,
+        kind: 'fed',
+        name: f.acronym ? `${f.name} (${f.acronym})` : f.name,
+        city: f.city || '',
+        countryCode: code,
+        countryName: getLocalizedCountryName(code, lang) || code,
+        ownerId: f.ownerId,
+      });
+    }
+
+    for (const a of associations) {
+      if ((a.approvalStatus || 'approved') !== 'approved') continue;
+      const code = (a.countryCode || 'RS').toUpperCase();
+      items.push({
+        key: `assoc:${a.id}`,
+        id: a.id,
+        kind: 'assoc',
+        name: a.name,
+        city: a.city || '',
+        countryCode: code,
+        countryName: getLocalizedCountryName(code, lang) || code,
+        ownerId: a.ownerId,
+      });
+    }
+
+    for (const o of commercialOrganizers) {
+      if ((o.approvalStatus || 'approved') !== 'approved') continue;
+      const code = (o.countryCode || 'RS').toUpperCase();
+      items.push({
+        key: `comm:${o.id}`,
+        id: o.id,
+        kind: 'comm',
+        name: o.organizationName,
+        city: o.city || '',
+        countryCode: code,
+        countryName: getLocalizedCountryName(code, lang) || code,
+        ownerId: o.ownerId,
+      });
+    }
+
+    const kindRank = (k: OrgOption['kind']) => (k === 'fed' ? 0 : k === 'assoc' ? 1 : 2);
+    return items.sort((a, b) => {
+      const cCmp = a.countryName.localeCompare(b.countryName, locale);
+      if (cCmp !== 0) return cCmp;
+      const kCmp = kindRank(a.kind) - kindRank(b.kind);
+      if (kCmp !== 0) return kCmp;
+      return a.name.localeCompare(b.name, locale);
+    });
+  }, [nationalFederations, associations, commercialOrganizers, lang, locale]);
+
+  const orgCountByCountry = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const o of registeredOrgOptions) {
+      counts[o.countryCode] = (counts[o.countryCode] || 0) + 1;
+    }
+    return counts;
+  }, [registeredOrgOptions]);
+
+  const sortedCountriesForFilter = useMemo(() => {
+    return [...enabledCountries].sort((a, b) => {
+      const nameA = a.names[lang] || a.names.en;
+      const nameB = b.names[lang] || b.names.en;
+      return nameA.localeCompare(nameB, locale);
+    });
+  }, [enabledCountries, lang, locale]);
+
+  const buildGroupedOrgsForCountry = (countryCodeFilter: string) => {
+    const filtered =
+      countryCodeFilter === 'ALL'
+        ? registeredOrgOptions
+        : registeredOrgOptions.filter((o) => o.countryCode === countryCodeFilter);
+    const groups: Array<{
+      countryCode: string;
+      countryName: string;
+      items: typeof registeredOrgOptions;
+    }> = [];
+    const byCode = new Map<string, (typeof groups)[number]>();
+    for (const item of filtered) {
+      let grp = byCode.get(item.countryCode);
+      if (!grp) {
+        grp = { countryCode: item.countryCode, countryName: item.countryName, items: [] };
+        byCode.set(item.countryCode, grp);
+        groups.push(grp);
+      }
+      grp.items.push(item);
+    }
+    return { filtered, groups };
+  };
+
+  const compOrgDropdownData = useMemo(
+    () => buildGroupedOrgsForCountry(compCountryFilter),
+    [registeredOrgOptions, compCountryFilter]
+  );
+
+  const waterOrgDropdownData = useMemo(
+    () => buildGroupedOrgsForCountry(waterCountryFilter),
+    [registeredOrgOptions, waterCountryFilter]
+  );
+
   const filteredCompetitions = useMemo(() => {
     const q = compSearch.trim().toLowerCase();
+    const selectedOrg =
+      compOrgFilter !== 'ALL'
+        ? registeredOrgOptions.find((o) => o.key === compOrgFilter) || null
+        : null;
     const list = scopedCompetitions.filter((comp) => {
       const isOwner = Boolean(
         (currentUserId && comp.ownerId === currentUserId) ||
@@ -2435,13 +3212,30 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
         const compCode = (comp.countryCode || 'RS').toUpperCase();
         if (compCode !== compCountryFilter) return false;
       }
+      if (!matchesRegionFilter(comp, compRegionFilter)) return false;
+      if (selectedOrg) {
+        const orgNameNorm = selectedOrg.name.trim().toLowerCase();
+        const compOrgNorm = (comp.organizerName || '').trim().toLowerCase();
+        const matchesAssoc =
+          selectedOrg.kind === 'assoc' &&
+          (comp.assocId === selectedOrg.id || comp.organizerEntityId === selectedOrg.id);
+        const matchesEntity =
+          selectedOrg.kind !== 'assoc' && comp.organizerEntityId === selectedOrg.id;
+        const matchesName =
+          Boolean(compOrgNorm) &&
+          (compOrgNorm === orgNameNorm ||
+            (selectedOrg.ownerId && comp.ownerId === selectedOrg.ownerId && orgNameNorm.includes(compOrgNorm)));
+        if (!matchesAssoc && !matchesEntity && !matchesName) return false;
+      }
       if (!q) return true;
       const localizedCountry = getLocalizedCountryName(comp.countryCode, lang).toLowerCase();
+      const resolvedReg = resolveItemRegion(comp).toLowerCase();
       return (
         comp.title.toLowerCase().includes(q) ||
         comp.organizerName.toLowerCase().includes(q) ||
         comp.waterName.toLowerCase().includes(q) ||
         comp.city.toLowerCase().includes(q) ||
+        resolvedReg.includes(q) ||
         (comp.customDiscipline || '').toLowerCase().includes(q) ||
         (comp.eventSponsorName || '').toLowerCase().includes(q) ||
         (comp.countryName || '').toLowerCase().includes(q) ||
@@ -2473,6 +3267,9 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
     compDurationFilter,
     compDiscFilter,
     compCountryFilter,
+    compRegionFilter,
+    compOrgFilter,
+    registeredOrgOptions,
     compSearch,
     currentUserId,
     isAdmin,
@@ -2502,24 +3299,73 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
 
   const filteredWaters = useMemo(() => {
     const q = waterSearch.trim().toLowerCase();
+    const selectedOrg =
+      waterOrgFilter !== 'ALL'
+        ? registeredOrgOptions.find((o) => o.key === waterOrgFilter) || null
+        : null;
     return waters.filter((w) => {
       if (waterKindFilter !== 'sve' && w.waterKind !== waterKindFilter) return false;
       if (waterCountryFilter !== 'ALL') {
         const wCode = (w.countryCode || 'RS').toUpperCase();
         if (wCode !== waterCountryFilter) return false;
       }
+      if (!matchesRegionFilter(w, waterRegionFilter)) return false;
+      if (selectedOrg) {
+        const orgNameNorm = selectedOrg.name.trim().toLowerCase();
+        const authorNorm = (w.authorName || '').trim().toLowerCase();
+        const matchesEntity = w.organizerEntityId === selectedOrg.id;
+        const matchesOwner = Boolean(selectedOrg.ownerId && w.ownerId === selectedOrg.ownerId);
+        const matchesAuthor = Boolean(authorNorm) && authorNorm === orgNameNorm;
+        if (!matchesEntity && !matchesOwner && !matchesAuthor) return false;
+      }
+      if (waterRegimeFilter !== 'sve' && w.fishingRegime !== waterRegimeFilter) return false;
+      if (waterAmenityFilters.length > 0) {
+        const present = new Set<string>(w.amenities || []);
+        if (w.hostTips?.trim()) present.add('saveti_domacina');
+        for (const reqAmenity of waterAmenityFilters) {
+          if (!present.has(reqAmenity)) return false;
+        }
+      }
       if (!q) return true;
       const localizedCountry = getLocalizedCountryName(w.countryCode, lang).toLowerCase();
+      const resolvedReg = resolveItemRegion(w).toLowerCase();
+      const amenitiesText = (w.amenities || [])
+        .map((a) => waterAmenityLabelMap.get(a) || a)
+        .join(' ')
+        .toLowerCase();
       return (
         w.name.toLowerCase().includes(q) ||
         w.city.toLowerCase().includes(q) ||
+        resolvedReg.includes(q) ||
         (w.countryName || '').toLowerCase().includes(q) ||
         localizedCountry.includes(q) ||
         w.fishSpecies.toLowerCase().includes(q) ||
-        w.rulesAndConditions.toLowerCase().includes(q)
+        w.rulesAndConditions.toLowerCase().includes(q) ||
+        (w.facilities || '').toLowerCase().includes(q) ||
+        (w.hostTips || '').toLowerCase().includes(q) ||
+        (w.lakeRecord || '').toLowerCase().includes(q) ||
+        (w.mandatoryGear || '').toLowerCase().includes(q) ||
+        amenitiesText.includes(q)
       );
+    }).sort((a, b) => {
+      const aPromo = isWaterPromoActive(a) ? 1 : 0;
+      const bPromo = isWaterPromoActive(b) ? 1 : 0;
+      if (bPromo !== aPromo) return bPromo - aPromo;
+      return 0;
     });
-  }, [waters, waterKindFilter, waterCountryFilter, waterSearch, lang]);
+  }, [
+    waters,
+    waterKindFilter,
+    waterCountryFilter,
+    waterRegionFilter,
+    waterOrgFilter,
+    waterAmenityFilters,
+    waterRegimeFilter,
+    waterAmenityLabelMap,
+    registeredOrgOptions,
+    waterSearch,
+    lang,
+  ]);
 
   const liveCompetitions = useMemo(
     () =>
@@ -2538,8 +3384,8 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
 
   const heroImage =
     subTab === 'competitions'
-      ? '/src/assets/images/fishing_competition_banner_1794919521228.jpg'
-      : '/src/assets/images/commercial_lake_banner_1794919520360.jpg';
+      ? fishingCompetitionBannerImg
+      : commercialLakeBannerImg;
 
   return (
     <div className="space-y-6">
@@ -2849,6 +3695,11 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
               </span>
             </div>
           </div>
+          {hasPendingOrg && (
+            <p className="mt-3 rounded-xl border border-[#F59E0B]/45 bg-[#FFFBEB] px-3.5 py-2.5 text-xs font-semibold text-[#92400E]">
+              {pg.compPendingOrgNote}
+            </p>
+          )}
         </section>
       )}
 
@@ -3045,66 +3896,69 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                   {/* Unified Verified Scope Picker (Lokalno udruženje / Savez-Asocijacija / Komercijalno) */}
                   <div className="space-y-3">
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                      <button
-                        type="button"
-                        disabled={!canPublishClubComp}
-                        onClick={() => {
-                          setCompScope('udruzenje');
-                          setCompEventKind('takmicenje');
-                          setCompOrganizerEntityId('');
-                          if (eligibleAssocs[0]) {
-                            setCompAssocId(eligibleAssocs[0].id);
-                            setCompOrganizerName(eligibleAssocs[0].name);
-                          }
-                        }}
-                        className={`min-h-[44px] rounded-xl border px-3 py-2 text-xs font-bold transition-colors disabled:opacity-40 ${
-                          compScope === 'udruzenje'
-                            ? 'border-[#134E3A] bg-[#134E3A] text-white'
-                            : 'border-[#DDE3DA] bg-[#F7F8F5] text-[#47554E]'
-                        }`}
-                      >
-                        Lokalno udruženje (Besplatno)
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!canPublishFedComp}
-                        onClick={() => {
-                          setCompScope('asocijacija');
-                          setCompEventKind('asocijacija_kup');
-                          setCompAssocId('');
-                          if (eligibleFederations[0]) {
-                            setCompOrganizerEntityId(eligibleFederations[0].id);
-                            setCompOrganizerName(eligibleFederations[0].name);
-                          }
-                        }}
-                        className={`min-h-[44px] rounded-xl border px-3 py-2 text-xs font-bold transition-colors disabled:opacity-40 ${
-                          compScope === 'asocijacija'
-                            ? 'border-[#1D4ED8] bg-[#1D4ED8] text-white'
-                            : 'border-[#DDE3DA] bg-[#F7F8F5] text-[#47554E]'
-                        }`}
-                      >
-                        Savez / Asocijacija Kup
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!canPublishCommercialComp}
-                        onClick={() => {
-                          setCompScope('komercijalno');
-                          setCompEventKind('kup');
-                          setCompAssocId('');
-                          if (eligibleCommercialOrgs[0]) {
-                            setCompOrganizerEntityId(eligibleCommercialOrgs[0].id);
-                            setCompOrganizerName(eligibleCommercialOrgs[0].organizationName);
-                          }
-                        }}
-                        className={`min-h-[44px] rounded-xl border px-3 py-2 text-xs font-bold transition-colors disabled:opacity-40 ${
-                          compScope === 'komercijalno'
-                            ? 'border-[#B45309] bg-[#B45309] text-white'
-                            : 'border-[#DDE3DA] bg-[#F7F8F5] text-[#47554E]'
-                        }`}
-                      >
-                        Komercijalni kup
-                      </button>
+                      {canPublishClubComp && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCompScope('udruzenje');
+                            setCompEventKind('takmicenje');
+                            setCompOrganizerEntityId('');
+                            if (eligibleAssocs[0]) {
+                              setCompAssocId(eligibleAssocs[0].id);
+                              setCompOrganizerName(eligibleAssocs[0].name);
+                            }
+                          }}
+                          className={`min-h-[44px] rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
+                            compScope === 'udruzenje'
+                              ? 'border-[#134E3A] bg-[#134E3A] text-white'
+                              : 'border-[#DDE3DA] bg-[#F7F8F5] text-[#47554E]'
+                          }`}
+                        >
+                          Lokalno udruženje (Besplatno)
+                        </button>
+                      )}
+                      {canPublishFedComp && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCompScope('asocijacija');
+                            setCompEventKind('asocijacija_kup');
+                            setCompAssocId('');
+                            if (eligibleFederations[0]) {
+                              setCompOrganizerEntityId(eligibleFederations[0].id);
+                              setCompOrganizerName(eligibleFederations[0].name);
+                            }
+                          }}
+                          className={`min-h-[44px] rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
+                            compScope === 'asocijacija'
+                              ? 'border-[#1D4ED8] bg-[#1D4ED8] text-white'
+                              : 'border-[#DDE3DA] bg-[#F7F8F5] text-[#47554E]'
+                          }`}
+                        >
+                          Savez / Asocijacija Kup
+                        </button>
+                      )}
+                      {canPublishCommercialComp && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCompScope('komercijalno');
+                            setCompEventKind('kup');
+                            setCompAssocId('');
+                            if (eligibleCommercialOrgs[0]) {
+                              setCompOrganizerEntityId(eligibleCommercialOrgs[0].id);
+                              setCompOrganizerName(eligibleCommercialOrgs[0].organizationName);
+                            }
+                          }}
+                          className={`min-h-[44px] rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
+                            compScope === 'komercijalno'
+                              ? 'border-[#B45309] bg-[#B45309] text-white'
+                              : 'border-[#DDE3DA] bg-[#F7F8F5] text-[#47554E]'
+                          }`}
+                        >
+                          Komercijalni kup
+                        </button>
+                      )}
                     </div>
 
                     {!editingComp && compScope === 'udruzenje' && (
@@ -3113,11 +3967,11 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                           htmlFor="comp-assoc"
                           className="block text-xs font-semibold uppercase tracking-wider text-[#5C6B63]"
                         >
-                          Odobreno udruženje domaćin {isAdmin ? '(opciono za admina)' : '*'}
+                          Odobreno udruženje domaćin {canBypassOrgLock ? '(opciono)' : '*'}
                         </label>
                         <select
                           id="comp-assoc"
-                          required={!isAdmin}
+                          required={!canBypassOrgLock}
                           value={compAssocId}
                           onChange={(e) => {
                             const id = e.target.value;
@@ -3130,7 +3984,11 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                           }}
                           className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 py-2 text-sm text-[#141E19]"
                         >
-                          {isAdmin && <option value="">{ui.customOrgOption}</option>}
+                          {canBypassOrgLock && (
+                            <option value="">
+                              {isPresentationMode ? 'Demo prezentacija' : ui.customOrgOption}
+                            </option>
+                          )}
                           {eligibleAssocs.map((a) => (
                             <option key={a.id} value={a.id}>
                               {a.name} ({a.river} · {a.city})
@@ -3146,11 +4004,11 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                           htmlFor="comp-fed"
                           className="block text-xs font-semibold uppercase tracking-wider text-[#5C6B63]"
                         >
-                          Odobreni nacionalni savez / asocijacija {isAdmin ? '(opciono za admina)' : '*'}
+                          Odobreni nacionalni savez / asocijacija {canBypassOrgLock ? '(opciono)' : '*'}
                         </label>
                         <select
                           id="comp-fed"
-                          required={!isAdmin}
+                          required={!canBypassOrgLock}
                           value={compOrganizerEntityId}
                           onChange={(e) => {
                             const id = e.target.value;
@@ -3163,7 +4021,11 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                           }}
                           className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 py-2 text-sm text-[#141E19]"
                         >
-                          {isAdmin && <option value="">{ui.customOrgOption}</option>}
+                          {canBypassOrgLock && (
+                            <option value="">
+                              {isPresentationMode ? 'Demo prezentacija' : ui.customOrgOption}
+                            </option>
+                          )}
                           {eligibleFederations.map((f) => (
                             <option key={f.id} value={f.id}>
                               {f.name} ({f.countryCode} · {f.city})
@@ -3180,11 +4042,11 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                             htmlFor="comp-comm-org"
                             className="block text-xs font-semibold uppercase tracking-wider text-[#5C6B63]"
                           >
-                            Odobreni organizator komercijalnog revira {isAdmin ? '(opciono za admina)' : '*'}
+                            Odobreni organizator komercijalnog revira {canBypassOrgLock ? '(opciono)' : '*'}
                           </label>
                           <select
                             id="comp-comm-org"
-                            required={!isAdmin}
+                            required={!canBypassOrgLock}
                             value={compOrganizerEntityId}
                             onChange={(e) => {
                               const id = e.target.value;
@@ -3199,7 +4061,11 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                             }}
                             className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 py-2 text-sm text-[#141E19]"
                           >
-                            {isAdmin && <option value="">{ui.customOrgOption}</option>}
+                            {canBypassOrgLock && (
+                              <option value="">
+                                {isPresentationMode ? 'Demo prezentacija' : ui.customOrgOption}
+                              </option>
+                            )}
                             {eligibleCommercialOrgs.map((o) => (
                               <option key={o.id} value={o.id}>
                                 {o.organizationName} ({o.waterName} · {o.city})
@@ -3211,98 +4077,209 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                     )}
                   </div>
 
-                  {/* Generalni sponzor takmičenja — dostupan svim verifikovanim organizatorima (udruženje, savez, komercijalno) */}
+                  {/* Izolovani sponzori takmičenja (1 generalni + do 6 ostalih — NE idu u globalne sponzore) */}
                   <div className="rounded-xl border border-[#D97706]/35 bg-[#FFFBEB]/60 p-4 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="space-y-0.5">
                       <div className="flex items-center gap-1.5">
                         <Crown className="h-4 w-4 text-[#B45309]" aria-hidden="true" />
                         <span className="text-xs font-extrabold uppercase tracking-wider text-[#92400E]">
-                          Generalni sponzor takmičenja (opciono)
+                          {pg.compSponsorsSectionTitle}
                         </span>
                       </div>
-                      <span className="text-[11px] text-[#5C6B63]">
-                        Prikazuje se u rotirajućoj traci i fokusira u Live centru i Zvaničnom izveštaju.
-                      </span>
+                      <p className="text-[11px] text-[#5C6B63]">{pg.compSponsorsSectionHint}</p>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <div>
-                        <label
-                          htmlFor="comp-sponsor"
-                          className="block text-xs font-semibold uppercase tracking-wider text-[#5C6B63]"
-                        >
-                          Naziv generalnog sponzora
-                        </label>
+                    <div className="space-y-2.5 border-t border-[#D97706]/20 pt-2.5">
+                      <p className="text-[11px] font-bold text-[#92400E]">{pg.compGeneralSponsorHeading}</p>
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                         <input
                           id="comp-sponsor"
                           type="text"
                           maxLength={100}
                           value={compEventSponsor}
                           onChange={(e) => setCompEventSponsor(e.target.value)}
-                          placeholder="npr. Carp Pro / Ribolovačka radnja Dunav / Lokalni brend"
-                          className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3.5 py-2 text-sm text-[#141E19] focus:border-[#B45309] focus:outline-none"
+                          placeholder={pg.compGeneralSponsorNamePh}
+                          className="min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-sm text-[#141E19] focus:border-[#B45309] focus:outline-none"
                         />
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor="comp-sponsor-url"
-                          className="block text-xs font-semibold uppercase tracking-wider text-[#5C6B63]"
-                        >
-                          Web link sponzora (opciono)
-                        </label>
                         <input
                           id="comp-sponsor-url"
                           type="url"
                           maxLength={300}
                           value={compEventSponsorUrl}
                           onChange={(e) => setCompEventSponsorUrl(e.target.value)}
-                          placeholder="https://www.sponzor.rs"
-                          className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3.5 py-2 text-sm text-[#141E19] focus:border-[#B45309] focus:outline-none"
+                          placeholder={pg.compGeneralSponsorLinkPh}
+                          className="min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-sm text-[#141E19] focus:border-[#B45309] focus:outline-none"
                         />
+                      </div>
+                      <input
+                        type="text"
+                        maxLength={140}
+                        value={compEventSponsorNote}
+                        onChange={(e) => setCompEventSponsorNote(e.target.value)}
+                        placeholder={pg.compGeneralSponsorNotePh}
+                        className="min-h-[40px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-xs text-[#141E19] focus:border-[#B45309] focus:outline-none"
+                      />
+
+                      <div className="flex flex-wrap items-center gap-3">
+                        <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-2 rounded-xl border border-[#D97706]/40 bg-white px-3 py-1.5 text-xs font-semibold text-[#92400E] hover:bg-[#FEF3C7]/60">
+                          <ImageIcon className="h-4 w-4" aria-hidden="true" />
+                          <span>
+                            {compSponsorLogoBusy
+                              ? '...'
+                              : compEventSponsorLogo
+                                ? `${pg.compUploadLogoBtn} ✓`
+                                : pg.compUploadLogoBtn}
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            disabled={compSponsorLogoBusy}
+                            onChange={(e) => {
+                              const f = e.target.files?.[0] || null;
+                              void handleCompSponsorLogoUpload(f);
+                              e.currentTarget.value = '';
+                            }}
+                            className="sr-only"
+                          />
+                        </label>
+
+                        {compEventSponsorLogo && (
+                          <div className="flex items-center gap-2 rounded-xl border border-[#DDE3DA] bg-white px-2.5 py-1">
+                            <img
+                              src={compEventSponsorLogo}
+                              alt="Logo"
+                              className="h-8 max-w-[100px] object-contain"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setCompEventSponsorLogo(undefined)}
+                              className="rounded-lg p-1 text-[#991B1B] hover:bg-[#FEF2F2]"
+                              aria-label={pg.compRemoveSponsorBtn}
+                            >
+                              <X className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-3">
-                      <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-xl border border-[#D97706]/40 bg-white px-3 py-1.5 text-xs font-semibold text-[#92400E] hover:bg-[#FEF3C7]/60">
-                        <ImageIcon className="h-4 w-4" aria-hidden="true" />
-                        <span>
-                          {compSponsorLogoBusy
-                            ? 'Obrada loga...'
-                            : compEventSponsorLogo
-                              ? 'Zameni logo sponzora'
-                              : 'Dodaj logo sponzora (opciono)'}
-                        </span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          disabled={compSponsorLogoBusy}
-                          onChange={(e) => {
-                            const f = e.target.files?.[0] || null;
-                            void handleCompSponsorLogoUpload(f);
-                            e.currentTarget.value = '';
-                          }}
-                          className="sr-only"
-                        />
-                      </label>
-
-                      {compEventSponsorLogo && (
-                        <div className="flex items-center gap-2 rounded-xl border border-[#DDE3DA] bg-white px-2.5 py-1.5">
-                          <img
-                            src={compEventSponsorLogo}
-                            alt="Logo generalnog sponzora"
-                            className="h-9 max-w-[120px] object-contain"
-                          />
+                    {/* Up to 6 Other Isolated Sponsors */}
+                    <div className="space-y-2 border-t border-[#D97706]/20 pt-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-[11px] font-bold text-[#92400E]">
+                          {pg.compOtherSponsorsHeading} ({compOtherSponsors.length}/6)
+                        </p>
+                        {compOtherSponsors.length < 6 && (
                           <button
                             type="button"
-                            onClick={() => setCompEventSponsorLogo(undefined)}
-                            className="rounded-lg p-1 text-[#991B1B] hover:bg-[#FEF2F2]"
-                            aria-label="Ukloni logo sponzora"
+                            onClick={() =>
+                              setCompOtherSponsors((prev) => [
+                                ...prev,
+                                { id: `sp_${Date.now()}_${prev.length}`, name: '' },
+                              ])
+                            }
+                            className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#D97706]/45 bg-white px-2.5 text-xs font-bold text-[#92400E] hover:bg-[#FEF3C7]"
                           >
-                            <X className="h-3.5 w-3.5" aria-hidden="true" />
+                            {pg.compAddOtherSponsorBtn}
                           </button>
+                        )}
+                      </div>
+
+                      {compOtherSponsors.map((sp, idx) => (
+                        <div
+                          key={sp.id}
+                          className="grid grid-cols-1 gap-2 rounded-xl border border-[#DDE3DA] bg-white p-2.5 sm:grid-cols-12 items-center"
+                        >
+                          <input
+                            type="text"
+                            maxLength={80}
+                            value={sp.name}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setCompOtherSponsors((prev) =>
+                                prev.map((x, i) => (i === idx ? { ...x, name: val } : x))
+                              );
+                            }}
+                            placeholder={`${pg.compOtherSponsorNamePh} #${idx + 1}`}
+                            className="sm:col-span-5 min-h-[38px] rounded-lg border border-[#DDE3DA] bg-[#F7F8F5] px-2.5 text-xs text-[#141E19]"
+                          />
+                          <input
+                            type="url"
+                            maxLength={300}
+                            value={sp.link || ''}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setCompOtherSponsors((prev) =>
+                                prev.map((x, i) => (i === idx ? { ...x, link: val } : x))
+                              );
+                            }}
+                            placeholder={pg.compOtherSponsorLinkPh}
+                            className="sm:col-span-4 min-h-[38px] rounded-lg border border-[#DDE3DA] bg-[#F7F8F5] px-2.5 text-xs text-[#141E19]"
+                          />
+                          <div className="sm:col-span-3 flex items-center justify-end gap-1.5">
+                            <label className="inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-lg border border-[#DDE3DA] bg-[#F7F8F5] px-2 text-[11px] font-semibold text-[#134E3A] hover:bg-[#EEF2EC]">
+                              <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>{sp.logoUrl ? '✓' : pg.compUploadLogoBtn}</span>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                disabled={compSponsorLogoBusy}
+                                onChange={(e) => {
+                                  const f = e.target.files?.[0] || null;
+                                  void handleOtherSponsorLogoUpload(sp.id, f);
+                                  e.currentTarget.value = '';
+                                }}
+                                className="sr-only"
+                              />
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCompOtherSponsors((prev) => prev.filter((_, i) => i !== idx))
+                              }
+                              aria-label={pg.compRemoveSponsorBtn}
+                              className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg text-[#991B1B] hover:bg-[#FEF2F2]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
                         </div>
-                      )}
+                      ))}
+                    </div>
+
+                    {/* Optional Live Stream Links (YouTube / Facebook / TikTok Live) */}
+                    <div className="space-y-2 border-t border-[#D97706]/20 pt-3">
+                      <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#134E3A]">
+                        <Video className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{pg.compLiveLinksHeading}</span>
+                      </div>
+                      <p className="text-[11px] text-[#5C6B63]">{pg.compLiveLinksHint}</p>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                        <input
+                          type="url"
+                          maxLength={300}
+                          value={compLiveYoutube}
+                          onChange={(e) => setCompLiveYoutube(e.target.value)}
+                          placeholder="YouTube Live URL"
+                          className="min-h-[38px] rounded-xl border border-[#DDE3DA] bg-white px-2.5 text-xs text-[#141E19]"
+                        />
+                        <input
+                          type="url"
+                          maxLength={300}
+                          value={compLiveFacebook}
+                          onChange={(e) => setCompLiveFacebook(e.target.value)}
+                          placeholder="Facebook Live URL"
+                          className="min-h-[38px] rounded-xl border border-[#DDE3DA] bg-white px-2.5 text-xs text-[#141E19]"
+                        />
+                        <input
+                          type="url"
+                          maxLength={300}
+                          value={compLiveTiktok}
+                          onChange={(e) => setCompLiveTiktok(e.target.value)}
+                          placeholder="TikTok Live URL"
+                          className="min-h-[38px] rounded-xl border border-[#DDE3DA] bg-white px-2.5 text-xs text-[#141E19]"
+                        />
+                      </div>
                     </div>
                   </div>
 
@@ -3393,6 +4370,7 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                   </div>
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    {isMultiCountry && (
                     <div>
                       <label
                         htmlFor="comp-country"
@@ -3406,13 +4384,14 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                         onChange={(e) => setCompCountryCode(e.target.value)}
                         className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 py-2 text-sm font-semibold text-[#141E19]"
                       >
-                        {EUROPEAN_COUNTRIES.map((cItem) => (
+                        {enabledCountries.map((cItem) => (
                           <option key={cItem.code} value={cItem.code}>
                             {cItem.names[lang] || cItem.names.en}
                           </option>
                         ))}
                       </select>
                     </div>
+                    )}
                     <div>
                       <label
                         htmlFor="comp-water"
@@ -3449,8 +4428,32 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                     </div>
                   </div>
 
+                  <div>
+                    <label
+                      htmlFor="comp-region"
+                      className="block text-xs font-semibold uppercase tracking-wider text-[#5C6B63]"
+                    >
+                      {lang === 'sr' ? 'Region (opciono — olakšava pretragu)' : 'Region (optional)'}
+                    </label>
+                    <select
+                      id="comp-region"
+                      value={compRegion}
+                      onChange={(e) => setCompRegion(e.target.value)}
+                      className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3.5 py-2 text-sm text-[#141E19]"
+                    >
+                      <option value="">
+                        {lang === 'sr' ? 'Automatski po gradu / bez regiona' : 'Auto by city / none'}
+                      </option>
+                      {getRegionsForCountry(compCountryCode).map((r) => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                    <div className="col-span-2 sm:col-span-2">
+                    <div>
                       <label
                         htmlFor="comp-date"
                         className="block text-xs font-semibold uppercase tracking-wider text-[#5C6B63]"
@@ -3469,7 +4472,22 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                           setCompEndDate(calc.endDate);
                           setCompEndTime(calc.endTime);
                         }}
-                        className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 py-2 text-sm tabular-nums text-[#141E19]"
+                        className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-2.5 py-2 text-sm tabular-nums text-[#141E19]"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="comp-gathering-time"
+                        className="block text-xs font-semibold uppercase tracking-wider text-[#5C6B63]"
+                      >
+                        {lang === 'sr' ? 'Skup' : 'Gathering'}
+                      </label>
+                      <input
+                        id="comp-gathering-time"
+                        type="time"
+                        value={compGatheringTime}
+                        onChange={(e) => setCompGatheringTime(e.target.value)}
+                        className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-2.5 py-2 text-sm tabular-nums text-[#141E19]"
                       />
                     </div>
                     <div>
@@ -3477,7 +4495,7 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                         htmlFor="comp-start-time"
                         className="block text-xs font-semibold uppercase tracking-wider text-[#5C6B63]"
                       >
-                        Skup / Start
+                        {lang === 'sr' ? 'Start takmičenja' : 'Start time'}
                       </label>
                       <input
                         id="comp-start-time"
@@ -3498,7 +4516,7 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                         htmlFor="comp-deadline"
                         className="block text-xs font-semibold uppercase tracking-wider text-[#5C6B63]"
                       >
-                        Rok prijava
+                        {lang === 'sr' ? 'Rok prijava' : 'Reg. deadline'}
                       </label>
                       <input
                         id="comp-deadline"
@@ -3510,98 +4528,145 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                     </div>
                   </div>
 
-                  {/* Multi-day Competition Duration Picker */}
+                  {/* Multi-day Competition Duration Picker (Presets + Manual Days & Hours) */}
                   <div className="rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] p-3.5 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#141E19]">
-                        <Clock className="h-3.5 w-3.5 text-[#134E3A]" aria-hidden="true" />
-                        Trajanje takmičenja (jednodnevno ili višednevno 24h / 48h / 72h+)
-                      </span>
-                      {compEndDate && (
-                        <span className="text-[11px] font-semibold text-[#134E3A] tabular-nums">
-                          Završetak: {compEndDate} {compEndTime ? `u ${compEndTime}` : ''}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {DURATION_PRESET_OPTIONS.map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => {
-                            setCompDurationPreset(opt.id);
-                            if (opt.id !== 'custom') {
-                              setCompDurationHours(opt.defaultHours);
-                              const calc = computeEndDateTime(compEventDate, compStartTime, opt.defaultHours);
-                              setCompEndDate(calc.endDate);
-                              setCompEndTime(calc.endTime);
-                            }
-                          }}
-                          className={`min-h-[34px] rounded-lg border px-2.5 text-xs font-bold transition-colors ${
-                            compDurationPreset === opt.id
-                              ? 'border-[#134E3A] bg-[#134E3A] text-white'
-                              : 'border-[#DDE3DA] bg-white text-[#47554E] hover:bg-[#EEF2EC]'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                      <div>
-                        <label
-                          htmlFor="comp-duration-hours"
-                          className="block text-[11px] font-semibold text-[#47554E]"
-                        >
-                          Ukupno sati (npr. 48, 72)
-                        </label>
-                        <input
-                          id="comp-duration-hours"
-                          type="number"
-                          min={1}
-                          max={336}
-                          value={compDurationHours}
-                          onChange={(e) => {
-                            const hrs = Math.min(336, Math.max(1, Number(e.target.value) || 1));
-                            setCompDurationHours(hrs);
-                            const calc = computeEndDateTime(compEventDate, compStartTime, hrs);
-                            setCompEndDate(calc.endDate);
-                            setCompEndTime(calc.endTime);
-                          }}
-                          className="mt-1 min-h-[38px] w-full rounded-lg border border-[#DDE3DA] bg-white px-3 text-xs tabular-nums text-[#141E19]"
-                        />
-                      </div>
-                      <div>
-                        <label
-                          htmlFor="comp-end-date"
-                          className="block text-[11px] font-semibold text-[#47554E]"
-                        >
-                          Datum završetka
-                        </label>
-                        <input
-                          id="comp-end-date"
-                          type="date"
-                          value={compEndDate}
-                          onChange={(e) => setCompEndDate(e.target.value)}
-                          className="mt-1 min-h-[38px] w-full rounded-lg border border-[#DDE3DA] bg-white px-3 text-xs tabular-nums text-[#141E19]"
-                        />
-                      </div>
-                      <div>
-                        <label
-                          htmlFor="comp-end-time"
-                          className="block text-[11px] font-semibold text-[#47554E]"
-                        >
-                          Vreme završetka
-                        </label>
-                        <input
-                          id="comp-end-time"
-                          type="time"
-                          value={compEndTime}
-                          onChange={(e) => setCompEndTime(e.target.value)}
-                          className="mt-1 min-h-[38px] w-full rounded-lg border border-[#DDE3DA] bg-white px-3 text-xs tabular-nums text-[#141E19]"
-                        />
-                      </div>
-                    </div>
+                    {(() => {
+                      const totalHrs = Math.min(720, Math.max(1, Math.round(compDurationHours || 6)));
+                      const curDays = Math.floor(totalHrs / 24);
+                      const curRemHours = totalHrs % 24;
+                      const summaryText =
+                        curDays > 0
+                          ? curRemHours > 0
+                            ? `${curDays} ${curDays === 1 ? 'dan' : 'dana'} ${curRemHours}h (${totalHrs}h)`
+                            : `${curDays} ${curDays === 1 ? 'dan' : 'dana'} (${totalHrs}h)`
+                          : `${totalHrs}h`;
+                      const applyManualDuration = (nextDays: number, nextHours: number) => {
+                        const safeDays = Math.min(30, Math.max(0, Math.floor(nextDays || 0)));
+                        const safeHours = Math.min(720, Math.max(0, Math.floor(nextHours || 0)));
+                        const computedTotal = Math.min(720, Math.max(1, safeDays * 24 + safeHours));
+                        setCompDurationPreset('custom');
+                        setCompDurationHours(computedTotal);
+                        const calc = computeEndDateTime(compEventDate, compStartTime, computedTotal);
+                        setCompEndDate(calc.endDate);
+                        setCompEndTime(calc.endTime);
+                      };
+                      return (
+                        <>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#141E19]">
+                              <Clock className="h-3.5 w-3.5 text-[#134E3A]" aria-hidden="true" />
+                              Trajanje takmičenja (brzi izbor ili ručno dani i sati)
+                            </span>
+                            <span className="text-[11px] font-semibold text-[#134E3A] tabular-nums">
+                              Ukupno: {summaryText}
+                              {compEndDate
+                                ? ` · Kraj: ${compEndDate}${compEndTime ? ` u ${compEndTime}` : ''}`
+                                : ''}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {DURATION_PRESET_OPTIONS.map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => {
+                                  setCompDurationPreset(opt.id);
+                                  if (opt.id !== 'custom') {
+                                    setCompDurationHours(opt.defaultHours);
+                                    const calc = computeEndDateTime(
+                                      compEventDate,
+                                      compStartTime,
+                                      opt.defaultHours
+                                    );
+                                    setCompEndDate(calc.endDate);
+                                    setCompEndTime(calc.endTime);
+                                  }
+                                }}
+                                className={`min-h-[34px] rounded-lg border px-2.5 text-xs font-bold transition-colors ${
+                                  compDurationPreset === opt.id
+                                    ? 'border-[#134E3A] bg-[#134E3A] text-white'
+                                    : 'border-[#DDE3DA] bg-white text-[#47554E] hover:bg-[#EEF2EC]'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                            <div>
+                              <label
+                                htmlFor="comp-duration-days"
+                                className="block text-[11px] font-semibold text-[#47554E]"
+                              >
+                                Dana (ručno, 0–30)
+                              </label>
+                              <input
+                                id="comp-duration-days"
+                                type="number"
+                                min={0}
+                                max={30}
+                                value={curDays}
+                                onChange={(e) => {
+                                  const nextD = Math.min(30, Math.max(0, Number(e.target.value) || 0));
+                                  applyManualDuration(nextD, curRemHours);
+                                }}
+                                className="mt-1 min-h-[38px] w-full rounded-lg border border-[#DDE3DA] bg-white px-3 text-xs tabular-nums text-[#141E19]"
+                              />
+                            </div>
+                            <div>
+                              <label
+                                htmlFor="comp-duration-hours"
+                                className="block text-[11px] font-semibold text-[#47554E]"
+                              >
+                                Sati (ručno, 0–23)
+                              </label>
+                              <input
+                                id="comp-duration-hours"
+                                type="number"
+                                min={0}
+                                max={720}
+                                value={curRemHours}
+                                onChange={(e) => {
+                                  const nextH = Math.max(0, Number(e.target.value) || 0);
+                                  applyManualDuration(curDays, nextH);
+                                }}
+                                className="mt-1 min-h-[38px] w-full rounded-lg border border-[#DDE3DA] bg-white px-3 text-xs tabular-nums text-[#141E19]"
+                              />
+                            </div>
+                            <div>
+                              <label
+                                htmlFor="comp-end-date"
+                                className="block text-[11px] font-semibold text-[#47554E]"
+                              >
+                                Datum završetka
+                              </label>
+                              <input
+                                id="comp-end-date"
+                                type="date"
+                                value={compEndDate}
+                                onChange={(e) => setCompEndDate(e.target.value)}
+                                className="mt-1 min-h-[38px] w-full rounded-lg border border-[#DDE3DA] bg-white px-3 text-xs tabular-nums text-[#141E19]"
+                              />
+                            </div>
+                            <div>
+                              <label
+                                htmlFor="comp-end-time"
+                                className="block text-[11px] font-semibold text-[#47554E]"
+                              >
+                                Vreme završetka
+                              </label>
+                              <input
+                                id="comp-end-time"
+                                type="time"
+                                value={compEndTime}
+                                onChange={(e) => setCompEndTime(e.target.value)}
+                                className="mt-1 min-h-[38px] w-full rounded-lg border border-[#DDE3DA] bg-white px-3 text-xs tabular-nums text-[#141E19]"
+                              />
+                            </div>
+                          </div>
+                        </>
+                      );
+                    })()}
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">
@@ -4041,20 +5106,105 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                 ))}
               </div>
 
-              <div className="inline-flex items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-2.5">
-                <Globe2 className="h-4 w-4 text-[#134E3A] shrink-0" aria-hidden="true" />
+              {isMultiCountry && (
+                <div className="inline-flex items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-2.5">
+                  <Globe2 className="h-4 w-4 text-[#134E3A] shrink-0" aria-hidden="true" />
+                  <select
+                    aria-label={m.competitions.countryFilterLabel}
+                    value={compCountryFilter}
+                    onChange={(e) => {
+                      const nextCountry = e.target.value;
+                      setCompCountryFilter(nextCountry);
+                      setCompRegionFilter('ALL');
+                      if (nextCountry !== 'ALL' && compOrgFilter !== 'ALL') {
+                        const currentOrg = registeredOrgOptions.find((o) => o.key === compOrgFilter);
+                        if (!currentOrg || currentOrg.countryCode !== nextCountry) {
+                          setCompOrgFilter('ALL');
+                        }
+                      }
+                    }}
+                    className="min-h-[40px] bg-transparent py-1 pr-1 text-xs font-semibold text-[#141E19] focus:outline-none"
+                  >
+                    <option value="ALL">{m.competitions.allCountriesOption}</option>
+                    {sortedCountriesForFilter.map((cItem) => {
+                      const cnt = orgCountByCountry[cItem.code] || 0;
+                      return (
+                        <option key={cItem.code} value={cItem.code}>
+                          {cItem.names[lang] || cItem.names.en} ({cItem.code})
+                          {cnt > 0 ? ` · ${cnt}` : ''}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              )}
+
+              <RegionFilterBar
+                countryCode={compCountryFilter !== 'ALL' ? compCountryFilter : activeCountryCode}
+                enabledCountryCodes={enabledCountries.map((c) => c.code)}
+                regionFilter={compRegionFilter}
+                onChangeRegionFilter={setCompRegionFilter}
+                myRegion={myRegion}
+                onChangeMyRegion={onChangeMyRegion}
+                isSr={lang === 'sr'}
+              />
+
+              <div className="inline-flex items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-2.5 max-w-full sm:max-w-[300px]">
+                <Building2 className="h-4 w-4 text-[#134E3A] shrink-0" aria-hidden="true" />
                 <select
-                  aria-label={m.competitions.countryFilterLabel}
-                  value={compCountryFilter}
-                  onChange={(e) => setCompCountryFilter(e.target.value)}
-                  className="min-h-[40px] bg-transparent py-1 pr-1 text-xs font-semibold text-[#141E19] focus:outline-none"
+                  aria-label={orgFilterLabels.ariaLabel}
+                  value={compOrgFilter}
+                  onChange={(e) => {
+                    const nextKey = e.target.value;
+                    setCompOrgFilter(nextKey);
+                    if (nextKey !== 'ALL' && compCountryFilter === 'ALL') {
+                      const chosen = registeredOrgOptions.find((o) => o.key === nextKey);
+                      if (chosen) setCompCountryFilter(chosen.countryCode);
+                    }
+                  }}
+                  className="min-h-[40px] w-full truncate bg-transparent py-1 pr-1 text-xs font-semibold text-[#141E19] focus:outline-none"
                 >
-                  <option value="ALL">{m.competitions.allCountriesOption}</option>
-                  {EUROPEAN_COUNTRIES.map((cItem) => (
-                    <option key={cItem.code} value={cItem.code}>
-                      {cItem.names[lang] || cItem.names.en} ({cItem.code})
-                    </option>
-                  ))}
+                  <option value="ALL">
+                    {compOrgDropdownData.filtered.length === 0 && compCountryFilter !== 'ALL'
+                      ? orgFilterLabels.noOrgsInCountry
+                      : `${orgFilterLabels.allOrgs} (${compOrgDropdownData.filtered.length})`}
+                  </option>
+                  {compCountryFilter === 'ALL'
+                    ? compOrgDropdownData.groups.map((grp) => (
+                        <optgroup
+                          key={grp.countryCode}
+                          label={`${grp.countryName} (${grp.countryCode})`}
+                        >
+                          {grp.items.map((org) => {
+                            const kindLbl =
+                              org.kind === 'fed'
+                                ? orgFilterLabels.kindFed
+                                : org.kind === 'assoc'
+                                  ? orgFilterLabels.kindAssoc
+                                  : orgFilterLabels.kindComm;
+                            return (
+                              <option key={org.key} value={org.key}>
+                                {org.name}
+                                {org.city ? ` — ${org.city}` : ''} [{kindLbl}]
+                              </option>
+                            );
+                          })}
+                        </optgroup>
+                      ))
+                    : compOrgDropdownData.filtered.map((org) => {
+                        const kindLbl =
+                          org.kind === 'fed'
+                            ? orgFilterLabels.kindFed
+                            : org.kind === 'assoc'
+                              ? orgFilterLabels.kindAssoc
+                              : orgFilterLabels.kindComm;
+                        return (
+                          <option key={org.key} value={org.key}>
+                            {org.name}
+                            {org.city ? ` — ${org.city}` : ''} [{kindLbl}]
+                          </option>
+                        );
+                      })}
                 </select>
               </div>
 
@@ -4101,6 +5251,80 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
             </div>
           </section>
 
+          {/* Free competition publishing + optional voluntary Polar donation card */}
+          {onDonateCompetition && (compDonationPrompt || !dismissedPanelDonationCard) && (
+            <section
+              className={`rounded-2xl border p-3.5 sm:p-4 shadow-xs transition-all ${
+                compDonationPrompt
+                  ? 'border-rose-300 bg-rose-50/90'
+                  : 'border-[#DDE3DA] bg-[#F7F8F5]'
+              }`}
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start gap-2.5">
+                  <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-600">
+                    <Heart className="h-4 w-4" aria-hidden="true" />
+                  </div>
+                  <div className="space-y-0.5">
+                    {compDonationPrompt && (
+                      <p className="text-xs font-extrabold text-rose-950">
+                        Takmičenje „{compDonationPrompt.title}” je uspešno objavljeno!
+                      </p>
+                    )}
+                    <p className="text-xs leading-relaxed text-[#33413A]">
+                      Objava takmičenja je besplatna. Ukoliko želite da podržite rad EuroFishHub
+                      platforme, možete ostaviti dobrovoljnu donaciju u iznosu po vašoj želji (nije
+                      obavezno).
+                    </p>
+                    {compDonationMsg && (
+                      <p className="text-[11px] font-semibold text-amber-800">{compDonationMsg}</p>
+                    )}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={compDonationBusy}
+                    onClick={async () => {
+                      setCompDonationMsg(null);
+                      setCompDonationBusy(true);
+                      try {
+                        const matchedComp = compDonationPrompt
+                          ? competitions.find((c) => c.title === compDonationPrompt.title)
+                          : undefined;
+                        const res = await onDonateCompetition({
+                          competitionId: matchedComp?.id,
+                          competitionTitle: compDonationPrompt?.title,
+                          countryCode: compDonationPrompt?.countryCode || compCountryFilter,
+                        });
+                        if (!res.ok && res.message) {
+                          setCompDonationMsg(res.message);
+                        }
+                      } finally {
+                        setCompDonationBusy(false);
+                      }
+                    }}
+                    className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-[#134E3A] px-3.5 text-xs font-bold text-white hover:bg-[#0F3F2F] disabled:opacity-60"
+                  >
+                    <Heart className="h-3.5 w-3.5 text-rose-300" aria-hidden="true" />
+                    <span>Doniraj po izboru</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCompDonationPrompt(null);
+                      setDismissedPanelDonationCard(true);
+                      setCompDonationMsg(null);
+                    }}
+                    className="inline-flex min-h-[38px] items-center justify-center rounded-xl border border-[#DDE3DA] bg-white px-3 text-xs font-semibold text-[#47554E] hover:bg-[#EEF2EC]"
+                  >
+                    Nastavi bez donacije
+                  </button>
+                </div>
+              </div>
+            </section>
+          )}
+
           {/* Auto-rotating General Sponsor Strip across active competitions */}
           <CompetitionSponsorStrip
             competitions={filteredCompetitions}
@@ -4132,16 +5356,32 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
               <h2 className="mt-3 font-display text-lg font-bold text-[#141E19]">
                 {m.competitions.emptyComps}
               </h2>
-              {!showCompForm && (
-                <button
-                  type="button"
-                  onClick={openCreateCompForm}
-                  className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#134E3A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0F3F2F]"
-                >
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  {m.competitions.newCompBtn}
-                </button>
-              )}
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                {(compCountryFilter !== 'ALL' || compRegionFilter !== 'ALL' || compOrgFilter !== 'ALL' || compSearch.trim()) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCompCountryFilter('ALL');
+                      setCompRegionFilter('ALL');
+                      setCompOrgFilter('ALL');
+                      setCompSearch('');
+                    }}
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-4 py-2 text-sm font-semibold text-[#141E19] hover:bg-[#EEF2EC]"
+                  >
+                    {orgFilterLabels.resetFilter}
+                  </button>
+                )}
+                {canPublishAnyCompetition && !showCompForm && (
+                  <button
+                    type="button"
+                    onClick={openCreateCompForm}
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#134E3A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0F3F2F]"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    {m.competitions.newCompBtn}
+                  </button>
+                )}
+              </div>
             </section>
           ) : (
             <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
@@ -4363,44 +5603,160 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                                   {lang === 'sr' ? 'Verifikovan organizator' : 'Verified Organizer'}
                                 </span>
                               )}
+                            {comp.supporterBadge && (
+                              <span className="inline-flex items-center gap-1 rounded-md bg-rose-50 border border-rose-200 px-1.5 py-0.5 text-[10px] font-bold text-rose-800">
+                                <Heart className="h-3 w-3 text-rose-600" aria-hidden="true" />
+                                {lang === 'sr' ? 'Podržao razvoj sajta' : 'Platform Supporter'}
+                              </span>
+                            )}
                           </p>
-                          {comp.eventSponsorName && (
-                            <div className="mt-1.5 inline-flex items-center gap-2 rounded-lg border border-[#D97706]/30 bg-[#FFFBEB] px-2.5 py-1 text-[11px] font-bold text-[#92400E]">
-                              {comp.eventSponsorLogoUrl ? (
-                                <img
-                                  src={comp.eventSponsorLogoUrl}
-                                  alt={comp.eventSponsorName}
-                                  className="h-5 max-w-[56px] rounded object-contain bg-white px-0.5"
-                                />
-                              ) : (
-                                <Crown className="h-3.5 w-3.5 shrink-0 text-[#B45309]" aria-hidden="true" />
-                              )}
-                              <span>Generalni sponzor: {comp.eventSponsorName}</span>
-                              {comp.eventSponsorUrl && (
-                                <a
-                                  href={
-                                    /^https?:\/\//i.test(comp.eventSponsorUrl)
-                                      ? comp.eventSponsorUrl
-                                      : `https://${comp.eventSponsorUrl}`
-                                  }
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="inline-flex items-center text-[#B45309] hover:text-[#78350F]"
-                                  aria-label={`Poseti sajt sponzora ${comp.eventSponsorName}`}
-                                >
-                                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                                </a>
-                              )}
-                            </div>
-                          )}
+                          {(() => {
+                            const gen = comp.competitionSponsors?.generalSponsor;
+                            const showGeneral = gen
+                              ? !gen.hiddenByAdmin && Boolean(gen.name)
+                              : Boolean(comp.eventSponsorName);
+                            const genName = gen?.name || comp.eventSponsorName;
+                            const genLogo = gen?.logoUrl || comp.eventSponsorLogoUrl;
+                            const genUrl = gen?.link || comp.eventSponsorUrl;
+                            const genNote = gen?.note;
+                            const visibleOthers = (
+                              comp.competitionSponsors?.otherSponsors || []
+                            ).filter((s) => !s.hiddenByAdmin && s.name.trim().length > 0);
+                            const live = comp.liveStreamLinks;
+                            const hasLiveLinks = Boolean(
+                              live?.youtube || live?.facebook || live?.tiktok
+                            );
+                            if (!showGeneral && visibleOthers.length === 0 && !hasLiveLinks) {
+                              return null;
+                            }
+                            return (
+                              <div className="mt-2 space-y-2">
+                                {showGeneral && genName && (
+                                  <div className="inline-flex flex-wrap items-center gap-2 rounded-lg border border-[#D97706]/35 bg-[#FFFBEB] px-2.5 py-1.5 text-[11px] font-bold text-[#92400E]">
+                                    {genLogo ? (
+                                      <img
+                                        src={genLogo}
+                                        alt={genName}
+                                        className="h-5 max-w-[60px] rounded object-contain bg-white px-0.5"
+                                      />
+                                    ) : (
+                                      <Crown className="h-3.5 w-3.5 shrink-0 text-[#B45309]" aria-hidden="true" />
+                                    )}
+                                    <span>
+                                      {pg.compGeneralSponsorBadge}: {genName}
+                                    </span>
+                                    {genNote && (
+                                      <span className="font-normal text-[#78350F]">· {genNote}</span>
+                                    )}
+                                    {genUrl && (
+                                      <a
+                                        href={/^https?:\/\//i.test(genUrl) ? genUrl : `https://${genUrl}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center text-[#B45309] hover:text-[#78350F]"
+                                        aria-label={genName}
+                                      >
+                                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                                      </a>
+                                    )}
+                                  </div>
+                                )}
+
+                                {visibleOthers.length > 0 && (
+                                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                                    <span className="font-semibold text-[#5C6B63]">
+                                      {pg.compOtherSponsorsBadge}:
+                                    </span>
+                                    {visibleOthers.map((sp) => {
+                                      const content = (
+                                        <span className="inline-flex items-center gap-1.5 rounded-md border border-[#DDE3DA] bg-[#F7F8F5] px-2 py-0.5 font-medium text-[#141E19]">
+                                          {sp.logoUrl && (
+                                            <img
+                                              src={sp.logoUrl}
+                                              alt={sp.name}
+                                              className="h-4 max-w-[40px] object-contain"
+                                            />
+                                          )}
+                                          <span>{sp.name}</span>
+                                        </span>
+                                      );
+                                      return sp.link ? (
+                                        <a
+                                          key={sp.id}
+                                          href={
+                                            /^https?:\/\//i.test(sp.link)
+                                              ? sp.link
+                                              : `https://${sp.link}`
+                                          }
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="hover:opacity-80"
+                                        >
+                                          {content}
+                                        </a>
+                                      ) : (
+                                        <React.Fragment key={sp.id}>{content}</React.Fragment>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+
+                                {hasLiveLinks && live && (
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {live.youtube && (
+                                      <a
+                                        href={/^https?:\/\//i.test(live.youtube) ? live.youtube : `https://${live.youtube}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-bold text-red-800 hover:bg-red-100"
+                                      >
+                                        <Video className="h-3 w-3" aria-hidden="true" />
+                                        YouTube Live
+                                      </a>
+                                    )}
+                                    {live.facebook && (
+                                      <a
+                                        href={/^https?:\/\//i.test(live.facebook) ? live.facebook : `https://${live.facebook}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-800 hover:bg-blue-100"
+                                      >
+                                        <Video className="h-3 w-3" aria-hidden="true" />
+                                        Facebook Live
+                                      </a>
+                                    )}
+                                    {live.tiktok && (
+                                      <a
+                                        href={/^https?:\/\//i.test(live.tiktok) ? live.tiktok : `https://${live.tiktok}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1 rounded-lg border border-[#DDE3DA] bg-[#F7F8F5] px-2.5 py-1 text-[11px] font-bold text-[#141E19] hover:bg-[#EEF2EC]"
+                                      >
+                                        <Video className="h-3 w-3" aria-hidden="true" />
+                                        TikTok Live
+                                      </a>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </div>
 
                         <div className="shrink-0 text-right">
                           <div className="inline-flex items-center gap-1 text-xs font-semibold text-[#134E3A] tabular-nums">
                             <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
                             {comp.eventDate}
-                            {comp.startTime ? ` · ${comp.startTime}` : ''}
                           </div>
+                          {(comp.gatheringTime || comp.startTime) && (
+                            <div className="mt-0.5 text-[11px] font-semibold text-[#134E3A] tabular-nums">
+                              {comp.gatheringTime
+                                ? `${lang === 'sr' ? 'Skup' : 'Gathering'} ${comp.gatheringTime}`
+                                : ''}
+                              {comp.gatheringTime && comp.startTime ? ' · ' : ''}
+                              {comp.startTime ? `Start ${comp.startTime}` : ''}
+                            </div>
+                          )}
                           {(() => {
                             const durLabel = formatDurationBadge(comp);
                             if (!durLabel) return null;
@@ -4921,6 +6277,19 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                           {lang === 'sr' ? 'Pozivnica / Diploma' : 'Invite / Diploma'}
                         </button>
 
+                        <button
+                          type="button"
+                          onClick={() => void handleShareCompetition(comp)}
+                          className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-white px-3 py-2 text-xs font-semibold text-[#134E3A] hover:bg-[#EEF2EC] whitespace-nowrap"
+                        >
+                          {sharedCompId === comp.id ? (
+                            <Check className="h-3.5 w-3.5 text-[#134E3A]" aria-hidden="true" />
+                          ) : (
+                            <Share2 className="h-3.5 w-3.5 text-[#134E3A]" aria-hidden="true" />
+                          )}
+                          {sharedCompId === comp.id ? pg.compShareCopied : pg.compShareBtn}
+                        </button>
+
                         <a
                           href={
                             comp.lat !== undefined && comp.lng !== undefined
@@ -4966,10 +6335,10 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                               }`}
                             >
                               <Radio className="h-3.5 w-3.5" aria-hidden="true" />
-                              {isLiveNow
-                                ? `Uživo sa vode${livePublicCount > 0 ? ` (${livePublicCount})` : ''}`
-                                : canManage || isActiveReferee
-                                  ? `Live centar / Sudije${livePublicCount > 0 ? ` (${livePublicCount})` : ''}`
+                              {canManage || isActiveReferee
+                                ? `Kontrolna soba / Sudije${livePublicCount > 0 ? ` (${livePublicCount})` : ''}`
+                                : isLiveNow
+                                  ? `Uživo sa vode${livePublicCount > 0 ? ` (${livePublicCount})` : ''}`
                                   : `Tok takmičenja (${livePublicCount})`}
                             </button>
                           )}
@@ -5201,7 +6570,23 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
       {/* ==================== TAB 2: COMMERCIAL LAKES & RIVERS ==================== */}
       {subTab === 'waters' && (
         <div className="space-y-6">
-          {showWaterForm && (
+          {onUpdateWaterReservationStatus &&
+            onDeleteWaterReservation &&
+            onMarkWaterFeedbackRead &&
+            onDeleteWaterPrivateFeedback && (
+              <WaterReservationsInboxPanel
+                lang={lang}
+                currentUserId={currentUserId}
+                reservations={waterReservations}
+                privateFeedback={waterPrivateFeedback}
+                onUpdateReservationStatus={onUpdateWaterReservationStatus}
+                onDeleteReservation={onDeleteWaterReservation}
+                onMarkFeedbackRead={onMarkWaterFeedbackRead}
+                onDeleteFeedback={onDeleteWaterPrivateFeedback}
+              />
+            )}
+
+          {canPublishWater && showWaterForm && (
             <section className="rounded-2xl border border-[#134E3A]/30 bg-white p-5 sm:p-6 shadow-xs">
               <div className="flex items-center justify-between gap-3 border-b border-[#DDE3DA] pb-3">
                 <h2 className="font-display text-lg font-bold text-[#141E19]">
@@ -5222,6 +6607,43 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
 
               <form onSubmit={handleWaterSubmit} className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <div className="space-y-4">
+                  {!editingWater && (eligibleWaterOrgs.length > 0 || canBypassOrgLock) && (
+                    <div>
+                      <label
+                        htmlFor="w-org-select"
+                        className="block text-xs font-semibold uppercase tracking-wider text-[#5C6B63]"
+                      >
+                        Registrovana organizacija domaćin {canBypassOrgLock ? '(opciono)' : '*'}
+                      </label>
+                      <select
+                        id="w-org-select"
+                        required={!canBypassOrgLock}
+                        value={waterOrgId}
+                        onChange={(e) => {
+                          const id = e.target.value;
+                          setWaterOrgId(id);
+                          const found = eligibleWaterOrgs.find((o) => o.id === id);
+                          if (found) {
+                            if (found.countryCode) setWaterCountryCode(found.countryCode);
+                            if (found.city && !waterCity) setWaterCity(found.city);
+                            if (found.waterName && !waterName) setWaterName(found.waterName);
+                          }
+                        }}
+                        className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 py-2 text-sm font-semibold text-[#141E19]"
+                      >
+                        {canBypassOrgLock && (
+                          <option value="">
+                            {isPresentationMode ? 'Demo prezentacija' : 'Admin — direktna objava'}
+                          </option>
+                        )}
+                        {eligibleWaterOrgs.map((o) => (
+                          <option key={o.id} value={o.id}>
+                            {o.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div>
                       <label
@@ -5243,6 +6665,7 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                         ))}
                       </select>
                     </div>
+                    {isMultiCountry && (
                     <div>
                       <label
                         htmlFor="w-country"
@@ -5256,13 +6679,14 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                         onChange={(e) => setWaterCountryCode(e.target.value)}
                         className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 py-2 text-sm font-semibold text-[#141E19]"
                       >
-                        {EUROPEAN_COUNTRIES.map((cItem) => (
+                        {enabledCountries.map((cItem) => (
                           <option key={cItem.code} value={cItem.code}>
                             {cItem.names[lang] || cItem.names.en}
                           </option>
                         ))}
                       </select>
                     </div>
+                    )}
                     <div>
                       <label
                         htmlFor="w-city"
@@ -5280,6 +6704,30 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                         className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3.5 py-2 text-sm text-[#141E19]"
                       />
                     </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="w-region"
+                      className="block text-xs font-semibold uppercase tracking-wider text-[#5C6B63]"
+                    >
+                      {lang === 'sr' ? 'Region (opciono — olakšava pretragu po blizini)' : 'Region (optional)'}
+                    </label>
+                    <select
+                      id="w-region"
+                      value={waterRegion}
+                      onChange={(e) => setWaterRegion(e.target.value)}
+                      className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3.5 py-2 text-sm text-[#141E19]"
+                    >
+                      <option value="">
+                        {lang === 'sr' ? 'Automatski po gradu / bez regiona' : 'Auto by city / none'}
+                      </option>
+                      {getRegionsForCountry(waterCountryCode).map((r) => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   <div>
@@ -5453,6 +6901,173 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                   </div>
                 </div>
 
+                {/* STRUCTURED AMENITIES, FISHING SPECS & HOST TIPS */}
+                <div className="lg:col-span-2 rounded-2xl border border-[#134E3A]/20 bg-[#F7FAF8] p-4 space-y-4">
+                  <div className="space-y-2">
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#134E3A]">
+                        {lang === 'sr'
+                          ? 'Sadržaji i usluge na vodi (štikliraj jednim klikom šta nudite)'
+                          : 'Lake Amenities & Services (click to toggle)'}
+                      </p>
+                      <p className="text-[11px] text-[#5C6B63]">
+                        {lang === 'sr'
+                          ? 'Ribolovci mogu direktno da filtriraju jezera po smeštaju, restoranu, čamcu, opremi, noćnom pecanju i savetima.'
+                          : 'Anglers can filter lakes directly by accommodation, restaurant, boat, gear rental, night fishing, and tips.'}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {waterAmenityCatalog.map((item) => {
+                        const active = waterAmenities.includes(item.key);
+                        return (
+                          <button
+                            key={item.key}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => toggleWaterFormAmenity(item.key)}
+                            className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors cursor-pointer ${
+                              active
+                                ? 'border-[#134E3A] bg-[#134E3A] text-white'
+                                : 'border-[#DDE3DA] bg-white text-[#141E19] hover:border-[#134E3A]'
+                            }`}
+                          >
+                            {active ? (
+                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            ) : (
+                              <Plus className="h-3.5 w-3.5 text-[#134E3A]" aria-hidden="true" />
+                            )}
+                            <span>{item.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 border-t border-[#DDE3DA] pt-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <div>
+                      <label htmlFor="w-regime" className="block text-[11px] font-bold uppercase tracking-wider text-[#5C6B63]">
+                        {lang === 'sr' ? 'Režim vode' : 'Fishing Regime'}
+                      </label>
+                      <select
+                        id="w-regime"
+                        value={waterRegime}
+                        onChange={(e) => setWaterRegime(e.target.value as '' | CommercialWaterRegime)}
+                        className="mt-1 min-h-[40px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-xs font-semibold text-[#141E19]"
+                      >
+                        <option value="">{lang === 'sr' ? '— Nije navedeno —' : '— Not specified —'}</option>
+                        <option value="uhvati_i_pusti">{waterRegimeLabel('uhvati_i_pusti')}</option>
+                        <option value="otkup_nosenje">{waterRegimeLabel('otkup_nosenje')}</option>
+                        <option value="kombinovano">{waterRegimeLabel('kombinovano')}</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="w-pegs" className="block text-[11px] font-bold uppercase tracking-wider text-[#5C6B63]">
+                        {lang === 'sr' ? 'Broj pozicija / boksova' : 'Number of Pegs'}
+                      </label>
+                      <input
+                        id="w-pegs"
+                        type="number"
+                        min={1}
+                        max={500}
+                        value={waterPegCount}
+                        onChange={(e) => setWaterPegCount(e.target.value)}
+                        placeholder="npr. 18"
+                        className="mt-1 min-h-[40px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-xs tabular-nums text-[#141E19]"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="w-rods" className="block text-[11px] font-bold uppercase tracking-wider text-[#5C6B63]">
+                        {lang === 'sr' ? 'Maks. broj štapova' : 'Max Rods'}
+                      </label>
+                      <input
+                        id="w-rods"
+                        type="number"
+                        min={1}
+                        max={10}
+                        value={waterMaxRods}
+                        onChange={(e) => setWaterMaxRods(e.target.value)}
+                        placeholder="npr. 3"
+                        className="mt-1 min-h-[40px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-xs tabular-nums text-[#141E19]"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="w-record" className="block text-[11px] font-bold uppercase tracking-wider text-[#5C6B63]">
+                        {lang === 'sr' ? 'Rekord jezera (opc.)' : 'Lake Record (opt.)'}
+                      </label>
+                      <input
+                        id="w-record"
+                        type="text"
+                        maxLength={80}
+                        value={waterLakeRecord}
+                        onChange={(e) => setWaterLakeRecord(e.target.value)}
+                        placeholder={lang === 'sr' ? 'npr. Šaran 24.5 kg' : 'e.g. Carp 24.5 kg'}
+                        className="mt-1 min-h-[40px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-xs text-[#141E19]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                    <div>
+                      <label htmlFor="w-mandatory" className="block text-[11px] font-bold uppercase tracking-wider text-[#5C6B63]">
+                        {lang === 'sr' ? 'Obavezna oprema (opc.)' : 'Mandatory Gear (opt.)'}
+                      </label>
+                      <input
+                        id="w-mandatory"
+                        type="text"
+                        maxLength={200}
+                        value={waterMandatoryGear}
+                        onChange={(e) => setWaterMandatoryGear(e.target.value)}
+                        placeholder={
+                          lang === 'sr'
+                            ? 'npr. Dušek/kadica, antiseptik, veliki meredov, udice bez kontrakuke'
+                            : 'e.g. Unhooking mat, carp care, barbless hooks'
+                        }
+                        className="mt-1 min-h-[40px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-xs text-[#141E19]"
+                      />
+                      <label className="mt-2.5 inline-flex items-center gap-2 text-xs font-semibold text-[#141E19] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={waterReservationRequired}
+                          onChange={(e) => setWaterReservationRequired(e.target.checked)}
+                          className="h-4 w-4 rounded border-[#DDE3DA] text-[#134E3A] focus:ring-[#134E3A]"
+                        />
+                        <span>
+                          {lang === 'sr'
+                            ? 'Obavezna rezervacija pozicije unapred'
+                            : 'Advance peg reservation required'}
+                        </span>
+                      </label>
+                    </div>
+
+                    <div>
+                      <label htmlFor="w-tips" className="block text-[11px] font-bold uppercase tracking-wider text-[#134E3A]">
+                        {lang === 'sr'
+                          ? 'Saveti domaćina za pecanje na ovoj vodi (opc.)'
+                          : 'Host Fishing Tips for this Water (opt.)'}
+                      </label>
+                      <textarea
+                        id="w-tips"
+                        rows={3}
+                        maxLength={400}
+                        value={waterHostTips}
+                        onChange={(e) => setWaterHostTips(e.target.value)}
+                        placeholder={
+                          lang === 'sr'
+                            ? 'npr. Koje pozicije rade, dubine, na koje boile/pelete riba trenutno najbolje uzima, cene smeštaja ili čamca...'
+                            : 'e.g. Productive pegs, depths, best current baits, cabin/boat rental rates...'
+                        }
+                        className="mt-1 w-full rounded-xl border border-[#DDE3DA] bg-white px-3 py-2 text-xs text-[#141E19]"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <WaterPublishLegalBox
+                  lang={lang}
+                  accepted={waterLegalAccepted}
+                  onChange={setWaterLegalAccepted}
+                />
+
                 {waterFormError && (
                   <div className="lg:col-span-2 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-3 text-xs font-semibold text-[#991B1B]">
                     {waterFormError}
@@ -5472,7 +7087,7 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                   </button>
                   <button
                     type="submit"
-                    disabled={waterSubmitting || waterPhotoBusy}
+                    disabled={waterSubmitting || waterPhotoBusy || !waterLegalAccepted}
                     className="min-h-[44px] rounded-xl bg-[#134E3A] px-5 py-2 text-sm font-semibold text-white hover:bg-[#0F3F2F] disabled:opacity-60"
                   >
                     {waterSubmitting
@@ -5506,20 +7121,105 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                 ))}
               </div>
 
-              <div className="inline-flex items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-2.5">
-                <Globe2 className="h-4 w-4 text-[#134E3A] shrink-0" aria-hidden="true" />
+              {isMultiCountry && (
+                <div className="inline-flex items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-2.5">
+                  <Globe2 className="h-4 w-4 text-[#134E3A] shrink-0" aria-hidden="true" />
+                  <select
+                    aria-label={m.competitions.countryFilterLabel}
+                    value={waterCountryFilter}
+                    onChange={(e) => {
+                      const nextCountry = e.target.value;
+                      setWaterCountryFilter(nextCountry);
+                      setWaterRegionFilter('ALL');
+                      if (nextCountry !== 'ALL' && waterOrgFilter !== 'ALL') {
+                        const currentOrg = registeredOrgOptions.find((o) => o.key === waterOrgFilter);
+                        if (!currentOrg || currentOrg.countryCode !== nextCountry) {
+                          setWaterOrgFilter('ALL');
+                        }
+                      }
+                    }}
+                    className="min-h-[40px] bg-transparent py-1 pr-1 text-xs font-semibold text-[#141E19] focus:outline-none"
+                  >
+                    <option value="ALL">{m.competitions.allCountriesOption}</option>
+                    {sortedCountriesForFilter.map((cItem) => {
+                      const cnt = orgCountByCountry[cItem.code] || 0;
+                      return (
+                        <option key={cItem.code} value={cItem.code}>
+                          {cItem.names[lang] || cItem.names.en} ({cItem.code})
+                          {cnt > 0 ? ` · ${cnt}` : ''}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              )}
+
+              <RegionFilterBar
+                countryCode={waterCountryFilter !== 'ALL' ? waterCountryFilter : activeCountryCode}
+                enabledCountryCodes={enabledCountries.map((c) => c.code)}
+                regionFilter={waterRegionFilter}
+                onChangeRegionFilter={setWaterRegionFilter}
+                myRegion={myRegion}
+                onChangeMyRegion={onChangeMyRegion}
+                isSr={lang === 'sr'}
+              />
+
+              <div className="inline-flex items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-2.5 max-w-full sm:max-w-[300px]">
+                <Building2 className="h-4 w-4 text-[#134E3A] shrink-0" aria-hidden="true" />
                 <select
-                  aria-label={m.competitions.countryFilterLabel}
-                  value={waterCountryFilter}
-                  onChange={(e) => setWaterCountryFilter(e.target.value)}
-                  className="min-h-[40px] bg-transparent py-1 pr-1 text-xs font-semibold text-[#141E19] focus:outline-none"
+                  aria-label={orgFilterLabels.ariaLabel}
+                  value={waterOrgFilter}
+                  onChange={(e) => {
+                    const nextKey = e.target.value;
+                    setWaterOrgFilter(nextKey);
+                    if (nextKey !== 'ALL' && waterCountryFilter === 'ALL') {
+                      const chosen = registeredOrgOptions.find((o) => o.key === nextKey);
+                      if (chosen) setWaterCountryFilter(chosen.countryCode);
+                    }
+                  }}
+                  className="min-h-[40px] w-full truncate bg-transparent py-1 pr-1 text-xs font-semibold text-[#141E19] focus:outline-none"
                 >
-                  <option value="ALL">{m.competitions.allCountriesOption}</option>
-                  {EUROPEAN_COUNTRIES.map((cItem) => (
-                    <option key={cItem.code} value={cItem.code}>
-                      {cItem.names[lang] || cItem.names.en} ({cItem.code})
-                    </option>
-                  ))}
+                  <option value="ALL">
+                    {waterOrgDropdownData.filtered.length === 0 && waterCountryFilter !== 'ALL'
+                      ? orgFilterLabels.noOrgsInCountry
+                      : `${orgFilterLabels.allOrgs} (${waterOrgDropdownData.filtered.length})`}
+                  </option>
+                  {waterCountryFilter === 'ALL'
+                    ? waterOrgDropdownData.groups.map((grp) => (
+                        <optgroup
+                          key={grp.countryCode}
+                          label={`${grp.countryName} (${grp.countryCode})`}
+                        >
+                          {grp.items.map((org) => {
+                            const kindLbl =
+                              org.kind === 'fed'
+                                ? orgFilterLabels.kindFed
+                                : org.kind === 'assoc'
+                                  ? orgFilterLabels.kindAssoc
+                                  : orgFilterLabels.kindComm;
+                            return (
+                              <option key={org.key} value={org.key}>
+                                {org.name}
+                                {org.city ? ` — ${org.city}` : ''} [{kindLbl}]
+                              </option>
+                            );
+                          })}
+                        </optgroup>
+                      ))
+                    : waterOrgDropdownData.filtered.map((org) => {
+                        const kindLbl =
+                          org.kind === 'fed'
+                            ? orgFilterLabels.kindFed
+                            : org.kind === 'assoc'
+                              ? orgFilterLabels.kindAssoc
+                              : orgFilterLabels.kindComm;
+                        return (
+                          <option key={org.key} value={org.key}>
+                            {org.name}
+                            {org.city ? ` — ${org.city}` : ''} [{kindLbl}]
+                          </option>
+                        );
+                      })}
                 </select>
               </div>
             </div>
@@ -5539,6 +7239,78 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
             </div>
           </section>
 
+          {/* Quick Amenity & Regime Filter Strip for Commercial Waters */}
+          <section className="rounded-2xl border border-[#DDE3DA] bg-white px-4 py-3 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#5C6B63]">
+                {lang === 'sr'
+                  ? 'Brzi filteri sadržaja i usluga na vodi:'
+                  : 'Quick filter by lake amenities:'}
+              </span>
+              {(waterAmenityFilters.length > 0 || waterRegimeFilter !== 'sve') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWaterAmenityFilters([]);
+                    setWaterRegimeFilter('sve');
+                  }}
+                  className="text-[11px] font-bold text-[#991B1B] hover:underline cursor-pointer"
+                >
+                  {lang === 'sr' ? 'Poništi filtere sadržaja' : 'Clear amenity filters'}
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  'smestaj',
+                  'restoran',
+                  'camac',
+                  'iznajmljivanje_opreme',
+                  'prodaja_mamaca',
+                  'saveti_domacina',
+                  'nocno_pecanje',
+                  'parking_pozicija',
+                  'toalet_tus',
+                  'struja_pozicija',
+                  'kamp_rostilj',
+                  'za_porodice',
+                ] as CommercialWaterAmenity[]
+              ).map((key) => {
+                const active = waterAmenityFilters.includes(key);
+                const lbl = waterAmenityLabelMap.get(key) || key;
+                return (
+                  <button
+                    key={`flt-${key}`}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => toggleWaterFilterAmenity(key)}
+                    className={`inline-flex min-h-[32px] items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                      active
+                        ? 'border-[#134E3A] bg-[#134E3A] text-white'
+                        : 'border-[#DDE3DA] bg-[#F7F8F5] text-[#36443D] hover:border-[#134E3A]'
+                    }`}
+                  >
+                    {active && <Check className="h-3 w-3" aria-hidden="true" />}
+                    <span>{lbl}</span>
+                  </button>
+                );
+              })}
+
+              <select
+                aria-label={lang === 'sr' ? 'Filter režima vode' : 'Filter fishing regime'}
+                value={waterRegimeFilter}
+                onChange={(e) => setWaterRegimeFilter(e.target.value as 'sve' | CommercialWaterRegime)}
+                className="min-h-[32px] rounded-lg border border-[#DDE3DA] bg-[#F7F8F5] px-2.5 text-[11px] font-semibold text-[#141E19]"
+              >
+                <option value="sve">{lang === 'sr' ? 'Svi režimi (C&R / otkup)' : 'All regimes'}</option>
+                <option value="uhvati_i_pusti">{waterRegimeLabel('uhvati_i_pusti')}</option>
+                <option value="otkup_nosenje">{waterRegimeLabel('otkup_nosenje')}</option>
+                <option value="kombinovano">{waterRegimeLabel('kombinovano')}</option>
+              </select>
+            </div>
+          </section>
+
           {/* Waters Grid */}
           {filteredWaters.length === 0 ? (
             <section className="rounded-2xl border border-dashed border-[#DDE3DA] bg-white p-10 text-center">
@@ -5546,19 +7318,42 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
               <h2 className="mt-3 font-display text-lg font-bold text-[#141E19]">
                 {m.competitions.emptyWaters}
               </h2>
-              {!showWaterForm && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    resetWaterForm();
-                    setShowWaterForm(true);
-                  }}
-                  className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#134E3A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0F3F2F]"
-                >
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  {m.competitions.newWaterBtn}
-                </button>
-              )}
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                {(waterCountryFilter !== 'ALL' ||
+                  waterRegionFilter !== 'ALL' ||
+                  waterOrgFilter !== 'ALL' ||
+                  waterAmenityFilters.length > 0 ||
+                  waterRegimeFilter !== 'sve' ||
+                  waterSearch.trim()) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWaterCountryFilter('ALL');
+                      setWaterRegionFilter('ALL');
+                      setWaterOrgFilter('ALL');
+                      setWaterAmenityFilters([]);
+                      setWaterRegimeFilter('sve');
+                      setWaterSearch('');
+                    }}
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-4 py-2 text-sm font-semibold text-[#141E19] hover:bg-[#EEF2EC]"
+                  >
+                    {orgFilterLabels.resetFilter}
+                  </button>
+                )}
+                {canPublishWater && !showWaterForm && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetWaterForm();
+                      setShowWaterForm(true);
+                    }}
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#134E3A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0F3F2F]"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    {m.competitions.newWaterBtn}
+                  </button>
+                )}
+              </div>
             </section>
           ) : (
             <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -5568,6 +7363,8 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                     (!currentUserId && w.ownerId === 'local')
                 );
                 const canManage = isOwner || isAdmin;
+                const isPromoted = isWaterPromoActive(w);
+                const isFocused = focusedWaterId === w.id;
                 const telHref = `tel:${w.phone.replace(/[^+\d]/g, '')}`;
                 const countryDisplay =
                   getLocalizedCountryName(w.countryCode, lang) ||
@@ -5577,10 +7374,30 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                 return (
                   <article
                     key={w.id}
-                    className={`flex flex-col overflow-hidden rounded-2xl border bg-white shadow-xs ${
-                      w.isActive ? 'border-[#DDE3DA]' : 'border-[#D97706]/50 opacity-85'
+                    id={`water-card-${w.id}`}
+                    className={`flex flex-col overflow-hidden rounded-2xl border bg-white shadow-xs transition-all ${
+                      isFocused
+                        ? 'border-[#D97706] ring-2 ring-[#F59E0B] shadow-md'
+                        : isPromoted
+                          ? 'border-[#134E3A]/35'
+                          : w.isActive
+                            ? 'border-[#DDE3DA]'
+                            : 'border-[#D97706]/50 opacity-85'
                     }`}
                   >
+                    {isPromoted && (
+                      <div className="flex items-center justify-between gap-2 border-b border-[#FDE68A] bg-[#FFFBEB] px-3.5 py-1.5 text-[11px]">
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-[#92400E] truncate">
+                          <Crown className="h-3.5 w-3.5 shrink-0 text-[#D97706]" aria-hidden="true" />
+                          <span className="truncate">
+                            {lang === 'sr'
+                              ? 'Odmor za dušu · Preporučena voda'
+                              : 'Soul Retreat · Featured water'}
+                            {w.promoBannerTagline ? ` — ${w.promoBannerTagline}` : ''}
+                          </span>
+                        </span>
+                      </div>
+                    )}
                     <div className="relative h-44 w-full overflow-hidden bg-[#EEF2EC]">
                       {w.photoDataUrl ? (
                         <button
@@ -5631,12 +7448,67 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                         </p>
                       </div>
 
+                      {/* Quick Fishing Specs Strip */}
+                      {(w.fishingRegime || w.pegCount || w.maxRods || w.lakeRecord || w.reservationRequired) && (
+                        <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
+                          {w.fishingRegime && (
+                            <span className="rounded-lg border border-[#134E3A]/25 bg-[#EEF2EC] px-2 py-0.5 text-[#134E3A]">
+                              {waterRegimeLabel(w.fishingRegime)}
+                            </span>
+                          )}
+                          {typeof w.pegCount === 'number' && (
+                            <span className="rounded-lg border border-[#DDE3DA] bg-[#F7F8F5] px-2 py-0.5 text-[#36443D] tabular-nums">
+                              {w.pegCount} {lang === 'sr' ? 'pozicija' : 'pegs'}
+                            </span>
+                          )}
+                          {typeof w.maxRods === 'number' && (
+                            <span className="rounded-lg border border-[#DDE3DA] bg-[#F7F8F5] px-2 py-0.5 text-[#36443D] tabular-nums">
+                              {lang === 'sr' ? `Maks. ${w.maxRods} štapa` : `Max ${w.maxRods} rods`}
+                            </span>
+                          )}
+                          {w.lakeRecord && (
+                            <span className="inline-flex items-center gap-1 rounded-lg border border-[#B45309]/30 bg-[#FFFBEB] px-2 py-0.5 text-[#92400E]">
+                              <Trophy className="h-3 w-3" aria-hidden="true" />
+                              {w.lakeRecord}
+                            </span>
+                          )}
+                          {w.reservationRequired && (
+                            <span className="rounded-lg border border-[#0284C7]/30 bg-[#F0F9FF] px-2 py-0.5 text-[#0369A1]">
+                              {lang === 'sr' ? 'Obavezna rezervacija' : 'Reservation required'}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Amenities Badges */}
+                      {Array.isArray(w.amenities) && w.amenities.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {w.amenities.map((am) => (
+                            <span
+                              key={`${w.id}-am-${am}`}
+                              className="inline-flex items-center gap-1 rounded-md border border-[#16A34A]/25 bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-semibold text-[#166534]"
+                            >
+                              <Check className="h-3 w-3 text-[#16A34A]" aria-hidden="true" />
+                              {waterAmenityLabelMap.get(am) || am}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
                       <div className="rounded-xl border border-[#EEF2EC] bg-[#F7F8F5] p-3 text-xs space-y-1.5">
                         <p className="text-[#141E19]">
                           <strong className="text-[#134E3A]">{m.competitions.speciesLabel}:</strong>{' '}
                           {w.fishSpecies}
                         </p>
                         <p className="whitespace-pre-line text-[#36443D]">{w.rulesAndConditions}</p>
+                        {w.mandatoryGear && (
+                          <p className="text-[#36443D]">
+                            <strong className="text-[#141E19]">
+                              {lang === 'sr' ? 'Obavezna oprema:' : 'Mandatory gear:'}
+                            </strong>{' '}
+                            {w.mandatoryGear}
+                          </p>
+                        )}
                         {w.facilities && (
                           <p className="text-[#5C6B63]">
                             <strong>{m.competitions.facilitiesLabel}:</strong> {w.facilities}
@@ -5644,13 +7516,195 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                         )}
                       </div>
 
+                      {w.hostTips && (
+                        <div className="rounded-xl border border-[#B45309]/25 bg-[#FFFBEB] px-3 py-2.5 text-xs text-[#78350F] space-y-0.5">
+                          <p className="flex items-center gap-1.5 font-bold text-[#92400E]">
+                            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                            {lang === 'sr' ? 'Savet domaćina vode' : 'Host Fishing Tip'}
+                          </p>
+                          <p className="whitespace-pre-line leading-relaxed">{w.hostTips}</p>
+                        </div>
+                      )}
+
+                      {(() => {
+                        const waterApprovedCams = waterCameras.filter(
+                          (cam) =>
+                            cam.approvalStatus === 'approved' &&
+                            cam.isPublic !== false &&
+                            (cam.waterId === w.id ||
+                              cam.waterName.trim().toLowerCase() === w.name.trim().toLowerCase())
+                        );
+                        if (waterApprovedCams.length === 0 && !(canManage && onSubmitWaterCamera)) {
+                          return null;
+                        }
+                        return (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {waterApprovedCams.map((cam) => (
+                              <button
+                                key={cam.id}
+                                type="button"
+                                onClick={() =>
+                                  setActiveCameraViewer({ kind: 'public', camera: cam })
+                                }
+                                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#0284C7] px-3 text-xs font-semibold text-white hover:bg-[#0369A1]"
+                              >
+                                <Video className="h-3.5 w-3.5" aria-hidden="true" />
+                                {waterApprovedCams.length > 1
+                                  ? `${lang === 'sr' ? 'Uživo' : 'Live'}: ${cam.cameraLabel}`
+                                  : lang === 'sr'
+                                    ? 'Kamera uživo'
+                                    : 'Live Camera'}
+                              </button>
+                            ))}
+                            {canManage && onSubmitWaterCamera && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCamModalWater(w);
+                                  setRevirCamLabel('');
+                                  setRevirCamUrl('');
+                                  setRevirCamMode('youtube_live');
+                                  setRevirCamDesc('');
+                                  setRevirCamDecl(false);
+                                  setRevirCamError(null);
+                                }}
+                                className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#BAE6FD] bg-[#F0F9FF] px-2.5 text-[11px] font-semibold text-[#0369A1] hover:bg-[#E0F2FE]"
+                              >
+                                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                                {lang === 'sr' ? 'Dodaj kameru revira' : 'Add Water Camera'}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })()}
+
+                      {/* Reviews, Private Host Feedback & Report Actions */}
+                      {(() => {
+                        const wReviews = waterReviewsByWater[w.id] || [];
+                        const avgScore =
+                          wReviews.length > 0
+                            ? (
+                                wReviews.reduce((acc, r) => acc + r.rating, 0) / wReviews.length
+                              ).toFixed(1)
+                            : null;
+                        return (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                            {onSaveWaterReview && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (onLoadWaterReviews) void onLoadWaterReviews(w.id);
+                                  setReviewsModalState({ water: w, tab: 'public' });
+                                }}
+                                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#F59E0B]/40 bg-[#FFFBEB] px-2.5 text-[11px] font-bold text-[#92400E] hover:bg-[#FEF3C7]"
+                              >
+                                <Star className="h-3.5 w-3.5 fill-[#F59E0B] text-[#D97706]" aria-hidden="true" />
+                                {avgScore
+                                  ? `${avgScore} (${wReviews.length})`
+                                  : lang === 'sr'
+                                    ? 'Utisci i ocene'
+                                    : 'Reviews'}
+                              </button>
+                            )}
+                            {onSendWaterPrivateFeedback && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (onLoadWaterReviews) void onLoadWaterReviews(w.id);
+                                  setReviewsModalState({ water: w, tab: 'private' });
+                                }}
+                                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#BAE6FD] bg-[#F0F9FF] px-2.5 text-[11px] font-bold text-[#0369A1] hover:bg-[#E0F2FE]"
+                                title={
+                                  lang === 'sr'
+                                    ? 'Vidi isključivo podnosilac oglasa'
+                                    : 'Visible only to lake listing owner'
+                                }
+                              >
+                                <Lock className="h-3 w-3" aria-hidden="true" />
+                                {lang === 'sr' ? 'Privatno domaćinu' : 'Private to host'}
+                              </button>
+                            )}
+                            {!isOwner && w.ownerId !== 'local' && onReportCommercialWater && (
+                              <button
+                                type="button"
+                                onClick={() => setReportModalWater(w)}
+                                className="ml-auto inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#DDE3DA] bg-white px-2 text-[11px] font-semibold text-[#5C6B63] hover:border-[#FCA5A5] hover:text-[#991B1B]"
+                                title={lang === 'sr' ? 'Prijavi sporan oglas' : 'Report listing'}
+                              >
+                                <Flag className="h-3 w-3" aria-hidden="true" />
+                                {lang === 'sr' ? 'Prijavi' : 'Report'}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })()}
+
+                      {canManage && (onRequestWaterPromo || (isAdmin && onSetWaterPromo)) && (
+                        <div className="flex items-center justify-between gap-2 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 py-2 text-[11px]">
+                          <div className="min-w-0">
+                            <p className="font-semibold text-[#141E19] truncate">
+                              {isPromoted
+                                ? lang === 'sr'
+                                  ? `Promocija u Malim oglasima aktivna${w.promoBannerExpiresAtIso ? ` do ${formatPromoExpiry(w.promoBannerExpiresAtIso, lang)}` : ''}`
+                                  : `Classifieds promo active${w.promoBannerExpiresAtIso ? ` until ${formatPromoExpiry(w.promoBannerExpiresAtIso, lang)}` : ''}`
+                                : w.promoBannerRequested
+                                  ? lang === 'sr'
+                                    ? 'Zahtev za promociju na čekanju'
+                                    : 'Promo request pending'
+                                  : lang === 'sr'
+                                    ? 'Diskretna promocija u Malim oglasima'
+                                    : 'Discreet promo in Classifieds'}
+                            </p>
+                            {(isPromoted || (w.promoBannerClicks || 0) > 0) && (
+                              <p className="text-[11px] text-[#5C6B63] tabular-nums">
+                                {lang === 'sr'
+                                  ? `Klikovi iz trake „Odmor za dušu“: ${w.promoBannerClicks || 0}`
+                                  : `Clicks from Classifieds strip: ${w.promoBannerClicks || 0}`}
+                              </p>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setPromoModalWater(w)}
+                            className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-lg border border-[#134E3A]/30 bg-white px-2.5 text-[11px] font-semibold text-[#134E3A] hover:bg-[#EEF2EC]"
+                          >
+                            <Megaphone className="h-3.5 w-3.5" aria-hidden="true" />
+                            {isAdmin
+                              ? lang === 'sr'
+                                ? 'Podesi'
+                                : 'Manage'
+                              : isPromoted
+                                ? lang === 'sr'
+                                  ? 'Detalji'
+                                  : 'Details'
+                                : lang === 'sr'
+                                  ? 'Promoviši'
+                                  : 'Promote'}
+                          </button>
+                        </div>
+                      )}
+
                       <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-[#DDE3DA] pt-3">
+                        {onCreateWaterReservation && (
+                          <button
+                            type="button"
+                            onClick={() => setReservationModalWater(w)}
+                            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#134E3A] px-3 py-2 text-xs font-semibold text-white hover:bg-[#0F3F2F]"
+                          >
+                            <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                            {lang === 'sr' ? 'Rezerviši poziciju' : 'Book Peg'}
+                          </button>
+                        )}
                         <a
                           href={telHref}
-                          className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#134E3A] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#0F3F2F] tabular-nums"
+                          className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold tabular-nums ${
+                            onCreateWaterReservation
+                              ? 'border border-[#134E3A]/35 bg-[#EEF2EC] text-[#134E3A] hover:bg-[#E2EAE0]'
+                              : 'flex-1 bg-[#134E3A] text-white hover:bg-[#0F3F2F]'
+                          }`}
                         >
                           <Phone className="h-3.5 w-3.5" aria-hidden="true" />
-                          {ui.reservationsPrefix}: {w.phone}
+                          {w.phone}
                         </a>
 
                         {canManage && (
@@ -6112,6 +8166,8 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
               canManage={modalCanManage}
               isActiveReferee={modalIsActiveReferee}
               authorRoleForCurrentUser={authorRole}
+              demoReferees={demoReferees}
+              memberCandidates={memberCandidates}
               initialTab={liveCenterModalState.tab}
               onClose={() => setLiveCenterModalState(null)}
               onLoadUpdates={(cid, includeInternal) =>
@@ -6141,9 +8197,264 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                 setOfficialReportModalState({ compId: modalComp.id, mode })
               }
               onShareLiveUpdateToForum={onShareLiveUpdateToForum}
+              onClaimRefereeCode={onClaimCompetitionRefereeCode}
+              isSignedIn={isSignedIn}
             />
           );
         })()}
+
+      {/* Quick Add Revir Live Camera Modal */}
+      {camModalWater && onSubmitWaterCamera && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-xs sm:items-center sm:p-4"
+          onClick={() => setCamModalWater(null)}
+        >
+          <div
+            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-5 sm:rounded-3xl sm:p-6 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-[#DDE3DA] pb-3">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-[#0284C7]">
+                  {lang === 'sr' ? 'Kamera uživo sa revira' : 'Water Live Camera'}
+                </p>
+                <h2 className="mt-0.5 font-display text-lg font-bold text-[#141E19]">
+                  {camModalWater.name}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCamModalWater(null)}
+                className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-[#5C6B63] hover:bg-[#F7F8F5]"
+                aria-label={ui.closeBtn}
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setRevirCamError(null);
+                const cleanUrl = sanitizeCameraUrl(revirCamUrl, false);
+                if (!revirCamLabel.trim() || !cleanUrl) {
+                  setRevirCamError(
+                    lang === 'sr'
+                      ? 'Unesite naziv kamere i ispravan javni HTTPS link (YouTube Live, HLS .m3u8, slika ili web portal).'
+                      : 'Enter camera label and a valid public HTTPS link.'
+                  );
+                  return;
+                }
+                if (!revirCamDecl) {
+                  setRevirCamError(
+                    lang === 'sr'
+                      ? 'Potvrdite izjavu da kamera snima javnu vodenu površinu bez ugrožavanja privatnosti.'
+                      : 'Please confirm the public water view declaration.'
+                  );
+                  return;
+                }
+                setSavingRevirCam(true);
+                try {
+                  await onSubmitWaterCamera({
+                    waterId: camModalWater.id,
+                    waterName: camModalWater.name,
+                    countryCode: camModalWater.countryCode || 'RS',
+                    city: camModalWater.city || undefined,
+                    cameraLabel: revirCamLabel.trim().slice(0, 100),
+                    streamMode: revirCamMode,
+                    streamUrl: cleanUrl,
+                    notes: revirCamDesc.trim().slice(0, 260) || undefined,
+                    lat: camModalWater.lat,
+                    lng: camModalWater.lng,
+                    publicViewDeclarationAccepted: true,
+                    legalDisclaimerVersion: 'v1.0',
+                  });
+                  setCamModalWater(null);
+                } finally {
+                  setSavingRevirCam(false);
+                }
+              }}
+              className="space-y-3"
+            >
+              <div>
+                <label className="block text-xs font-semibold text-[#47554E]">
+                  {lang === 'sr' ? 'Pozicija / naziv kamere *' : 'Camera Position / Label *'}
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={100}
+                  value={revirCamLabel}
+                  onChange={(e) => setRevirCamLabel(e.target.value)}
+                  placeholder={lang === 'sr' ? 'npr. Sektor A — Glavni ponton' : 'e.g. Sector A — Main Dock'}
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-sm text-[#141E19]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#47554E]">
+                  {lang === 'sr' ? 'Javni HTTPS link prenosa *' : 'Public HTTPS Stream URL *'}
+                </label>
+                <input
+                  type="url"
+                  required
+                  maxLength={600}
+                  value={revirCamUrl}
+                  onChange={(e) => {
+                    setRevirCamUrl(e.target.value);
+                    const detected = detectPublicStreamMode(e.target.value);
+                    if (detected) setRevirCamMode(detected);
+                  }}
+                  placeholder="https://youtube.com/live/... ili https://.../stream.m3u8"
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-sm text-[#141E19]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#47554E]">
+                  {lang === 'sr' ? 'Tip prenosa' : 'Stream Type'}
+                </label>
+                <select
+                  value={revirCamMode}
+                  onChange={(e) => setRevirCamMode(e.target.value as PublicCameraStreamMode)}
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-sm text-[#141E19]"
+                >
+                  <option value="youtube_live">YouTube Live</option>
+                  <option value="hls_stream">HLS Live (.m3u8)</option>
+                  <option value="snapshot_image">
+                    {lang === 'sr' ? 'Slika kamere (auto-osvežavanje)' : 'Live Snapshot Image'}
+                  </option>
+                  <option value="web_embed">
+                    {lang === 'sr' ? 'Web portal kamere (HTTPS)' : 'Web Camera Portal (HTTPS)'}
+                  </option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#47554E]">
+                  {lang === 'sr' ? 'Kratak opis (opciono)' : 'Short Description (optional)'}
+                </label>
+                <input
+                  type="text"
+                  maxLength={260}
+                  value={revirCamDesc}
+                  onChange={(e) => setRevirCamDesc(e.target.value)}
+                  placeholder={lang === 'sr' ? 'Pogled na vodostaj, vetar i zauzetost pozicija' : 'View of water level & pegs'}
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-sm text-[#141E19]"
+                />
+              </div>
+
+              <label className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50/90 p-3 text-xs text-[#141E19] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={revirCamDecl}
+                  onChange={(e) => setRevirCamDecl(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-[#134E3A]"
+                />
+                <span className="leading-relaxed">
+                  <strong className="text-amber-900">
+                    {lang === 'sr'
+                      ? 'Pravna izjava i odricanje odgovornosti (v1.0): '
+                      : 'Legal Liability Waiver (v1.0): '}
+                  </strong>
+                  {lang === 'sr'
+                    ? 'Pod punom materijalnom, krivičnom i prekršajnom odgovornošću potvrđujem da je naša organizacija ovlašćena za objavu ovog javnog video prenosa, da kamera snima isključivo javnu vodenu površinu revira u skladu sa zakonom o zaštiti podataka (ZZPL/GDPR) bez ugrožavanja privatnosti trećih lica i bez privatnih šifri. EuroFishHub i vlasnik/administrator platforme ne vrše snimanje, ne čuvaju video zapise i u potpunosti su oslobođeni svake odgovornosti za zakonitost, sadržaj i posledice ovog prenosa.'
+                    : 'Under full legal liability, I confirm that our organization is authorized to publish this public water camera stream in full compliance with privacy laws (GDPR) without recording private property or credentials. EuroFishHub and the platform owner do not record or host streams and are fully released from all legal liability.'}
+                </span>
+              </label>
+
+              {revirCamError && (
+                <p className="rounded-xl bg-[#FEF2F2] px-3 py-2 text-xs font-medium text-[#991B1B]">
+                  {revirCamError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={savingRevirCam}
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#0284C7] px-4 text-xs font-bold text-white hover:bg-[#0369A1] disabled:opacity-60"
+              >
+                <Video className="h-4 w-4" aria-hidden="true" />
+                {savingRevirCam
+                  ? lang === 'sr'
+                    ? 'Slanje...'
+                    : 'Submitting...'
+                  : lang === 'sr'
+                    ? 'Pošalji kameru na odobrenje'
+                    : 'Submit Camera for Approval'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      <LiveCameraViewerModal
+        item={activeCameraViewer}
+        onClose={() => setActiveCameraViewer(null)}
+      />
+
+      {onCreateWaterReservation && (
+        <WaterReservationModal
+          water={reservationModalWater}
+          lang={lang}
+          isSignedIn={isSignedIn}
+          onSignIn={onSignIn}
+          onClose={() => setReservationModalWater(null)}
+          onSubmit={onCreateWaterReservation}
+        />
+      )}
+
+      {onSaveWaterReview && onDeleteWaterReview && onSendWaterPrivateFeedback && (
+        <WaterReviewsAndFeedbackModal
+          water={reviewsModalState?.water || null}
+          initialTab={reviewsModalState?.tab || 'public'}
+          lang={lang}
+          currentUserId={currentUserId}
+          isSignedIn={isSignedIn}
+          isAdmin={isAdmin}
+          reviews={reviewsModalState ? waterReviewsByWater[reviewsModalState.water.id] || [] : []}
+          mySentFeedbackForWater={
+            reviewsModalState
+              ? waterPrivateFeedback.filter(
+                  (f) =>
+                    f.waterId === reviewsModalState.water.id &&
+                    currentUserId &&
+                    f.senderId === currentUserId
+                )
+              : []
+          }
+          onSignIn={onSignIn}
+          onClose={() => setReviewsModalState(null)}
+          onSaveReview={onSaveWaterReview}
+          onDeleteReview={onDeleteWaterReview}
+          onSendPrivateFeedback={onSendWaterPrivateFeedback}
+        />
+      )}
+
+      {onReportCommercialWater && (
+        <WaterReportModal
+          water={reportModalWater}
+          lang={lang}
+          onClose={() => setReportModalWater(null)}
+          onSubmit={onReportCommercialWater}
+        />
+      )}
+
+      {(onRequestWaterPromo || (isAdmin && onSetWaterPromo)) && (
+        <WaterPromoRequestModal
+          water={promoModalWater}
+          lang={lang}
+          isAdmin={isAdmin}
+          onClose={() => setPromoModalWater(null)}
+          onRequestPromo={
+            onRequestWaterPromo ||
+            (async () => {
+              /* admin-only fallback */
+            })
+          }
+          onAdminSetPromo={isAdmin ? onSetWaterPromo : undefined}
+        />
+      )}
     </div>
   );
 };

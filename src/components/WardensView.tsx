@@ -31,7 +31,7 @@ import { useI18n } from '../i18n/I18nContext';
 import {
   EntityDelegate,
   FishingAssociation,
-  LanguageCode,
+  LangRecord,
   PoachingIncidentType,
   PoachingReport,
   UserMembership,
@@ -55,6 +55,7 @@ interface WardensViewProps {
   currentUserId?: string;
   isSignedIn: boolean;
   isAdmin?: boolean;
+  isPresentationMode?: boolean;
   onSignIn: () => void;
   wardenProfile: WardenProfile | null;
   wardenDirectory: WardenDirectoryEntry[];
@@ -214,7 +215,7 @@ interface WardenExtraCopy {
   msgYouLabel: string;
 }
 
-const WARDEN_EXTRA_COPY: Record<LanguageCode, WardenExtraCopy> = {
+const WARDEN_EXTRA_COPY: LangRecord<WardenExtraCopy> = {
   sr: {
     headerSubtitle: 'Izaberi reku i revir (iz menija ili ručnim upisom sektora) za izveštaje i galeriju sa terena.',
     searchHeading: 'Pretraga izveštaja po reci, reviru ili ručnom upisu sektora',
@@ -861,6 +862,7 @@ export const WardensView: React.FC<WardensViewProps> = ({
   currentUserId,
   isSignedIn,
   isAdmin = false,
+  isPresentationMode = false,
   onSignIn,
   wardenProfile,
   wardenDirectory,
@@ -1186,7 +1188,7 @@ export const WardensView: React.FC<WardensViewProps> = ({
   }, [associations, memberships]);
 
   const canPublishReport = Boolean(
-    isSignedIn && (isAdmin || wardenProfile?.approvalStatus === 'approved')
+    isPresentationMode || (isSignedIn && (isAdmin || wardenProfile?.approvalStatus === 'approved'))
   );
 
   const handleRiverFilterChange = (nextRiver: string) => {
@@ -1523,7 +1525,7 @@ export const WardensView: React.FC<WardensViewProps> = ({
           activeRiver={activeRiver}
           currentUserId={currentUserId}
           isSignedIn={isSignedIn}
-          canReviewReports={Boolean(isAdmin || wardenProfile?.approvalStatus === 'approved')}
+          canReviewReports={Boolean(isAdmin || isPresentationMode || wardenProfile?.approvalStatus === 'approved')}
           onSignIn={onSignIn}
           reports={poachingReports}
           onSubmitReport={onSubmitPoachingReport}

@@ -3,17 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>EvroFishHub — Evropski Ribolovački Portal i Dnevnik</title>
-    <meta name="description" content="EvroFishHub: evropski katalog reka, pritoka i jezera, vremenska prognoza, vodostaj, zakoni o lovostaju i merama, dnevnik ulova i savezi." />
-    <meta property="og:title" content="EvroFishHub — Evropski Ribolovački Portal i Dnevnik" />
-    <meta property="og:description" content="Evropske reke, pritoke i jezera, dinamička preporuka za ribolov, lovostaj i mere, dnevnik ulova, savezi i oglasi." />
+    <title>EuroFishHub — Ribolovački Portal i Dnevnik</title>
+    <meta name="description" content="EuroFishHub: katalog reka, pritoka i jezera, vremenska prognoza, vodostaj, zakoni o lovostaju i merama, dnevnik ulova, takmičenja i udruženja." />
+    <meta property="og:title" content="EuroFishHub — Ribolovački Portal i Dnevnik" />
+    <meta property="og:description" content="Reke, pritoke i jezera, dinamička preporuka za ribolov, vodostaj, lovostaj, dnevnik ulova, takmičenja i organizacije." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#134E3A" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta name="apple-mobile-web-app-title" content="EvroFishHub" />
+    <meta name="apple-mobile-web-app-title" content="EuroFishHub" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -22,6 +22,13 @@
   </head>
   <body class="bg-[#F7F8F5] text-[#141E19] antialiased selection:bg-[#134E3A]/15 selection:text-[#134E3A]">
     <div id="root"></div>
+    <script>
+      window.__deferredPwaPrompt = null;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__deferredPwaPrompt = e;
+      });
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

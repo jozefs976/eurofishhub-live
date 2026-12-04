@@ -14,7 +14,8 @@ import {
   Trophy,
   X,
 } from 'lucide-react';
-import { EUROPEAN_COUNTRIES, getLocalizedCountryName } from '../data/europeanCountries';
+import { useEnabledCountries } from '../context/EnabledCountriesContext';
+import { getLocalizedCountryName } from '../data/europeanCountries';
 import { useI18n } from '../i18n/I18nContext';
 import { getPhaseBText } from '../i18n/phaseBTranslations';
 import {
@@ -358,6 +359,7 @@ export const CompetitionLeagueBoard: React.FC<CompetitionLeagueBoardProps> = ({
   onDeleteLeague,
 }) => {
   const { lang } = useI18n();
+  const { enabledCountries, isMultiCountry } = useEnabledCountries();
   const pb = getPhaseBText(lang);
   const isSr = lang === 'sr';
 
@@ -725,6 +727,7 @@ export const CompetitionLeagueBoard: React.FC<CompetitionLeagueBoardProps> = ({
                 className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 font-mono text-sm text-[#141E19]"
               />
             </div>
+            {isMultiCountry && (
             <div>
               <label htmlFor="lg-country" className="block text-xs font-semibold text-[#47554E]">
                 {isSr ? 'Država' : 'Country'}
@@ -735,13 +738,14 @@ export const CompetitionLeagueBoard: React.FC<CompetitionLeagueBoardProps> = ({
                 onChange={(e) => setCountryCode(e.target.value)}
                 className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-white px-2 text-xs text-[#141E19]"
               >
-                {EUROPEAN_COUNTRIES.map((co) => (
+                {enabledCountries.map((co) => (
                   <option key={co.code} value={co.code}>
                     {co.code} · {getLocalizedCountryName(co.code, lang) || co.names.sr}
                   </option>
                 ))}
               </select>
             </div>
+            )}
           </div>
 
           <div>
@@ -1112,7 +1116,7 @@ export const CompetitionDocsModal: React.FC<CompetitionDocsModalProps> = ({ comp
       `Organizator: ${comp.organizerName}`,
       comp.eventSponsorName ? `Sponzor kupa: ${comp.eventSponsorName}` : null,
       `📍 Voda / Mesto: ${comp.waterName}, ${comp.city}`,
-      `📅 Datum: ${comp.eventDate}${comp.startTime ? ` · Skup u ${comp.startTime}h` : ''}`,
+      `📅 Datum: ${comp.eventDate}${comp.gatheringTime ? ` · Skup u ${comp.gatheringTime}h` : ''}${comp.startTime ? ` · Start u ${comp.startTime}h` : ''}`,
       `🎣 Disciplina: ${comp.discipline} · Kotizacija: ${feeText}`,
       `🏅 Nagrade: ${comp.prizes}`,
       `📋 Pravila: ${comp.rulesAndConditions}`,
@@ -1145,7 +1149,7 @@ export const CompetitionDocsModal: React.FC<CompetitionDocsModalProps> = ({ comp
   <p style="text-align:center;margin:0 0 22px;color:#47554E;font-family:system-ui,sans-serif;font-size:14px;">Organizator: <strong>${escapeHtml(comp.organizerName)}</strong>${comp.eventSponsorName ? ` · Sponzor: <strong>${escapeHtml(comp.eventSponsorName)}</strong>` : ''}</p>
   <table style="width:100%;border-collapse:collapse;font-family:system-ui,sans-serif;font-size:14px;margin-bottom:20px;">
     <tr><td style="padding:8px;border-bottom:1px solid #DDE3DA;width:180px;color:#5C6B63;">Voda i mesto:</td><td style="padding:8px;border-bottom:1px solid #DDE3DA;font-weight:700;">${escapeHtml(comp.waterName)}, ${escapeHtml(comp.city)}</td></tr>
-    <tr><td style="padding:8px;border-bottom:1px solid #DDE3DA;color:#5C6B63;">Datum i vreme:</td><td style="padding:8px;border-bottom:1px solid #DDE3DA;font-weight:700;">${escapeHtml(comp.eventDate)}${comp.startTime ? ` u ${escapeHtml(comp.startTime)}h` : ''}</td></tr>
+    <tr><td style="padding:8px;border-bottom:1px solid #DDE3DA;color:#5C6B63;">Datum i vreme:</td><td style="padding:8px;border-bottom:1px solid #DDE3DA;font-weight:700;">${escapeHtml(comp.eventDate)}${comp.gatheringTime ? ` · Skup u ${escapeHtml(comp.gatheringTime)}h` : ''}${comp.startTime ? ` · Start u ${escapeHtml(comp.startTime)}h` : ''}</td></tr>
     <tr><td style="padding:8px;border-bottom:1px solid #DDE3DA;color:#5C6B63;">Disciplina i kotizacija:</td><td style="padding:8px;border-bottom:1px solid #DDE3DA;">${escapeHtml(comp.discipline)} · ${escapeHtml(feeText)}</td></tr>
     <tr><td style="padding:8px;border-bottom:1px solid #DDE3DA;color:#5C6B63;">Nagrade:</td><td style="padding:8px;border-bottom:1px solid #DDE3DA;">${escapeHtml(comp.prizes)}</td></tr>
     <tr><td style="padding:8px;border-bottom:1px solid #DDE3DA;color:#5C6B63;">Pravila i uslovi:</td><td style="padding:8px;border-bottom:1px solid #DDE3DA;">${escapeHtml(comp.rulesAndConditions)}</td></tr>

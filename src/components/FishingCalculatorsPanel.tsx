@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Calculator, Fish, Scale, Waves } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 import { translateSpecies } from '../i18n/translations';
-import { LanguageCode } from '../types/fishing';
+import { LangRecord } from '../types/fishing';
 
 interface CalcCopy {
   title: string;
@@ -41,7 +41,7 @@ interface CalcCopy {
   };
 }
 
-const COPY: Record<LanguageCode, CalcCopy> = {
+const COPY: LangRecord<CalcCopy> = {
   sr: {
     title: 'Offline ribolovački kalkulatori',
     subtitle: 'Radi 100% bez interneta na vodi — procena težine za Uhvati i pusti, strune i olova',

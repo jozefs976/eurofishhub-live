@@ -10,6 +10,12 @@ import {
 const SYNODIC_MONTH = 29.53058867;
 const KNOWN_NEW_MOON_MS = Date.UTC(2000, 0, 6, 18, 14, 0);
 
+type LangMap<T> = Record<Exclude<LanguageCode, 'pl' | 'nl' | 'ro'>, T> &
+  Partial<Record<'pl' | 'nl' | 'ro', T>>;
+function pickLang<T>(map: LangMap<T>, lang: LanguageCode): T {
+  return map[lang] ?? map.en;
+}
+
 const MOON_PHASE_NAMES: Record<
   'new' | 'waxCres' | 'firstQ' | 'waxGib' | 'full' | 'wanGib' | 'lastQ' | 'wanCres',
   Record<LanguageCode, string>
@@ -23,6 +29,9 @@ const MOON_PHASE_NAMES: Record<
     fr: 'Nouvelle lune',
     es: 'Luna nueva',
     it: 'Luna nuova',
+    pl: 'Nów',
+    nl: 'Nieuwe maan',
+    ro: 'Lună nouă',
     other: 'New Moon',
   },
   waxCres: {
@@ -34,6 +43,9 @@ const MOON_PHASE_NAMES: Record<
     fr: 'Premier croissant',
     es: 'Luna creciente',
     it: 'Luna crescente',
+    pl: 'Przybywający sierp',
+    nl: 'Wassende sikkel',
+    ro: 'Semilună în creștere',
     other: 'Waxing Crescent',
   },
   firstQ: {
@@ -45,6 +57,9 @@ const MOON_PHASE_NAMES: Record<
     fr: 'Premier quartier',
     es: 'Cuarto creciente',
     it: 'Primo quarto',
+    pl: 'Pierwsza kwadra',
+    nl: 'Eerste kwartier',
+    ro: 'Primul pătrar',
     other: 'First Quarter',
   },
   waxGib: {
@@ -56,6 +71,9 @@ const MOON_PHASE_NAMES: Record<
     fr: 'Lune gibbeuse croissante',
     es: 'Gibosa creciente',
     it: 'Gibbosa crescente',
+    pl: 'Przybywający księżyc',
+    nl: 'Wassende maan',
+    ro: 'Lună în creștere',
     other: 'Waxing Gibbous',
   },
   full: {
@@ -67,6 +85,9 @@ const MOON_PHASE_NAMES: Record<
     fr: 'Pleine lune',
     es: 'Luna llena',
     it: 'Luna piena',
+    pl: 'Pełnia',
+    nl: 'Volle maan',
+    ro: 'Lună plină',
     other: 'Full Moon',
   },
   wanGib: {
@@ -78,6 +99,9 @@ const MOON_PHASE_NAMES: Record<
     fr: 'Lune gibbeuse décroissante',
     es: 'Gibosa menguante',
     it: 'Gibbosa calante',
+    pl: 'Ubywający księżyc',
+    nl: 'Afnemende maan',
+    ro: 'Lună în descreștere',
     other: 'Waning Gibbous',
   },
   lastQ: {
@@ -89,6 +113,9 @@ const MOON_PHASE_NAMES: Record<
     fr: 'Dernier quartier',
     es: 'Cuarto menguante',
     it: 'Ultimo quarto',
+    pl: 'Ostatnia kwadra',
+    nl: 'Laatste kwartier',
+    ro: 'Ultimul pătrar',
     other: 'Last Quarter',
   },
   wanCres: {
@@ -100,6 +127,9 @@ const MOON_PHASE_NAMES: Record<
     fr: 'Dernier croissant',
     es: 'Luna menguante',
     it: 'Luna calante',
+    pl: 'Ubywający sierp',
+    nl: 'Afnemende sikkel',
+    ro: 'Semilună în descreștere',
     other: 'Waning Crescent',
   },
 };
@@ -114,6 +144,9 @@ const MOON_ADVICE: Record<'high' | 'moderate' | 'calm', Record<LanguageCode, str
     fr: 'Forte activité solunaire : carnassiers et grosses carpes se nourrissent plus intensément.',
     es: 'Fuerte actividad solunar: depredadores y grandes carpas comen con más intensidad.',
     it: 'Forte attività solunare: predatori e grosse carpe si alimentano con maggiore intensità.',
+    pl: 'Silna aktywność solunarna: drapieżniki i duże karpie żerują intensywniej w głównych oknach.',
+    nl: 'Sterke solunaire activiteit: roofvissen en grote karpers azen actiever in de hoofdperiodes.',
+    ro: 'Activitate solunară puternică: răpitorii și crapul mare se hrănesc intens în ferestrele majore.',
     other: 'Strong solunar activity: predators and larger carp feed more aggressively during major windows.',
   },
   moderate: {
@@ -125,6 +158,9 @@ const MOON_ADVICE: Record<'high' | 'moderate' | 'calm', Record<LanguageCode, str
     fr: 'Activité régulière autour du lever et du coucher du soleil.',
     es: 'Actividad estable del pescado al amanecer y al atardecer.',
     it: 'Attività costante attorno all’alba e al tramonto.',
+    pl: 'Stabilna aktywność ryb w okolicach wschodu i zachodu słońca.',
+    nl: 'Stabiele visactiviteit rond zonsopkomst en zonsondergang.',
+    ro: 'Activitate constantă a peștelui în jurul răsăritului și apusului.',
     other: 'Steady fish activity around sunrise and sunset feeding windows.',
   },
   calm: {
@@ -136,6 +172,9 @@ const MOON_ADVICE: Record<'high' | 'moderate' | 'calm', Record<LanguageCode, str
     fr: 'Activité plus calme ; privilégiez les postes discrets et montages fins.',
     es: 'Picada más tranquila; funcionan mejor los puestos silenciosos y aparejos finos.',
     it: 'Attività più calma; rendono al meglio gli spot tranquilli e le montature fini.',
+    pl: 'Spokojniejsze brania; najlepsze wyniki dają ciche miejscówki i delikatniejsze zestawy.',
+    nl: 'Rustigere bijtperiode; stille stekken en fijnere montages werken het best.',
+    ro: 'Activitate mai calmă; locurile liniștite și monturile fine dau cele mai bune rezultate.',
     other: 'Steadier, calmer bite; quiet swims and finesse rigs perform best.',
   },
 };
@@ -204,16 +243,16 @@ const WEATHER_LABELS: Record<
   'clear' | 'mostlyClear' | 'cloudy' | 'fog' | 'drizzle' | 'rain' | 'snow' | 'showers' | 'storm' | 'variable',
   Record<LanguageCode, string>
 > = {
-  clear: { sr: 'Vedro', en: 'Clear sky', de: 'Klar', sk: 'Jasno', hu: 'Derült', fr: 'Ciel dégagé', es: 'Despejado', it: 'Sereno', other: 'Clear sky' },
-  mostlyClear: { sr: 'Pretežno vedro', en: 'Partly cloudy', de: 'Überwiegend klar', sk: 'Polojasno', hu: 'Többnyire derült', fr: 'Peu nuageux', es: 'Poco nuboso', it: 'Poco nuvoloso', other: 'Partly cloudy' },
-  cloudy: { sr: 'Oblačno', en: 'Overcast', de: 'Bewölkt', sk: 'Zamračené', hu: 'Felhős', fr: 'Couvert', es: 'Nublado', it: 'Coperto', other: 'Overcast' },
-  fog: { sr: 'Magla uz vodu', en: 'River mist / fog', de: 'Nebel am Wasser', sk: 'Hmla pri vode', hu: 'Köd a víz felett', fr: 'Brouillard sur l’eau', es: 'Niebla en el río', it: 'Nebbia sul fiume', other: 'River mist / fog' },
-  drizzle: { sr: 'Sitna kiša / rosulja', en: 'Light drizzle', de: 'Nieselregen', sk: 'Mrholenie', hu: 'Szitálás', fr: 'Bruine légère', es: 'Llovizna', it: 'Pioviggine', other: 'Light drizzle' },
-  rain: { sr: 'Kiša', en: 'Rain', de: 'Regen', sk: 'Dážď', hu: 'Eső', fr: 'Pluie', es: 'Lluvia', it: 'Pioggia', other: 'Rain' },
-  snow: { sr: 'Sneg', en: 'Snow', de: 'Schnee', sk: 'Sneh', hu: 'Hó', fr: 'Neige', es: 'Nieve', it: 'Neve', other: 'Snow' },
-  showers: { sr: 'Pljuskovi', en: 'Showers', de: 'Regenschauer', sk: 'Prehánky', hu: 'Záporok', fr: 'Averses', es: 'Chubascos', it: 'Rovesci', other: 'Showers' },
-  storm: { sr: 'Grmljavina (oprez na vodi!)', en: 'Thunderstorm (use caution!)', de: 'Gewitter (Vorsicht am Wasser!)', sk: 'Búrka (pozor pri vode!)', hu: 'Zivatar (óvatosan a parton!)', fr: 'Orage (prudence au bord de l’eau !)', es: 'Tormenta (¡precaución en el agua!)', it: 'Temporale (prudenza in acqua!)', other: 'Thunderstorm (use caution!)' },
-  variable: { sr: 'Promenljivo', en: 'Variable', de: 'Wechselhaft', sk: 'Premenlivé', hu: 'Változó', fr: 'Variable', es: 'Variable', it: 'Variabile', other: 'Variable' },
+  clear: { sr: 'Vedro', en: 'Clear sky', de: 'Klar', sk: 'Jasno', hu: 'Derült', fr: 'Ciel dégagé', es: 'Despejado', it: 'Sereno', pl: 'Bezchmurnie', nl: 'Helder', ro: 'Senin', other: 'Clear sky' },
+  mostlyClear: { sr: 'Pretežno vedro', en: 'Partly cloudy', de: 'Überwiegend klar', sk: 'Polojasno', hu: 'Többnyire derült', fr: 'Peu nuageux', es: 'Poco nuboso', it: 'Poco nuvoloso', pl: 'Częściowe zachmurzenie', nl: 'Licht bewolkt', ro: 'Parțial noros', other: 'Partly cloudy' },
+  cloudy: { sr: 'Oblačno', en: 'Overcast', de: 'Bewölkt', sk: 'Zamračené', hu: 'Felhős', fr: 'Couvert', es: 'Nublado', it: 'Coperto', pl: 'Pochmurno', nl: 'Bewolkt', ro: 'Înnorat', other: 'Overcast' },
+  fog: { sr: 'Magla uz vodu', en: 'River mist / fog', de: 'Nebel am Wasser', sk: 'Hmla pri vode', hu: 'Köd a víz felett', fr: 'Brouillard sur l’eau', es: 'Niebla en el río', it: 'Nebbia sul fiume', pl: 'Mgła nad wodą', nl: 'Mist aan het water', ro: 'Ceață pe apă', other: 'River mist / fog' },
+  drizzle: { sr: 'Sitna kiša / rosulja', en: 'Light drizzle', de: 'Nieselregen', sk: 'Mrholenie', hu: 'Szitálás', fr: 'Bruine légère', es: 'Llovizna', it: 'Pioviggine', pl: 'Mżawka', nl: 'Motregen', ro: 'Burniță', other: 'Light drizzle' },
+  rain: { sr: 'Kiša', en: 'Rain', de: 'Regen', sk: 'Dážď', hu: 'Eső', fr: 'Pluie', es: 'Lluvia', it: 'Pioggia', pl: 'Deszcz', nl: 'Regen', ro: 'Ploaie', other: 'Rain' },
+  snow: { sr: 'Sneg', en: 'Snow', de: 'Schnee', sk: 'Sneh', hu: 'Hó', fr: 'Neige', es: 'Nieve', it: 'Neve', pl: 'Śnieg', nl: 'Sneeuw', ro: 'Ninsoare', other: 'Snow' },
+  showers: { sr: 'Pljuskovi', en: 'Showers', de: 'Regenschauer', sk: 'Prehánky', hu: 'Záporok', fr: 'Averses', es: 'Chubascos', it: 'Rovesci', pl: 'Przelotne opady', nl: 'Buien', ro: 'Averse', other: 'Showers' },
+  storm: { sr: 'Grmljavina (oprez na vodi!)', en: 'Thunderstorm (use caution!)', de: 'Gewitter (Vorsicht am Wasser!)', sk: 'Búrka (pozor pri vode!)', hu: 'Zivatar (óvatosan a parton!)', fr: 'Orage (prudence au bord de l’eau !)', es: 'Tormenta (¡precaución en el agua!)', it: 'Temporale (prudenza in acqua!)', pl: 'Burza (ostrożnie nad wodą!)', nl: 'Onweer (pas op aan het water!)', ro: 'Furtună (atenție pe apă!)', other: 'Thunderstorm (use caution!)' },
+  variable: { sr: 'Promenljivo', en: 'Variable', de: 'Wechselhaft', sk: 'Premenlivé', hu: 'Változó', fr: 'Variable', es: 'Variable', it: 'Variabile', pl: 'Zmiennie', nl: 'Wisselvallig', ro: 'Variabil', other: 'Variable' },
 };
 
 export function getWeatherCodeLabel(code: number, lang: LanguageCode = 'sr'): string {
@@ -227,6 +266,25 @@ export function getWeatherCodeLabel(code: number, lang: LanguageCode = 'sr'): st
   if (code >= 80 && code <= 82) return WEATHER_LABELS.showers[lang];
   if (code >= 95) return WEATHER_LABELS.storm[lang];
   return WEATHER_LABELS.variable[lang];
+}
+
+/**
+ * Smoothly calibrates raw additive fishing index points into a realistic,
+ * wider percentage spread so strong days land around 76–85% (rarely 87–89%)
+ * instead of clustering near 95–98%.
+ */
+function calibrateFishingPercent(rawScore: number, minOut = 20, maxOut = 88): number {
+  let mapped: number;
+  if (rawScore <= 45) {
+    mapped = 20 + (rawScore - 15) * 0.85;
+  } else if (rawScore <= 75) {
+    mapped = 45.5 + (rawScore - 45) * 0.78;
+  } else if (rawScore <= 100) {
+    mapped = 68.9 + (rawScore - 75) * 0.56;
+  } else {
+    mapped = 82.9 + Math.min(6, (rawScore - 100) * 0.25);
+  }
+  return Math.max(minOut, Math.min(maxOut, Math.round(mapped)));
 }
 
 export function computeHourlyFishActivity(
@@ -255,13 +313,13 @@ export function computeHourlyFishActivity(
     const hour = dt.getHours();
     const timeLabel = `${String(hour).padStart(2, '0')}:00`;
 
-    let score = 48;
+    let score = 46;
     const isDawnOrDusk = (hour >= 5 && hour <= 9) || (hour >= 16 && hour <= 20);
-    if (isDawnOrDusk) score += 20;
-    else if (hour >= 11 && hour <= 14) score -= 6;
+    if (isDawnOrDusk) score += 22;
+    else if (hour >= 11 && hour <= 14) score -= 8;
 
     if (slot.pressureHpa >= 1008 && slot.pressureHpa <= 1022) score += 10;
-    else if (slot.pressureHpa < 1002 || slot.pressureHpa > 1030) score -= 8;
+    else if (slot.pressureHpa < 1002 || slot.pressureHpa > 1030) score -= 9;
 
     if (slot.windKmh >= 5 && slot.windKmh <= 18) score += 8;
     else if (slot.windKmh > 30) score -= 18;
@@ -270,20 +328,20 @@ export function computeHourlyFishActivity(
     else if (station.waterTempC < 6) score -= 12;
 
     if (Math.abs(station.delta24hCm) >= station.rapidAlertThresholdCm) {
-      score -= 7;
+      score -= 8;
     }
 
     if (moon.fishingRating === 'Visoka') score += 9;
-    else if (moon.fishingRating === 'Mirna') score -= 4;
+    else if (moon.fishingRating === 'Mirna') score -= 5;
 
-    const activityScore = Math.max(18, Math.min(96, Math.round(score)));
+    const activityScore = calibrateFishingPercent(score, 22, 87);
     return {
       timeLabel,
       activityScore,
       tempC: slot.tempC,
       pressureHpa: slot.pressureHpa,
       windKmh: slot.windKmh,
-      isSolunarPeak: isDawnOrDusk || activityScore >= 78,
+      isSolunarPeak: isDawnOrDusk || activityScore >= 75,
     };
   });
 }
@@ -300,16 +358,16 @@ function buildFactorContext(
   const wl = `${river.waterLevelCm} cm (${river.delta24hCm >= 0 ? `+${river.delta24hCm}` : river.delta24hCm} cm)`;
   const waterTrendLabel =
     river.trend === 'porast'
-      ? { sr: 'u porastu', en: 'rising', de: 'steigend', sk: 'stúpa', hu: 'árad', fr: 'en hausse', es: 'subiendo', it: 'in crescita', other: 'rising' }[lang]
+      ? { sr: 'u porastu', en: 'rising', de: 'steigend', sk: 'stúpa', hu: 'árad', fr: 'en hausse', es: 'subiendo', it: 'in crescita', pl: 'rośnie', nl: 'stijgend', ro: 'în creștere', other: 'rising' }[lang]
       : river.trend === 'opadanje'
-        ? { sr: 'u opadanju', en: 'falling', de: 'fallend', sk: 'klesá', hu: 'apad', fr: 'en baisse', es: 'bajando', it: 'in calo', other: 'falling' }[lang]
-        : { sr: 'stabilan', en: 'steady', de: 'stabil', sk: 'ustálený', hu: 'stabil', fr: 'stable', es: 'estable', it: 'stabile', other: 'steady' }[lang];
+        ? { sr: 'u opadanju', en: 'falling', de: 'fallend', sk: 'klesá', hu: 'apad', fr: 'en baisse', es: 'bajando', it: 'in calo', pl: 'opada', nl: 'dalend', ro: 'în scădere', other: 'falling' }[lang]
+        : { sr: 'stabilan', en: 'steady', de: 'stabil', sk: 'ustálený', hu: 'stabil', fr: 'stable', es: 'estable', it: 'stabile', pl: 'stabilny', nl: 'stabiel', ro: 'stabil', other: 'steady' }[lang];
   const pressTrendLabel =
     pressureTrend === 'raste'
-      ? { sr: 'raste', en: 'rising', de: 'steigend', sk: 'stúpa', hu: 'emelkedik', fr: 'en hausse', es: 'subiendo', it: 'in salita', other: 'rising' }[lang]
+      ? { sr: 'raste', en: 'rising', de: 'steigend', sk: 'stúpa', hu: 'emelkedik', fr: 'en hausse', es: 'subiendo', it: 'in salita', pl: 'rośnie', nl: 'stijgend', ro: 'în creștere', other: 'rising' }[lang]
       : pressureTrend === 'pada'
-        ? { sr: 'pada', en: 'falling', de: 'fallend', sk: 'klesá', hu: 'csökken', fr: 'en baisse', es: 'bajando', it: 'in calo', other: 'falling' }[lang]
-        : { sr: 'stabilan', en: 'steady', de: 'stabil', sk: 'stabilný', hu: 'stabil', fr: 'stable', es: 'estable', it: 'stabile', other: 'steady' }[lang];
+        ? { sr: 'pada', en: 'falling', de: 'fallend', sk: 'klesá', hu: 'csökken', fr: 'en baisse', es: 'bajando', it: 'in calo', pl: 'spada', nl: 'dalend', ro: 'în scădere', other: 'falling' }[lang]
+        : { sr: 'stabilan', en: 'steady', de: 'stabil', sk: 'stabilný', hu: 'stabil', fr: 'stable', es: 'estable', it: 'stabile', pl: 'stabilne', nl: 'stabiel', ro: 'stabil', other: 'steady' }[lang];
 
   switch (lang) {
     case 'sr':
@@ -326,6 +384,12 @@ function buildFactorContext(
       return `Luna: ${moon.phaseName} (${moon.illuminationPct}%). Nivel (${river.river}): ${wl}, ${waterTrendLabel}. Presión: ${pHpa} hPa (${pressTrendLabel}), agua ${wt} °C.`;
     case 'it':
       return `Luna: ${moon.phaseName} (${moon.illuminationPct}%). Livello (${river.river}): ${wl}, ${waterTrendLabel}. Pressione: ${pHpa} hPa (${pressTrendLabel}), acqua ${wt} °C.`;
+    case 'pl':
+      return `Księżyc: ${moon.phaseName} (${moon.illuminationPct}%). Stan wody (${river.river}): ${wl}, ${waterTrendLabel}. Ciśnienie: ${pHpa} hPa (${pressTrendLabel}), temp. wody ${wt} °C.`;
+    case 'nl':
+      return `Maan: ${moon.phaseName} (${moon.illuminationPct}%). Waterstand (${river.river}): ${wl}, ${waterTrendLabel}. Luchtdruk: ${pHpa} hPa (${pressTrendLabel}), watertemp. ${wt} °C.`;
+    case 'ro':
+      return `Lună: ${moon.phaseName} (${moon.illuminationPct}%). Nivel apă (${river.river}): ${wl}, ${waterTrendLabel}. Presiune: ${pHpa} hPa (${pressTrendLabel}), temp. apei ${wt} °C.`;
     case 'en':
     case 'other':
     default:
@@ -384,7 +448,7 @@ export function getFishingRecommendations(
           ? fmtDepth(2.2, Math.min(baseDepth * 0.75, 5.2))
           : fmtDepth(2.0, 4.2);
 
-  const saranBaitsByLang: Record<LanguageCode, string[]> = {
+  const saranBaitsByLang: LangMap<string[]> = {
     sr: waterTempC < 12 ? ['Crvići / Pinki', 'Šećerac', 'Pop-up boila 10–12 mm'] : ['Kuvani kukuruz', 'Boila (jagoda/riba 16 mm)', 'Peleti halibut 8 mm'],
     en: waterTempC < 12 ? ['Maggots', 'Sweetcorn', '10–12 mm Pop-up boilie'] : ['Boiled maize', '16 mm Strawberry/Fishmeal boilie', '8 mm Halibut pellets'],
     de: waterTempC < 12 ? ['Maden', 'Zuckermais', '10–12 mm Pop-Up-Boilie'] : ['Hartmais', '16 mm Boilie (Erdbeere/Fisch)', '8 mm Heilbuttpellets'],
@@ -393,10 +457,13 @@ export function getFishingRecommendations(
     fr: waterTempC < 12 ? ['Asticots', 'Maïs doux', 'Pop-up 10–12 mm'] : ['Maïs cuit', 'Bouillette 16 mm (fraise/poisson)', 'Pellets flétan 8 mm'],
     es: waterTempC < 12 ? ['Asticot', 'Maíz dulce', 'Pop-up 10–12 mm'] : ['Maíz cocido', 'Boilie 16 mm (fresa/pescado)', 'Pellets halibut 8 mm'],
     it: waterTempC < 12 ? ['Bigattini', 'Mais dolce', 'Pop-up 10–12 mm'] : ['Mais cotto', 'Boilies 16 mm (fragola/pesce)', 'Pellet halibut 8 mm'],
+    pl: waterTempC < 12 ? ['Białe robaki', 'Kukurydza słodka', 'Kulka pop-up 10–12 mm'] : ['Kukurydza gotowana', 'Kulka 16 mm (truskawka/ryba)', 'Pellet halibut 8 mm'],
+    nl: waterTempC < 12 ? ['Maden', 'Zoete mais', '10–12 mm Pop-up boilie'] : ['Gekookte mais', '16 mm Boilie (aardbei/vismeel)', '8 mm Halibut pellets'],
+    ro: waterTempC < 12 ? ['Viermuși', 'Porumb dulce', 'Boilies pop-up 10–12 mm'] : ['Porumb fiert', 'Boilies 16 mm (căpșuni/pește)', 'Pelete halibut 8 mm'],
     other: waterTempC < 12 ? ['Maggots', 'Sweetcorn', '10–12 mm Pop-up boilie'] : ['Boiled maize', '16 mm Strawberry/Fishmeal boilie', '8 mm Halibut pellets'],
   };
 
-  const saranPres: Record<LanguageCode, string> = {
+  const saranPres: LangMap<string> = {
     sr: waterTempC < 11 ? 'Fini predvez 0.14–0.16 mm, PVA kesica, kratak predvez na dnu (Method)' : 'Hranilište + dlaka (hair-rig), mirno polaganje uz rub struje ili spruda',
     en: waterTempC < 11 ? 'Light 0.14–0.16 mm rig, small PVA bag, short Method hooklink on bottom' : 'Hair-rig on baited gravel edge, stationary presentation along slack seam',
     de: waterTempC < 11 ? 'Feines 0,14–0,16 mm Vorfach, kleines PVA-Säckchen, Method-Feeder' : 'Haarmontage am angefütterten Kantenbereich, ruhige Grundablage',
@@ -408,7 +475,7 @@ export function getFishingRecommendations(
     other: waterTempC < 11 ? 'Light 0.14–0.16 mm rig, small PVA bag, short Method hooklink' : 'Hair-rig on baited gravel edge, stationary presentation',
   };
 
-  const saranText: Record<LanguageCode, Omit<FishingRecommendation, 'species' | 'score' | 'activityLevel' | 'targetDepth' | 'presentation' | 'topBaits'>> = {
+  const saranText: LangMap<Omit<FishingRecommendation, 'species' | 'score' | 'activityLevel' | 'targetDepth' | 'presentation' | 'topBaits'>> = {
     sr: {
       technique: waterTempC < 11 ? 'Finiji feeder / Method feeder' : 'Dubinka ili Feeder na hranilište',
       recommendedBait: saranBaitsByLang.sr.join(' · '),
@@ -465,14 +532,15 @@ export function getFishingRecommendations(
     },
   };
 
+  const saranCalibrated = calibrateFishingPercent(saranScore, 22, 88);
   recs.push({
     species: 'Šaran',
-    score: Math.min(98, Math.max(20, saranScore)),
-    activityLevel: saranScore >= 75 ? 'Visoka' : saranScore >= 52 ? 'Umerena' : 'Slaba',
+    score: saranCalibrated,
+    activityLevel: saranCalibrated >= 74 ? 'Visoka' : saranCalibrated >= 52 ? 'Umerena' : 'Slaba',
     targetDepth: saranDepth,
-    presentation: saranPres[lang],
-    topBaits: saranBaitsByLang[lang],
-    ...saranText[lang],
+    presentation: pickLang(saranPres, lang),
+    topBaits: pickLang(saranBaitsByLang, lang),
+    ...pickLang(saranText, lang),
   });
 
   // 2. Smuđ / Zander
@@ -488,7 +556,7 @@ export function getFishingRecommendations(
     ? fmtDepth(Math.max(3.5, baseDepth * 0.8), Math.max(5.5, baseDepth * 1.1))
     : fmtDepth(Math.max(2.0, baseDepth * 0.55), Math.max(3.8, baseDepth * 0.95));
 
-  const smudjBaitsByLang: Record<LanguageCode, string[]> = {
+  const smudjBaitsByLang: LangMap<string[]> = {
     sr: clarity === 'Mutna' ? ['Silikonac Chartreuse/Bela 9 cm', 'Vobler sa zvečkom 7–9 cm', 'Parče ribe na dnu'] : ['Silikonac Motor Oil / Sedef 8–10 cm', 'Keder (beovica/krkuša)', 'Tvič vobler 8 cm'],
     en: clarity === 'Mutna' ? ['Chartreuse/White shad 9 cm', 'Rattling crankbait 7–9 cm', 'Cut fish strip'] : ['Motor oil / Pearl shad 8–10 cm', 'Small deadbait / livebait', 'Suspending minnow 8 cm'],
     de: clarity === 'Mutna' ? ['Gummifisch Chartreuse/Weiß 9 cm', 'Rasselwobbler 7–9 cm', 'Fischfetzen'] : ['Gummifisch Motor Oil / Perlmutt 9 cm', 'Köderfisch am Grund', 'Twitchbait 8 cm'],
@@ -500,7 +568,7 @@ export function getFishingRecommendations(
     other: clarity === 'Mutna' ? ['Chartreuse/White shad 9 cm', 'Rattling crankbait 7–9 cm', 'Cut fish strip'] : ['Motor oil / Pearl shad 8–10 cm', 'Small baitfish', 'Suspending minnow 8 cm'],
   };
 
-  const smudjPres: Record<LanguageCode, string> = {
+  const smudjPres: LangMap<string> = {
     sr: waterTempC < 10 ? 'Sporo džigovanje sa dugom pauzom (2–3 s) po samom dnu (10–14 g glava)' : 'Dvostruki skok po dnu u sumrak ili drop-shot uz kamenitu špornu',
     en: waterTempC < 10 ? 'Slow bottom-bouncing jig with 2–3 s pauses (10–14 g jighead)' : 'Crisp double-hop jigging along drop-offs or drop-shot near riprap',
     de: waterTempC < 10 ? 'Langsames Faulenzen am Grund mit 2–3 s Pause (10–14 g Kopf)' : 'Zackige Grundsprünge in der Dämmerung oder Drop-Shot an Steinpackung',
@@ -512,7 +580,7 @@ export function getFishingRecommendations(
     other: waterTempC < 10 ? 'Slow bottom jigging with 2–3 s pauses (10–14 g head)' : 'Double-hop bottom jigging or drop-shot along rock drop-offs',
   };
 
-  const smudjText: Record<LanguageCode, Omit<FishingRecommendation, 'species' | 'score' | 'activityLevel' | 'targetDepth' | 'presentation' | 'topBaits'>> = {
+  const smudjText: LangMap<Omit<FishingRecommendation, 'species' | 'score' | 'activityLevel' | 'targetDepth' | 'presentation' | 'topBaits'>> = {
     sr: {
       technique: 'Varaličarenje (džigovanje uz dno) ili dubinka na kedera',
       recommendedBait: smudjBaitsByLang.sr.join(' · '),
@@ -569,14 +637,15 @@ export function getFishingRecommendations(
     },
   };
 
+  const smudjCalibrated = calibrateFishingPercent(smudjScore, 24, 88);
   recs.push({
     species: 'Smuđ',
-    score: Math.min(98, Math.max(25, smudjScore)),
-    activityLevel: smudjScore >= 75 ? 'Visoka' : smudjScore >= 55 ? 'Umerena' : 'Slaba',
+    score: smudjCalibrated,
+    activityLevel: smudjCalibrated >= 74 ? 'Visoka' : smudjCalibrated >= 52 ? 'Umerena' : 'Slaba',
     targetDepth: smudjDepth,
-    presentation: smudjPres[lang],
-    topBaits: smudjBaitsByLang[lang],
-    ...smudjText[lang],
+    presentation: pickLang(smudjPres, lang),
+    topBaits: pickLang(smudjBaitsByLang, lang),
+    ...pickLang(smudjText, lang),
   });
 
   // 3. Štuka / Pike
@@ -589,7 +658,7 @@ export function getFishingRecommendations(
   if (isTypical('štuka') || river.lat >= 50 || isLake) stukaScore += 6;
 
   const stukaDepth = waterTempC <= 13 ? fmtDepth(1.2, 3.2) : fmtDepth(2.0, Math.min(baseDepth * 0.85, 5.0));
-  const stukaBaitsByLang: Record<LanguageCode, string[]> = {
+  const stukaBaitsByLang: LangMap<string[]> = {
     sr: ['Bakar/Srebro kašika 18–24 g', 'Suspend vobler / jerkbait 11–13 cm', 'Živ keder (balerina)'],
     en: ['Copper/Silver spoon 18–24 g', '11–13 cm Suspending jerkbait', 'Float-fished live/dead roach'],
     de: ['Kupfer/Silber-Blinker 18–24 g', '11–13 cm Suspending-Jerkbait', 'Köderfisch an der Segelpose'],
@@ -600,7 +669,7 @@ export function getFishingRecommendations(
     it: ['Ondulante rame/argento 18–24 g', 'Jerkbait 11–13 cm', 'Esca viva/morta col galleggiante'],
     other: ['Copper/Silver spoon 18–24 g', '11–13 cm Suspending jerkbait', 'Float-fished baitfish'],
   };
-  const stukaPres: Record<LanguageCode, string> = {
+  const stukaPres: LangMap<string> = {
     sr: 'Ravnomerno vođenje uz povremene pauze od 1–2 s na ivici trske (obavezna sajlica)',
     en: 'Steady medium retrieve with 1–2 s suspend pauses along weed edges (wire trace required)',
     de: 'Gleichmäßiges Einholen mit 1–2 s Spinnstopps an Schilfkanten (Stahlvorfach)',
@@ -612,7 +681,7 @@ export function getFishingRecommendations(
     other: 'Steady retrieve with 1–2 s pauses along reed edges (wire trace)',
   };
 
-  const stukaText: Record<LanguageCode, Omit<FishingRecommendation, 'species' | 'score' | 'activityLevel' | 'targetDepth' | 'presentation' | 'topBaits'>> = {
+  const stukaText: LangMap<Omit<FishingRecommendation, 'species' | 'score' | 'activityLevel' | 'targetDepth' | 'presentation' | 'topBaits'>> = {
     sr: {
       technique: 'Varaličarenje (kašika, vobler, leptir) ili balerina na kedera',
       recommendedBait: stukaBaitsByLang.sr.join(' · '),
@@ -669,14 +738,15 @@ export function getFishingRecommendations(
     },
   };
 
+  const stukaCalibrated = calibrateFishingPercent(stukaScore, 24, 87);
   recs.push({
     species: 'Štuka',
-    score: Math.min(98, Math.max(25, stukaScore)),
-    activityLevel: stukaScore >= 75 ? 'Visoka' : stukaScore >= 52 ? 'Umerena' : 'Slaba',
+    score: stukaCalibrated,
+    activityLevel: stukaCalibrated >= 74 ? 'Visoka' : stukaCalibrated >= 52 ? 'Umerena' : 'Slaba',
     targetDepth: stukaDepth,
-    presentation: stukaPres[lang],
-    topBaits: stukaBaitsByLang[lang],
-    ...stukaText[lang],
+    presentation: pickLang(stukaPres, lang),
+    topBaits: pickLang(stukaBaitsByLang, lang),
+    ...pickLang(stukaText, lang),
   });
 
   // 4. Som / Catfish
@@ -690,7 +760,7 @@ export function getFishingRecommendations(
   if (isTypical('som') || river.lat <= 46) somScore += 6;
 
   const somDepth = fmtDepth(Math.max(3.0, baseDepth * 0.75), Math.max(5.0, baseDepth * 1.3));
-  const somBaitsByLang: Record<LanguageCode, string[]> = {
+  const somBaitsByLang: LangMap<string[]> = {
     sr: ['Snop glista / Durbaher', 'Pijavica / Rovac', 'Glavinjara 30–40 g'],
     en: ['Bunch of lobworms', 'Leeches / Halibut-squid pellets', 'Heavy vibration blade 30–40 g'],
     de: ['Tauwurmbündel', 'Blutegel / Tintenfisch-Pellets', 'Schwerer Vib-Köder 30–40 g'],
@@ -701,7 +771,7 @@ export function getFishingRecommendations(
     it: ['Mazzo di lombrichi', 'Sanguisughe / Pellet pesce', 'Vib pesante 30–40 g'],
     other: ['Bunch of lobworms', 'Leeches / Squid pellets', 'Heavy vib lure 30–40 g'],
   };
-  const somPres: Record<LanguageCode, string> = {
+  const somPres: LangMap<string> = {
     sr: 'Podvodni plovak (U-float) 40–80 cm iznad dna ili spora prezentacija glavinjare iznad same rupe',
     en: 'Sub-float (U-float) rig 40–80 cm above bottom or slow deep vib sweep across hole lips',
     de: 'U-Pose 40–80 cm über Grund oder langsames Abklopfen tiefer Gumpen',
@@ -713,7 +783,7 @@ export function getFishingRecommendations(
     other: 'U-float rig 40–80 cm above bottom or slow lure sweep over deep holes',
   };
 
-  const somText: Record<LanguageCode, Omit<FishingRecommendation, 'species' | 'score' | 'activityLevel' | 'targetDepth' | 'presentation' | 'topBaits'>> = {
+  const somText: LangMap<Omit<FishingRecommendation, 'species' | 'score' | 'activityLevel' | 'targetDepth' | 'presentation' | 'topBaits'>> = {
     sr: {
       technique: 'Dubinski lov na pijavice/glavinjare ili bućka iz čamca',
       recommendedBait: somBaitsByLang.sr.join(' · '),
@@ -770,14 +840,15 @@ export function getFishingRecommendations(
     },
   };
 
+  const somCalibrated = calibrateFishingPercent(somScore, 20, 86);
   recs.push({
     species: 'Som',
-    score: Math.min(98, Math.max(20, somScore)),
-    activityLevel: somScore >= 75 ? 'Visoka' : somScore >= 52 ? 'Umerena' : 'Slaba',
+    score: somCalibrated,
+    activityLevel: somCalibrated >= 74 ? 'Visoka' : somCalibrated >= 52 ? 'Umerena' : 'Slaba',
     targetDepth: somDepth,
-    presentation: somPres[lang],
-    topBaits: somBaitsByLang[lang],
-    ...somText[lang],
+    presentation: pickLang(somPres, lang),
+    topBaits: pickLang(somBaitsByLang, lang),
+    ...pickLang(somText, lang),
   });
 
   // 5. Klen i Mrena / Chub & Barbel
@@ -790,7 +861,7 @@ export function getFishingRecommendations(
   if (isTypical('klen') || isTypical('mrena')) klenMrenaScore += 6;
 
   const klenDepth = fmtDepth(0.8, isTributary ? 2.2 : 3.0);
-  const klenBaitsByLang: Record<LanguageCode, string[]> = {
+  const klenBaitsByLang: LangMap<string[]> = {
     sr: ['Crvići / Glista', 'Kockica sira / Hlebna ruža', 'Mali vobler buba 3–4 cm'],
     en: ['Maggots / Redworm', 'Cheese cube / Bread flake', 'Micro bug crankbait 3–4 cm'],
     de: ['Maden / Rotwurm', 'Käsewürfel / Brotflocke', 'Kleiner Käfer-Wobbler 3–4 cm'],
@@ -801,7 +872,7 @@ export function getFishingRecommendations(
     it: ['Bigattini / Vermento rosso', 'Cubetto di formaggio / Pane', 'Micro crank 3–4 cm'],
     other: ['Maggots / Redworm', 'Cheese cube / Bread flake', 'Micro bug crankbait 3–4 cm'],
   };
-  const klenPres: Record<LanguageCode, string> = {
+  const klenPres: LangMap<string> = {
     sr: 'Prirodno zanošenje plovkom (bolonjez) tik iznad šljunka ili nizvodno bacanje malog voblera pod granje',
     en: 'Natural downstream trotting just kissing gravel or light lure swung beneath overhanging trees',
     de: 'Natürliches Abtreiben mit der Pose dicht über Kies oder kleiner Wobbler unter Bäumen',
@@ -813,7 +884,7 @@ export function getFishingRecommendations(
     other: 'Natural float trotting along gravel seams or light crankbait under trees',
   };
 
-  const klenText: Record<LanguageCode, Omit<FishingRecommendation, 'species' | 'score' | 'activityLevel' | 'targetDepth' | 'presentation' | 'topBaits'>> = {
+  const klenText: LangMap<Omit<FishingRecommendation, 'species' | 'score' | 'activityLevel' | 'targetDepth' | 'presentation' | 'topBaits'>> = {
     sr: {
       technique: 'Vožnja plovkom (bolonjez) ili laki feeder na šljunkovitom dnu',
       recommendedBait: klenBaitsByLang.sr.join(' · '),
@@ -870,14 +941,15 @@ export function getFishingRecommendations(
     },
   };
 
+  const klenCalibrated = calibrateFishingPercent(klenMrenaScore, 26, 86);
   recs.push({
     species: 'Klen i Mrena',
-    score: Math.min(96, Math.max(30, klenMrenaScore)),
-    activityLevel: klenMrenaScore >= 75 ? 'Visoka' : klenMrenaScore >= 52 ? 'Umerena' : 'Slaba',
+    score: klenCalibrated,
+    activityLevel: klenCalibrated >= 74 ? 'Visoka' : klenCalibrated >= 52 ? 'Umerena' : 'Slaba',
     targetDepth: klenDepth,
-    presentation: klenPres[lang],
-    topBaits: klenBaitsByLang[lang],
-    ...klenText[lang],
+    presentation: pickLang(klenPres, lang),
+    topBaits: pickLang(klenBaitsByLang, lang),
+    ...pickLang(klenText, lang),
   });
 
   // 6. Pastrmka / Brown Trout
@@ -890,7 +962,7 @@ export function getFishingRecommendations(
   if (isTypical('pastrmka') || isTypical('lipljen') || river.lat >= 48) pastrmkaScore += 12;
 
   const pastrmkaDepth = isLake ? fmtDepth(2.5, 6.0) : fmtDepth(0.5, 1.8);
-  const pastrmkaBaitsByLang: Record<LanguageCode, string[]> = {
+  const pastrmkaBaitsByLang: LangMap<string[]> = {
     sr: ['Leptir #1–#2 (zlato/crne tačke)', 'Vobler 4–5 cm (pastrmka dekor)', 'Nimfa Fazanov rep #14'],
     en: ['Spinner #1–#2 (gold/black dots)', 'Micro minnow 4–5 cm', 'Pheasant-tail nymph #14'],
     de: ['Spinner Gr. 1–2 (Gold/Schwarz)', 'Mini-Wobbler 4–5 cm', 'Goldkopfnymphe #14'],
@@ -901,7 +973,7 @@ export function getFishingRecommendations(
     it: ['Rotante n°1–2 (oro)', 'Mini minnow 4–5 cm', 'Ninfa testina oro #14'],
     other: ['Spinner #1–#2 (gold)', 'Micro minnow 4–5 cm', 'Pheasant-tail nymph #14'],
   };
-  const pastrmkaPres: Record<LanguageCode, string> = {
+  const pastrmkaPres: LangMap<string> = {
     sr: 'Zabacivanje uzvodno pod uglom od 45° uz kontrolisano spuštanje kroz brzak iza stena',
     en: 'Quartering upstream casts drifted naturally through boulder pockets and riffle seams',
     de: 'Schräg stromauf werfen und natürlich an Felsen und Strömungskanten vorbeitreiben lassen',
@@ -913,7 +985,7 @@ export function getFishingRecommendations(
     other: 'Quartering upstream casts drifting naturally behind boulders',
   };
 
-  const pastrmkaText: Record<LanguageCode, Omit<FishingRecommendation, 'species' | 'score' | 'activityLevel' | 'targetDepth' | 'presentation' | 'topBaits'>> = {
+  const pastrmkaText: LangMap<Omit<FishingRecommendation, 'species' | 'score' | 'activityLevel' | 'targetDepth' | 'presentation' | 'topBaits'>> = {
     sr: {
       technique: 'Mušičarenje (suva/nimfa) ili ultra-light varaličarenje',
       recommendedBait: pastrmkaBaitsByLang.sr.join(' · '),
@@ -970,14 +1042,15 @@ export function getFishingRecommendations(
     },
   };
 
+  const pastrmkaCalibrated = calibrateFishingPercent(pastrmkaScore, 18, 86);
   recs.push({
     species: 'Pastrmka',
-    score: Math.min(96, Math.max(18, pastrmkaScore)),
-    activityLevel: pastrmkaScore >= 75 ? 'Visoka' : pastrmkaScore >= 52 ? 'Umerena' : 'Slaba',
+    score: pastrmkaCalibrated,
+    activityLevel: pastrmkaCalibrated >= 74 ? 'Visoka' : pastrmkaCalibrated >= 52 ? 'Umerena' : 'Slaba',
     targetDepth: pastrmkaDepth,
-    presentation: pastrmkaPres[lang],
-    topBaits: pastrmkaBaitsByLang[lang],
-    ...pastrmkaText[lang],
+    presentation: pickLang(pastrmkaPres, lang),
+    topBaits: pickLang(pastrmkaBaitsByLang, lang),
+    ...pickLang(pastrmkaText, lang),
   });
 
   return recs.sort((a, b) => b.score - a.score).slice(0, maxResults);

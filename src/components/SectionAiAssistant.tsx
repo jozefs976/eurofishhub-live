@@ -21,6 +21,8 @@ interface SectionAiAssistantProps {
     question: string,
     contextSummary: string
   ) => Promise<{ answer: string; remaining: number; limit: number }>;
+  hasPremiumAccess?: boolean;
+  onRequirePremium?: (reason: string) => void;
 }
 
 const SECTION_QUICK_PROMPTS: Record<AiAssistantSection, string[]> = {
@@ -90,6 +92,8 @@ export const SectionAiAssistant: React.FC<SectionAiAssistantProps> = ({
   isSignedIn,
   onSignIn,
   onAskAssistant,
+  hasPremiumAccess = true,
+  onRequirePremium,
 }) => {
   const [open, setOpen] = useState(false);
   const [question, setQuestion] = useState('');
@@ -112,6 +116,12 @@ export const SectionAiAssistant: React.FC<SectionAiAssistantProps> = ({
     if (!clean || loading) return;
     if (!isSignedIn) {
       onSignIn();
+      return;
+    }
+    if (!hasPremiumAccess) {
+      if (onRequirePremium) {
+        onRequirePremium('AI Pomoćnik i pametni ribolovački saveti dostupni su uz godišnji Premium nalog.');
+      }
       return;
     }
     setError(null);
@@ -213,6 +223,27 @@ export const SectionAiAssistant: React.FC<SectionAiAssistantProps> = ({
                 >
                   Prijavi se
                 </button>
+              </div>
+            ) : !hasPremiumAccess ? (
+              <div className="rounded-xl border border-[#D97706]/40 bg-[#FFFBEB] p-4 text-center space-y-2.5">
+                <p className="inline-flex items-center gap-1.5 text-xs font-bold text-[#92400E]">
+                  <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                  AI Pomoćnik — Premium opcija
+                </p>
+                <p className="text-xs text-[#47554E]">
+                  Probni period je istekao. Aktiviraj godišnji Premium nalog da otključaš AI savete za sekciju <strong>{sectionTitle}</strong>.
+                </p>
+                {onRequirePremium && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onRequirePremium('AI Pomoćnik i pametni ribolovački saveti dostupni su uz godišnji Premium nalog.')
+                    }
+                    className="min-h-[38px] rounded-xl bg-[#134E3A] px-4 text-xs font-semibold text-white hover:bg-[#0F3F2F]"
+                  >
+                    Pređi na godišnji Premium
+                  </button>
+                )}
               </div>
             ) : (
               <>

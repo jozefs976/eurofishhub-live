@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { Check, ChevronRight, Compass, Fish, Globe2, X } from 'lucide-react';
-import { EUROPEAN_COUNTRIES, getLocalizedCountryName } from '../data/europeanCountries';
+import { useEnabledCountries } from '../context/EnabledCountriesContext';
+import { getLocalizedCountryName } from '../data/europeanCountries';
 import { useI18n } from '../i18n/I18nContext';
 import { translateSpecies } from '../i18n/translations';
-import { LanguageCode, RiverStation } from '../types/fishing';
+import { LangRecord, RiverStation } from '../types/fishing';
 
 interface OnboardingSetupModalProps {
   open: boolean;
@@ -49,9 +50,9 @@ interface OnboardingCopy {
   skipBtn: string;
 }
 
-const COPY: Record<LanguageCode, OnboardingCopy> = {
+const COPY: LangRecord<OnboardingCopy> = {
   sr: {
-    title: 'Brzo podešavanje EvroFishHub-a',
+    title: 'Brzo podešavanje EuroFishHub-a',
     subtitle: '3 koraka da prilagodiš vode, lovostaje i pametna upozorenja sebi',
     step1: '1. Država',
     step2: '2. Matična voda',
@@ -65,7 +66,7 @@ const COPY: Record<LanguageCode, OnboardingCopy> = {
     skipBtn: 'Preskoči',
   },
   en: {
-    title: 'Quick EvroFishHub Setup',
+    title: 'Quick EuroFishHub Setup',
     subtitle: '3 steps to tailor waters, closed-season alerts & forecasts to you',
     step1: '1. Country',
     step2: '2. Home Water',
@@ -79,7 +80,7 @@ const COPY: Record<LanguageCode, OnboardingCopy> = {
     skipBtn: 'Skip',
   },
   de: {
-    title: 'Schnelleinrichtung EvroFishHub',
+    title: 'Schnelleinrichtung EuroFishHub',
     subtitle: '3 Schritte für passende Gewässer, Schonzeiten & Warnungen',
     step1: '1. Land',
     step2: '2. Hausgewässer',
@@ -93,7 +94,7 @@ const COPY: Record<LanguageCode, OnboardingCopy> = {
     skipBtn: 'Überspringen',
   },
   sk: {
-    title: 'Rýchle nastavenie EvroFishHub',
+    title: 'Rýchle nastavenie EuroFishHub',
     subtitle: '3 kroky na prispôsobenie vôd, dôb hájenia a upozornení',
     step1: '1. Krajina',
     step2: '2. Domovská voda',
@@ -107,7 +108,7 @@ const COPY: Record<LanguageCode, OnboardingCopy> = {
     skipBtn: 'Preskočiť',
   },
   hu: {
-    title: 'Gyors EvroFishHub beállítás',
+    title: 'Gyors EuroFishHub beállítás',
     subtitle: '3 lépés a saját vizeid, tilalmi idők és riasztások beállításához',
     step1: '1. Ország',
     step2: '2. Hazai víz',
@@ -121,7 +122,7 @@ const COPY: Record<LanguageCode, OnboardingCopy> = {
     skipBtn: 'Kihagyás',
   },
   fr: {
-    title: 'Configuration rapide EvroFishHub',
+    title: 'Configuration rapide EuroFishHub',
     subtitle: '3 étapes pour personnaliser eaux, fermetures et alertes',
     step1: '1. Pays',
     step2: '2. Eau principale',
@@ -135,7 +136,7 @@ const COPY: Record<LanguageCode, OnboardingCopy> = {
     skipBtn: 'Passer',
   },
   es: {
-    title: 'Configuración rápida EvroFishHub',
+    title: 'Configuración rápida EuroFishHub',
     subtitle: '3 pasos para adaptar aguas, vedas y alertas a tu perfil',
     step1: '1. País',
     step2: '2. Agua habitual',
@@ -149,7 +150,7 @@ const COPY: Record<LanguageCode, OnboardingCopy> = {
     skipBtn: 'Omitir',
   },
   it: {
-    title: 'Configurazione rapida EvroFishHub',
+    title: 'Configurazione rapida EuroFishHub',
     subtitle: '3 passaggi per personalizzare acque, divieti e avvisi',
     step1: '1. Paese',
     step2: '2. Acqua abituale',
@@ -163,7 +164,7 @@ const COPY: Record<LanguageCode, OnboardingCopy> = {
     skipBtn: 'Salta',
   },
   other: {
-    title: 'Quick EvroFishHub Setup',
+    title: 'Quick EuroFishHub Setup',
     subtitle: '3 steps to tailor waters, closed-season alerts & forecasts to you',
     step1: '1. Country',
     step2: '2. Home Water',
@@ -188,6 +189,7 @@ export const OnboardingSetupModal: React.FC<OnboardingSetupModalProps> = ({
   onComplete,
 }) => {
   const { lang } = useI18n();
+  const { enabledCountries } = useEnabledCountries();
   const cp = COPY[lang] || COPY.en;
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [countryCode, setCountryCode] = useState(initialCountryCode || 'RS');
@@ -280,7 +282,7 @@ export const OnboardingSetupModal: React.FC<OnboardingSetupModalProps> = ({
           <div className="space-y-3">
             <p className="text-xs font-medium text-[#36443D]">{cp.countryHint}</p>
             <div className="grid max-h-[260px] grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3">
-              {EUROPEAN_COUNTRIES.map((co) => {
+              {enabledCountries.map((co) => {
                 const active = countryCode === co.code;
                 return (
                   <button

@@ -14,17 +14,28 @@ import {
   Plus,
   Search,
   ShieldCheck,
+  Store,
   Trash2,
   Trophy,
   UserPlus,
   Users,
   X,
+  Youtube,
 } from 'lucide-react';
+import { useEnabledCountries } from '../context/EnabledCountriesContext';
 import { EUROPEAN_COUNTRIES, getLocalizedCountryName } from '../data/europeanCountries';
+import {
+  getRegionsForCountry,
+  inferRegionFromCity,
+  matchesRegionFilter,
+  resolveItemRegion,
+} from '../data/europeanRegions';
 import { useI18n } from '../i18n/I18nContext';
 import { getPhaseCText } from '../i18n/phaseCTranslations';
 import { getPhaseEText } from '../i18n/phaseETranslations';
 import {
+  AccessCodeDurationDays,
+  AccessCodeRecord,
   AppSiteSettings,
   AssociationInviteCode,
   AssociationMemberCategory,
@@ -32,6 +43,7 @@ import {
   AssociationPost,
   AssociationPostCategory,
   AssociationRosterEntry,
+  CodeContactRequestKind,
   CommercialOrganizerKind,
   CommercialOrganizerProfile,
   CompetitionRegistration,
@@ -40,21 +52,36 @@ import {
   FishingAssociation,
   FishingCompetition,
   ForumRoom,
+  LangRecord,
   LanguageCode,
   NationalFederation,
   NotificationPrefs,
+  OrgAllianceMessage,
   OrgBookRecord,
+  OrgChatEntityKind,
+  OrgCodeRequestRecord,
+  OrgFriendshipRecord,
+  OrgJoinCodeRecord,
+  TackleShop,
   UserMembership,
   WardenDirectoryEntry,
   WardenPatrolLog,
   WardenProfile,
+  YoutuberProfile,
 } from '../types/fishing';
+import { isValidYoutubeChannelUrl } from '../utils/billingUtils';
+import { AdminCodeRequestBanner } from './AdminCodeRequestBanner';
 import { AssociationMemberCard } from './AssociationMemberCard';
 import { DelegatesManagerPanel } from './DelegatesManagerPanel';
 import { CommercialOrganizerForm, NationalFederationForm } from './EntityRegistrationForms';
+import { AllianceOrgSummary, OrgAlliancePanel } from './OrgAlliancePanel';
 import { ManageableOrgOption, OrgBooksPanel } from './OrgBooksPanel';
+import { OrgChatPanel } from './OrgChatPanel';
+import { OrgPremiumCodesPanel } from './OrgPremiumCodesPanel';
 import { PresidentDashboardPanel } from './PresidentDashboardPanel';
+import { RegionFilterBar } from './RegionFilterBar';
 import { WardenRegistrationCard } from './WardenRegistrationCard';
+import { YoutuberStudioPanel } from './YoutuberStudioPanel';
 
 interface FederationDirCopy {
   title: string;
@@ -77,7 +104,7 @@ interface FederationDirCopy {
   zonePh: string;
 }
 
-const FEDERATION_DIR_COPY: Record<LanguageCode, FederationDirCopy> = {
+const FEDERATION_DIR_COPY: LangRecord<FederationDirCopy> = {
   sr: {
     title: 'Baza nacionalnih saveza i lokalnih udruženja',
     subtitle: 'Evropski nacionalni savezi i registrovana lokalna društva sa kontaktima i zonama upravljanja',
@@ -263,6 +290,8 @@ const FEDERATION_DIR_COPY: Record<LanguageCode, FederationDirCopy> = {
 interface AssociationsViewProps {
   activeRiver: string;
   activeCountryCode?: string;
+  myRegion?: string;
+  onChangeMyRegion?: (region: string) => void;
   currentUserId?: string;
   currentUserName?: string;
   isSignedIn: boolean;
@@ -280,6 +309,7 @@ interface AssociationsViewProps {
     name: string;
     river: string;
     city: string;
+    region?: string;
     countryCode: string;
     email: string;
     phone: string;
@@ -287,6 +317,7 @@ interface AssociationsViewProps {
     description: string;
     joinCode: string;
     legalDeclarationAccepted: boolean;
+    registrationCode?: string;
   }) => Promise<void>;
   nationalFederations?: NationalFederation[];
   commercialOrganizers?: CommercialOrganizerProfile[];
@@ -294,6 +325,7 @@ interface AssociationsViewProps {
     name: string;
     acronym?: string;
     countryCode: string;
+    region?: string;
     city: string;
     address: string;
     representativeName: string;
@@ -304,6 +336,7 @@ interface AssociationsViewProps {
     managedZones: string;
     description?: string;
     legalDeclarationAccepted: boolean;
+    registrationCode?: string;
   }) => Promise<void>;
   onCreateCommercialOrganizer?: (payload: {
     organizationName: string;
@@ -311,6 +344,7 @@ interface AssociationsViewProps {
     contactPerson: string;
     waterName: string;
     countryCode: string;
+    region?: string;
     city: string;
     address: string;
     registrationNumber?: string;
@@ -319,6 +353,7 @@ interface AssociationsViewProps {
     website?: string;
     description?: string;
     legalDeclarationAccepted: boolean;
+    registrationCode?: string;
   }) => Promise<void>;
   onJoinAssociation: (assocId: string, joinCode: string) => Promise<void>;
   onLeaveAssociation: (assocId: string) => Promise<void>;
@@ -372,10 +407,13 @@ interface AssociationsViewProps {
   onUpdateCommercialOrgDelegates?: (orgId: string, delegates: EntityDelegate[]) => Promise<void>;
   // Warden Service Registration inside Unified Registration Center (4th tab)
   isAdmin?: boolean;
+  isPresentationMode?: boolean;
   wardenProfile?: WardenProfile | null;
   wardenDirectory?: WardenDirectoryEntry[];
   onRegisterWardenProfile?: (
-    profile: Omit<WardenProfile, 'id' | 'ownerId' | 'approvalStatus' | 'createdAtIso'>
+    profile: Omit<WardenProfile, 'id' | 'ownerId' | 'approvalStatus' | 'createdAtIso'> & {
+      registrationCode?: string;
+    }
   ) => Promise<void>;
   onUpdateWardenDelegates?: (delegates: EntityDelegate[]) => Promise<void>;
   initialRegTab?: 'club' | 'federation' | 'commercial' | 'warden';
@@ -425,6 +463,76 @@ interface AssociationsViewProps {
   ) => Promise<void>;
   onDeleteOrgBookRecord?: (recordId: string) => Promise<void>;
   wardenPatrolLogs?: WardenPatrolLog[];
+  orgCodeRequests?: OrgCodeRequestRecord[];
+  orgAccessCodes?: AccessCodeRecord[];
+  onSelfGenerateOrgCodes?: (payload: {
+    orgKind: OrgChatEntityKind;
+    orgId: string;
+    orgName: string;
+    quantity: number;
+    durationDays: AccessCodeDurationDays;
+    note?: string;
+  }) => Promise<string[]>;
+  onSubmitOrgCodeRequest?: (payload: {
+    orgKind: OrgChatEntityKind;
+    orgId: string;
+    orgName: string;
+    quantity: number;
+    durationDays: AccessCodeDurationDays;
+    note?: string;
+  }) => Promise<void>;
+  onSubmitCodeContactRequest?: (payload: {
+    requesterName: string;
+    requesterEmail: string;
+    requesterPhone?: string;
+    organizationName?: string;
+    requestKind: CodeContactRequestKind;
+    message?: string;
+  }) => Promise<void>;
+  orgFriendships?: OrgFriendshipRecord[];
+  orgAllianceMessages?: Record<string, OrgAllianceMessage[]>;
+  onSendOrgFriendshipRequest?: (payload: {
+    fromOrg: AllianceOrgSummary;
+    toOrg: AllianceOrgSummary;
+  }) => Promise<void>;
+  onRespondOrgFriendship?: (friendshipId: string, status: 'accepted' | 'rejected') => Promise<void>;
+  onRemoveOrgFriendship?: (friendshipId: string) => Promise<void>;
+  onSendOrgAllianceMessage?: (payload: {
+    friendshipId: string;
+    roomType: 'leadership' | 'public';
+    senderOrgId: string;
+    senderOrgName: string;
+    senderRole: 'president' | 'deputy' | 'member' | 'admin';
+    text: string;
+  }) => Promise<void>;
+  hasPremiumAccess?: boolean;
+  onRequirePremium?: (reason: string) => void;
+  orgJoinCodes?: OrgJoinCodeRecord[];
+  onGenerateOrResetOrgJoinCode?: (payload: {
+    orgKind: OrgChatEntityKind;
+    orgId: string;
+    orgName: string;
+  }) => Promise<string>;
+  myYoutuberProfile?: YoutuberProfile | null;
+  onApplyAsYoutuber?: (payload: {
+    channelName: string;
+    channelUrl: string;
+    shortDescription: string;
+    phone: string;
+    countryCode: string;
+    rulesAccepted: boolean;
+  }) => Promise<string>;
+  onUpdateYoutuberCard?: (patch: {
+    channelName: string;
+    shortDescription: string;
+    countryCode: string;
+    logoDataUrl?: string;
+  }) => Promise<void>;
+  onRequestYoutuberUrlChange?: (newUrl: string) => Promise<void>;
+  activeYoutubers?: YoutuberProfile[];
+  approvedSponsors?: TackleShop[];
+  sponsorManagePanel?: React.ReactNode;
+  onJoinOrgByCode?: (code: string) => Promise<string>;
 }
 
 const RSVP_COPY: Record<LanguageCode, { going: string; notGoing: string }> = {
@@ -436,6 +544,9 @@ const RSVP_COPY: Record<LanguageCode, { going: string; notGoing: string }> = {
   fr: { going: 'Je viens', notGoing: 'Absent' },
   es: { going: 'Asistiré', notGoing: 'No asistiré' },
   it: { going: 'Partecipo', notGoing: 'Non ci sarò' },
+  pl: { going: 'Idę', notGoing: 'Nie idę' },
+  nl: { going: 'Ik ga', notGoing: 'Ga niet' },
+  ro: { going: 'Particip', notGoing: 'Nu particip' },
   other: { going: 'Going', notGoing: 'Not going' },
 };
 
@@ -480,6 +591,7 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
   onUpdateFederationDelegates,
   onUpdateCommercialOrgDelegates,
   isAdmin = false,
+  isPresentationMode = false,
   wardenProfile = null,
   wardenDirectory = [],
   onRegisterWardenProfile,
@@ -498,11 +610,58 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
   onUpdateOrgBookRecord,
   onDeleteOrgBookRecord,
   wardenPatrolLogs = [],
+  orgCodeRequests = [],
+  orgAccessCodes = [],
+  onSelfGenerateOrgCodes,
+  onSubmitOrgCodeRequest,
+  onSubmitCodeContactRequest,
+  orgFriendships = [],
+  orgAllianceMessages = {},
+  onSendOrgFriendshipRequest,
+  onRespondOrgFriendship,
+  onRemoveOrgFriendship,
+  onSendOrgAllianceMessage,
+  myRegion = '',
+  onChangeMyRegion,
+  hasPremiumAccess = true,
+  onRequirePremium,
+  orgJoinCodes = [],
+  onGenerateOrResetOrgJoinCode,
+  myYoutuberProfile = null,
+  onApplyAsYoutuber,
+  onUpdateYoutuberCard,
+  onRequestYoutuberUrlChange,
+  activeYoutubers = [],
+  approvedSponsors = [],
+  sponsorManagePanel,
+  onJoinOrgByCode,
 }) => {
   const { t, c, lang } = useI18n();
+  const { enabledCountries, isMultiCountry } = useEnabledCountries();
   const pc = getPhaseCText(lang);
   const pe = getPhaseEText(lang);
   const [isNewRegOpen, setIsNewRegOpen] = useState(false);
+  const [regCenterDismissed, setRegCenterDismissed] = useState(false);
+  const [memberOrgCodeInput, setMemberOrgCodeInput] = useState('');
+  const [memberOrgCodeBusy, setMemberOrgCodeBusy] = useState(false);
+  const [memberOrgCodeError, setMemberOrgCodeError] = useState<string | null>(null);
+  const [memberOrgCodeSuccess, setMemberOrgCodeSuccess] = useState<string | null>(null);
+
+  const codeEligibleOrgs = useMemo(
+    () =>
+      manageableOrgs.filter(
+        (o): o is ManageableOrgOption & { orgKind: OrgChatEntityKind } => o.orgKind !== 'warden'
+      ),
+    [manageableOrgs]
+  );
+  const [selectedCodeOrgKey, setSelectedCodeOrgKey] = useState('');
+  const activeCodeOrg = useMemo(() => {
+    if (codeEligibleOrgs.length === 0) return null;
+    return (
+      codeEligibleOrgs.find((o) => `${o.orgKind}:${o.orgId}` === selectedCodeOrgKey) ||
+      codeEligibleOrgs[0]
+    );
+  }, [codeEligibleOrgs, selectedCodeOrgKey]);
 
   const hasRegisteredOrg = Boolean(
     currentUserId &&
@@ -520,22 +679,119 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
   const hasRegisteredOrgOrMembership = Boolean(memberships.length > 0 || hasRegisteredOrg);
   const canOpenRegistrationCenter =
     isAdmin ||
+    isPresentationMode ||
     (registrationCenterVisibility === 'all'
       ? true
       : registrationCenterVisibility === 'unregistered_only'
         ? !hasRegisteredOrgOrMembership
         : false);
-  // Once a user already has a registered organization, hide the Registration Center by default
-  // and let them open it on demand via the "+ Nova registracija" button.
+  // Once a user already has a registered organization, keep Registration Center collapsed by default
+  // and let them open or close it cleanly on demand via the button.
   const showRegistrationCenter =
-    canOpenRegistrationCenter && (!hasRegisteredOrg || isNewRegOpen);
+    canOpenRegistrationCenter && (isNewRegOpen || (!hasRegisteredOrg && !regCenterDismissed));
   const fedCopy = FEDERATION_DIR_COPY[lang] || FEDERATION_DIR_COPY.en;
   const [dirCountryFilter, setDirCountryFilter] = useState('ALL');
-  const [dirLevelFilter, setDirLevelFilter] = useState<'all' | 'national' | 'local' | 'commercial'>('all');
+  const [dirRegionFilter, setDirRegionFilter] = useState('ALL');
+  const [dirLevelFilter, setDirLevelFilter] = useState<
+    'all' | 'national' | 'local' | 'commercial' | 'sponsor' | 'youtuber'
+  >('all');
   const [dirSearch, setDirSearch] = useState('');
-  const [regTab, setRegTab] = useState<'club' | 'federation' | 'commercial' | 'warden'>(
-    initialRegTab || 'club'
-  );
+  const [regTab, setRegTab] = useState<
+    'club' | 'federation' | 'commercial' | 'sponsor' | 'youtuber' | 'warden'
+  >(initialRegTab === 'warden' ? 'club' : initialRegTab || 'club');
+  const [regAccessCode, setRegAccessCode] = useState('');
+  const [ytChannelName, setYtChannelName] = useState('');
+  const [ytChannelUrl, setYtChannelUrl] = useState('');
+  const [ytShortDesc, setYtShortDesc] = useState('');
+  const [ytPhone, setYtPhone] = useState('');
+  const [ytCountry, setYtCountry] = useState(activeCountryCode || 'RS');
+  const [ytRulesAccepted, setYtRulesAccepted] = useState(false);
+  const [ytSubmitting, setYtSubmitting] = useState(false);
+  const [ytError, setYtError] = useState<string | null>(null);
+  const [ytNotice, setYtNotice] = useState<string | null>(null);
+  // Build unified list of approved organizations for Friendships & Dual Chat Rooms
+  const allianceAllOrgs = useMemo<AllianceOrgSummary[]>(() => {
+    const out: AllianceOrgSummary[] = [];
+    associations
+      .filter((a) => a.approvalStatus === 'approved')
+      .forEach((a) =>
+        out.push({
+          id: a.id,
+          kind: 'association',
+          name: a.name,
+          city: a.city,
+          river: a.river,
+          ownerId: a.ownerId,
+          delegateUids: a.delegateUids || (a.delegates || []).map((d) => d.uid),
+        })
+      );
+    nationalFederations
+      .filter((f) => f.approvalStatus === 'approved')
+      .forEach((f) =>
+        out.push({
+          id: f.id,
+          kind: 'federation',
+          name: f.acronym ? `${f.name} (${f.acronym})` : f.name,
+          city: f.city,
+          ownerId: f.ownerId,
+          delegateUids: f.delegateUids || (f.delegates || []).map((d) => d.uid),
+        })
+      );
+    commercialOrganizers
+      .filter((o) => o.approvalStatus === 'approved')
+      .forEach((o) =>
+        out.push({
+          id: o.id,
+          kind: 'commercial',
+          name: o.organizationName,
+          city: o.city,
+          river: o.waterName,
+          ownerId: o.ownerId,
+          delegateUids: o.delegateUids || (o.delegates || []).map((d) => d.uid),
+        })
+      );
+    const seenWardenIds = new Set<string>();
+    wardenDirectory
+      .filter((w) => !w.registeredByOrgId && w.serviceOrAssocName)
+      .forEach((w) => {
+        if (seenWardenIds.has(w.id)) return;
+        seenWardenIds.add(w.id);
+        out.push({
+          id: w.id,
+          kind: 'warden',
+          name: w.serviceOrAssocName || w.fullName,
+          river: w.river,
+          ownerId: w.ownerId || w.id,
+          delegateUids: [],
+        });
+      });
+    if (wardenProfile && wardenProfile.approvalStatus === 'approved' && !seenWardenIds.has(wardenProfile.id)) {
+      out.push({
+        id: wardenProfile.id,
+        kind: 'warden',
+        name: wardenProfile.serviceOrAssocName || wardenProfile.fullName,
+        river: wardenProfile.river,
+        ownerId: wardenProfile.ownerId,
+        delegateUids: wardenProfile.delegateUids || (wardenProfile.delegates || []).map((d) => d.uid),
+      });
+    }
+    return out;
+  }, [associations, nationalFederations, commercialOrganizers, wardenDirectory, wardenProfile]);
+
+  const allianceLeadershipOrgs = useMemo<AllianceOrgSummary[]>(() => {
+    if (!currentUserId) return [];
+    if (isAdmin) return allianceAllOrgs;
+    return allianceAllOrgs.filter(
+      (o) => o.ownerId === currentUserId || o.delegateUids.includes(currentUserId)
+    );
+  }, [allianceAllOrgs, currentUserId, isAdmin]);
+
+  const allianceMemberOrgIds = useMemo<string[]>(() => {
+    const ids = new Set<string>();
+    memberships.forEach((m) => ids.add(m.assocId));
+    allianceLeadershipOrgs.forEach((o) => ids.add(o.id));
+    return Array.from(ids);
+  }, [memberships, allianceLeadershipOrgs]);
   // Org-registered warden form state (for Association Presidents & National Federations)
   const [owOrgKey, setOwOrgKey] = useState('');
   const [owFullName, setOwFullName] = useState('');
@@ -608,9 +864,10 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
   const regCenterRef = useRef<HTMLElement | null>(null);
 
   const scrollToRegistrationCenter = (
-    targetTab?: 'club' | 'federation' | 'commercial' | 'warden'
+    targetTab?: 'club' | 'federation' | 'commercial' | 'sponsor' | 'youtuber' | 'warden'
   ) => {
-    if (targetTab) setRegTab(targetTab);
+    if (targetTab) setRegTab(targetTab === 'warden' ? 'club' : targetTab);
+    setRegCenterDismissed(false);
     setIsNewRegOpen(true);
     window.setTimeout(() => {
       regCenterRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -619,13 +876,13 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
 
   useEffect(() => {
     if (initialRegTab) {
-      setRegTab(initialRegTab);
+      setRegTab(initialRegTab === 'warden' ? 'club' : initialRegTab);
     }
   }, [initialRegTab]);
 
   useEffect(() => {
     if (scrollToRegTrigger && scrollToRegTrigger > 0) {
-      if (initialRegTab) setRegTab(initialRegTab);
+      if (initialRegTab) setRegTab(initialRegTab === 'warden' ? 'club' : initialRegTab);
       setIsNewRegOpen(true);
       window.setTimeout(() => {
         regCenterRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -644,6 +901,7 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
   const [clubName, setClubName] = useState('');
   const [clubRiver, setClubRiver] = useState(activeRiver);
   const [clubCity, setClubCity] = useState('');
+  const [clubRegion, setClubRegion] = useState('');
   const [clubCountry, setClubCountry] = useState(activeCountryCode || 'RS');
   const [clubEmail, setClubEmail] = useState('');
   const [clubPhone, setClubPhone] = useState('');
@@ -686,7 +944,7 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
   );
 
   const clubCreateBlockReason = useMemo(() => {
-    if (!currentUserId) return null;
+    if (!currentUserId || isAdmin || isPresentationMode) return null;
     const myOwned = associations.filter((a) => a.ownerId === currentUserId);
     if (myOwned.some((a) => a.approvalStatus === 'suspended')) {
       return lang === 'sr'
@@ -710,7 +968,7 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
         : 'Previous association submission was rejected. Anti-spam cooldown requires waiting 7 days.';
     }
     return null;
-  }, [associations, currentUserId, lang]);
+  }, [associations, currentUserId, isAdmin, isPresentationMode, lang]);
 
   useEffect(() => {
     if (approvedAssociations.length === 0) {
@@ -738,7 +996,12 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
 
   const myFederations = useMemo(
     () =>
-      nationalFederations.filter((f) => Boolean(currentUserId && f.ownerId === currentUserId)),
+      nationalFederations.filter((f) =>
+        Boolean(
+          currentUserId &&
+            (f.ownerId === currentUserId || f.delegateUids?.includes(currentUserId))
+        )
+      ),
     [nationalFederations, currentUserId]
   );
 
@@ -749,13 +1012,18 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
 
   const myOrganizers = useMemo(
     () =>
-      commercialOrganizers.filter((o) => Boolean(currentUserId && o.ownerId === currentUserId)),
+      commercialOrganizers.filter((o) =>
+        Boolean(
+          currentUserId &&
+            (o.ownerId === currentUserId || o.delegateUids?.includes(currentUserId))
+        )
+      ),
     [commercialOrganizers, currentUserId]
   );
 
   // Live Firestore-backed directory: Approved National Federations + Local Associations + Commercial Organizers
-  const combinedDirectoryEntries = useMemo<FederationsDirectoryEntry[]>(() => {
-    const fedEntries: FederationsDirectoryEntry[] = approvedFederations.map((f) => ({
+  const combinedDirectoryEntries = useMemo<Array<FederationsDirectoryEntry & { region?: string }>>(() => {
+    const fedEntries: Array<FederationsDirectoryEntry & { region?: string }> = approvedFederations.map((f) => ({
       id: `fed_${f.id}`,
       countryCode: f.countryCode || 'RS',
       level: 'national',
@@ -773,9 +1041,10 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
       note: f.description,
     }));
 
-    const localEntries: FederationsDirectoryEntry[] = approvedAssociations.map((a) => ({
+    const localEntries: Array<FederationsDirectoryEntry & { region?: string }> = approvedAssociations.map((a) => ({
       id: `assoc_${a.id}`,
       countryCode: a.countryCode || 'RS',
+      region: a.region,
       level: 'local',
       name: a.name,
       city: a.city,
@@ -790,7 +1059,7 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
       note: a.description,
     }));
 
-    const commercialEntries: FederationsDirectoryEntry[] = approvedOrganizers.map((o) => ({
+    const commercialEntries: Array<FederationsDirectoryEntry & { region?: string }> = approvedOrganizers.map((o) => ({
       id: `org_${o.id}`,
       countryCode: o.countryCode || 'RS',
       level: 'commercial',
@@ -808,8 +1077,56 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
       note: o.description,
     }));
 
-    return [...fedEntries, ...localEntries, ...commercialEntries];
-  }, [approvedFederations, approvedAssociations, approvedOrganizers]);
+    const sponsorEntries: Array<FederationsDirectoryEntry & { region?: string }> =
+      approvedSponsors.map((s) => ({
+        id: `sponsor_${s.id}`,
+        countryCode: s.countryCode || 'RS',
+        region: s.region,
+        level: 'sponsor',
+        name: s.name,
+        city: s.city || '',
+        phone: s.phone,
+        website: s.websiteUrl,
+        managedZones: [
+          s.sponsorTier === 'generalni'
+            ? lang === 'sr'
+              ? 'Generalni sponzor'
+              : 'General Sponsor'
+            : s.sponsorTier === 'partner'
+              ? lang === 'sr'
+                ? 'Zlatni partner'
+                : 'Gold Partner'
+              : lang === 'sr'
+                ? 'Sponzor / Pokrovitelj'
+                : 'Sponsor / Patron',
+          ...(s.memberBenefit || s.shortDescription || s.dailyOffer
+            ? [String(s.memberBenefit || s.shortDescription || s.dailyOffer)]
+            : []),
+        ],
+        note: s.address,
+      }));
+
+    const youtuberEntries: Array<FederationsDirectoryEntry & { region?: string }> =
+      activeYoutubers.map((yt) => ({
+        id: `yt_${yt.ownerId}`,
+        countryCode: yt.countryCode || 'RS',
+        level: 'youtuber',
+        name: yt.channelName,
+        city: yt.displayName || 'YouTube',
+        website: yt.channelUrl,
+        managedZones: [
+          yt.shortDescription || (lang === 'sr' ? 'Ribolovački YouTube kanal' : 'Fishing YouTube Channel'),
+        ],
+      }));
+
+    return [
+      ...fedEntries,
+      ...localEntries,
+      ...commercialEntries,
+      ...sponsorEntries,
+      ...youtuberEntries,
+    ];
+  }, [approvedFederations, approvedAssociations, approvedOrganizers, approvedSponsors, activeYoutubers, lang]);
 
   const federationCountries = useMemo(() => {
     const codes = Array.from(new Set(combinedDirectoryEntries.map((item) => item.countryCode)));
@@ -820,14 +1137,16 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
     const q = dirSearch.trim().toLowerCase();
     return combinedDirectoryEntries.filter((item) => {
       if (dirCountryFilter !== 'ALL' && item.countryCode !== dirCountryFilter) return false;
+      if (!matchesRegionFilter(item, dirRegionFilter)) return false;
       if (dirLevelFilter !== 'all' && item.level !== dirLevelFilter) return false;
       if (q) {
-        const hay = `${item.name} ${item.city} ${item.countryCode} ${item.email || ''} ${item.phone || ''} ${item.managedZones.join(' ')}`.toLowerCase();
+        const resolvedReg = resolveItemRegion(item);
+        const hay = `${item.name} ${item.city} ${resolvedReg} ${item.countryCode} ${item.email || ''} ${item.phone || ''} ${item.managedZones.join(' ')}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [combinedDirectoryEntries, dirCountryFilter, dirLevelFilter, dirSearch]);
+  }, [combinedDirectoryEntries, dirCountryFilter, dirRegionFilter, dirLevelFilter, dirSearch]);
 
   const handleJoinSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -924,6 +1243,9 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
         name: clubName.trim().slice(0, 100),
         river: clubRiver.trim().slice(0, 80),
         city: clubCity.trim().slice(0, 80),
+        region:
+          (clubRegion.trim() || inferRegionFromCity(clubCity.trim(), clubCountry || 'RS') || '').slice(0, 80) ||
+          undefined,
         countryCode: (clubCountry || 'RS').slice(0, 8),
         email: clubEmail.trim().slice(0, 120),
         phone: clubPhone.trim().slice(0, 40),
@@ -931,15 +1253,22 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
         description: clubDesc.trim().slice(0, 240),
         joinCode: clubCode.trim().slice(0, 32),
         legalDeclarationAccepted: true,
+        registrationCode: regAccessCode.trim().toUpperCase() || undefined,
       });
       setClubName('');
+      setClubRegion('');
       setClubCity('');
       setClubEmail('');
       setClubPhone('');
       setClubZone('');
       setClubDesc('');
       setClubCode('');
+      setRegAccessCode('');
       setClubLegalAccepted(false);
+      setIsNewRegOpen(false);
+      setRegCenterDismissed(true);
+    } catch (err: unknown) {
+      setAssocError(err instanceof Error ? err.message : 'Greška pri registraciji udruženja.');
     } finally {
       setCreatingClub(false);
     }
@@ -978,15 +1307,16 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
             <button
               type="button"
               onClick={() => {
-                if (hasRegisteredOrg && isNewRegOpen) {
+                if (showRegistrationCenter) {
                   setIsNewRegOpen(false);
+                  setRegCenterDismissed(true);
                 } else {
                   scrollToRegistrationCenter();
                 }
               }}
               className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#134E3A] px-3.5 text-xs font-bold text-white hover:bg-[#0F3F2F] whitespace-nowrap shadow-xs"
             >
-              {hasRegisteredOrg && isNewRegOpen ? (
+              {showRegistrationCenter ? (
                 <>
                   <X className="h-4 w-4" aria-hidden="true" />
                   {pe.closeRegistrationBtn}
@@ -997,7 +1327,7 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
                   {hasRegisteredOrg
                     ? pe.newRegistrationBtn
                     : lang === 'sr'
-                      ? 'Zvanična registracija (udruženje, savez, revir, ribočuvar)'
+                      ? 'Zvanična registracija (udruženje, savez, revir, sponzor, YouTuber)'
                       : 'Official Registration'}
                 </>
               )}
@@ -1032,6 +1362,202 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
           )}
         </div>
       </section>
+
+      {/* ALWAYS-VISIBLE QUICK-ACCESS BAR FOR ALL 5 ORGANIZATION TYPES */}
+      {canOpenRegistrationCenter && (
+        <section className="rounded-2xl border border-[#DDE3DA] bg-white p-3.5 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#5C6B63]">
+              {lang === 'sr'
+                ? 'Registracija i upravljanje po tipu organizacije'
+                : 'Register & manage by organization type'}
+            </p>
+            <span className="text-[11px] text-[#5C6B63]">
+              {lang === 'sr' ? 'Izaberi kategoriju za otvaranje panela' : 'Select a category to open'}
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => scrollToRegistrationCenter('club')}
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors whitespace-nowrap ${
+                showRegistrationCenter && regTab === 'club'
+                  ? 'border-[#134E3A] bg-[#134E3A] text-white'
+                  : 'border-[#DDE3DA] bg-[#F7F8F5] text-[#141E19] hover:bg-[#EEF2EC]'
+              }`}
+            >
+              <Users className="h-3.5 w-3.5" aria-hidden="true" />
+              {lang === 'sr' ? 'Udruženje' : 'Local Club'}
+            </button>
+            {onCreateNationalFederation && (
+              <button
+                type="button"
+                onClick={() => scrollToRegistrationCenter('federation')}
+                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors whitespace-nowrap ${
+                  showRegistrationCenter && regTab === 'federation'
+                    ? 'border-[#1D4ED8] bg-[#1D4ED8] text-white'
+                    : 'border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8] hover:bg-[#DBEAFE]'
+                }`}
+              >
+                <Globe2 className="h-3.5 w-3.5" aria-hidden="true" />
+                {lang === 'sr' ? 'Nacionalni savez / Asocijacija' : 'National Federation'}
+              </button>
+            )}
+            {onCreateCommercialOrganizer && (
+              <button
+                type="button"
+                onClick={() => scrollToRegistrationCenter('commercial')}
+                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors whitespace-nowrap ${
+                  showRegistrationCenter && regTab === 'commercial'
+                    ? 'border-[#B45309] bg-[#B45309] text-white'
+                    : 'border-[#FDE68A] bg-[#FFFBEB] text-[#92400E] hover:bg-[#FEF3C7]'
+                }`}
+              >
+                <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
+                {lang === 'sr' ? 'Komercijalni revir / Organizator' : 'Commercial Organizer'}
+              </button>
+            )}
+            {sponsorManagePanel && (
+              <button
+                type="button"
+                onClick={() => scrollToRegistrationCenter('sponsor')}
+                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors whitespace-nowrap ${
+                  showRegistrationCenter && regTab === 'sponsor'
+                    ? 'border-[#7C3AED] bg-[#7C3AED] text-white'
+                    : 'border-[#DDD6FE] bg-[#F5F3FF] text-[#5B21B6] hover:bg-[#EDE9FE]'
+                }`}
+              >
+                <Store className="h-3.5 w-3.5" aria-hidden="true" />
+                {lang === 'sr' ? 'Sponzor / Pokrovitelj' : 'Sponsor / Patron'}
+                {approvedSponsors.length > 0 ? ` (${approvedSponsors.length})` : ''}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => scrollToRegistrationCenter('youtuber')}
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors whitespace-nowrap ${
+                showRegistrationCenter && regTab === 'youtuber'
+                  ? 'border-[#DC2626] bg-[#DC2626] text-white'
+                  : 'border-[#FECACA] bg-[#FEF2F2] text-[#DC2626] hover:bg-[#FEE2E2]'
+              }`}
+            >
+              <Youtube className="h-3.5 w-3.5" aria-hidden="true" />
+              YouTuber
+              {activeYoutubers.length > 0 ? ` (${activeYoutubers.length})` : ''}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* HIDDEN YOUTUBER STUDIO PANEL: STRICTLY VISIBLE ONLY TO APPROVED, ACTIVE, NON-EXPIRED YOUTUBERS */}
+      {isSignedIn &&
+        myYoutuberProfile &&
+        myYoutuberProfile.status === 'active' &&
+        (!myYoutuberProfile.expiresAtMs || myYoutuberProfile.expiresAtMs > Date.now()) &&
+        onUpdateYoutuberCard &&
+        onRequestYoutuberUrlChange && (
+          <YoutuberStudioPanel
+            profile={myYoutuberProfile}
+            onUpdateCard={onUpdateYoutuberCard}
+            onRequestUrlChange={onRequestYoutuberUrlChange}
+          />
+        )}
+
+      {/* ALWAYS-VISIBLE TOP PANEL: ADD DELEGATES / HELPERS FOR ALL OWNED APPROVED ORGANIZATIONS */}
+      {currentUserId && (
+        <>
+          {onUpdateAssociationDelegates &&
+            associations
+              .filter((a) => a.approvalStatus === 'approved' && a.ownerId === currentUserId)
+              .map((assoc) => (
+                <DelegatesManagerPanel
+                  key={`top-assoc-del-${assoc.id}`}
+                  entityLabel={assoc.name}
+                  ownerUid={currentUserId}
+                  delegates={assoc.delegates || []}
+                  availablePermissions={[
+                    { id: 'competitions', label: 'Objava takmičenja i pozivi' },
+                    { id: 'roster', label: 'Spisak članova i kodovi' },
+                    { id: 'board', label: 'Oglasna tabla kluba' },
+                  ]}
+                  candidates={assocMembers.map((m) => ({
+                    uid: m.userId,
+                    displayName: m.displayName,
+                    subtitle: m.role === 'admin' ? 'Administrator kluba' : 'Član udruženja',
+                  }))}
+                  allowManualUid
+                  onSaveDelegates={(next) => onUpdateAssociationDelegates(assoc.id, next)}
+                />
+              ))}
+          {onUpdateFederationDelegates &&
+            myFederations
+              .filter((f) => f.approvalStatus === 'approved' && f.ownerId === currentUserId)
+              .map((fed) => (
+                <DelegatesManagerPanel
+                  key={`top-fed-del-${fed.id}`}
+                  entityLabel={fed.acronym ? `${fed.name} (${fed.acronym})` : fed.name}
+                  ownerUid={currentUserId}
+                  delegates={fed.delegates || []}
+                  candidates={assocMembers.map((m) => ({
+                    uid: m.userId,
+                    displayName: m.displayName,
+                    subtitle: m.role === 'admin' ? 'Uprava' : 'Registrovani član',
+                  }))}
+                  availablePermissions={[
+                    { id: 'competitions', label: 'Objava kupova saveza / asocijacije' },
+                    { id: 'manage', label: 'Upravljanje podacima saveza' },
+                  ]}
+                  allowManualUid
+                  onSaveDelegates={(next) => onUpdateFederationDelegates(fed.id, next)}
+                />
+              ))}
+          {onUpdateCommercialOrgDelegates &&
+            myOrganizers
+              .filter((o) => o.approvalStatus === 'approved' && o.ownerId === currentUserId)
+              .map((org) => (
+                <DelegatesManagerPanel
+                  key={`top-comm-del-${org.id}`}
+                  entityLabel={org.organizationName}
+                  ownerUid={currentUserId}
+                  delegates={org.delegates || []}
+                  candidates={assocMembers.map((m) => ({
+                    uid: m.userId,
+                    displayName: m.displayName,
+                    subtitle: m.role === 'admin' ? 'Uprava' : 'Registrovani član',
+                  }))}
+                  availablePermissions={[
+                    { id: 'competitions', label: 'Objava kupova i komercijalnih voda' },
+                    { id: 'manage', label: 'Evidencija ekipa i rezervacija' },
+                  ]}
+                  allowManualUid
+                  accent="amber"
+                  onSaveDelegates={(next) => onUpdateCommercialOrgDelegates(org.id, next)}
+                />
+              ))}
+          {onUpdateWardenDelegates &&
+            wardenProfile &&
+            wardenProfile.approvalStatus === 'approved' &&
+            wardenProfile.ownerId === currentUserId && (
+              <DelegatesManagerPanel
+                key={`top-warden-del-${wardenProfile.id}`}
+                entityLabel={wardenProfile.serviceOrAssocName || wardenProfile.fullName}
+                ownerUid={currentUserId}
+                delegates={wardenProfile.delegates || []}
+                candidates={assocMembers.map((m) => ({
+                  uid: m.userId,
+                  displayName: m.displayName,
+                  subtitle: 'Registrovani član',
+                }))}
+                availablePermissions={[
+                  { id: 'patrols', label: 'Terenske patrole, zapisnici i prijave krivolova' },
+                  { id: 'manage', label: 'Upravljanje rampama i podacima službe' },
+                ]}
+                allowManualUid
+                onSaveDelegates={(next) => onUpdateWardenDelegates(next)}
+              />
+            )}
+        </>
+      )}
 
       {/* Member-Only Club Board */}
       <section className="rounded-2xl border border-[#DDE3DA] bg-white p-5 space-y-5">
@@ -1208,6 +1734,32 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
 
                   {activeAssociation &&
                     currentUserId &&
+                    activeAssociation.approvalStatus === 'approved' && (
+                      <OrgChatPanel
+                        orgKind="association"
+                        orgId={activeAssociation.id}
+                        orgName={activeAssociation.name}
+                        currentUserId={currentUserId}
+                        currentUserName={currentUserName}
+                        canModerate={Boolean(isAdmin || isOwnerOrDelegateOfActiveAssoc)}
+                        authorRole={
+                          isAdmin
+                            ? 'admin'
+                            : activeAssociation.ownerId === currentUserId
+                              ? 'owner'
+                              : activeAssociation.delegateUids?.includes(currentUserId)
+                                ? 'delegate'
+                                : 'member'
+                        }
+                        defaultOpen={true}
+                        isPresentationMode={isPresentationMode}
+                        hasPremiumAccess={hasPremiumAccess}
+                        onRequirePremium={onRequirePremium}
+                      />
+                    )}
+
+                  {activeAssociation &&
+                    currentUserId &&
                     isOwnerOrDelegateOfActiveAssoc &&
                     activeAssociation.approvalStatus === 'approved' &&
                     onSaveRosterEntry &&
@@ -1224,32 +1776,6 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
                         onDeleteRosterEntry={onDeleteRosterEntry}
                         onGenerateInviteForMember={onGenerateInviteForMember}
                         onRevokeInvite={onRevokeInvite}
-                      />
-                    )}
-
-                  {activeAssociation &&
-                    currentUserId &&
-                    activeAssociation.ownerId === currentUserId &&
-                    activeAssociation.approvalStatus === 'approved' &&
-                    onUpdateAssociationDelegates && (
-                      <DelegatesManagerPanel
-                        entityLabel={activeAssociation.name}
-                        ownerUid={currentUserId}
-                        delegates={activeAssociation.delegates || []}
-                        availablePermissions={[
-                          { id: 'competitions', label: 'Objava takmičenja i pozivi' },
-                          { id: 'roster', label: 'Spisak članova i kodovi' },
-                          { id: 'board', label: 'Oglasna tabla kluba' },
-                        ]}
-                        candidates={assocMembers.map((m) => ({
-                          uid: m.userId,
-                          displayName: m.displayName,
-                          subtitle: m.role === 'admin' ? 'Administrator kluba' : 'Član udruženja',
-                        }))}
-                        allowManualUid
-                        onSaveDelegates={(next) =>
-                          onUpdateAssociationDelegates(activeAssociation.id, next)
-                        }
                       />
                     )}
 
@@ -1301,115 +1827,6 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
                 </>
               )}
             </div>
-
-            {/* Join Existing Association (by Club Code or Personal 1-Time Invite Code) */}
-            <div className="border-t border-[#EEF2EC] pt-4">
-              <form
-                onSubmit={handleJoinSubmit}
-                className="space-y-3 rounded-xl border border-[#EEF2EC] bg-[#F7F8F5] p-4"
-              >
-                <div className="flex items-center gap-2">
-                  <UserPlus className="h-4 w-4 text-[#134E3A]" aria-hidden="true" />
-                  <h3 className="text-sm font-bold text-[#141E19]">
-                    {c.association.joinExistingTitle}
-                  </h3>
-                </div>
-
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                  <div>
-                    <label htmlFor="av-join-assoc" className="block text-xs font-semibold text-[#47554E]">
-                      {c.association.selectClubLabel}
-                    </label>
-                    <select
-                      id="av-join-assoc"
-                      value={joinAssocId}
-                      onChange={(e) => setJoinAssocId(e.target.value)}
-                      className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-sm text-[#141E19]"
-                    >
-                      {approvedAssociations.length === 0 ? (
-                        <option value="">{c.association.noApprovedAssocs}</option>
-                      ) : (
-                        approvedAssociations.map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.name} — {a.river} ({a.city})
-                          </option>
-                        ))
-                      )}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label htmlFor="av-join-code" className="block text-xs font-semibold text-[#47554E]">
-                      {c.association.joinCodeLabel}
-                    </label>
-                    <input
-                      id="av-join-code"
-                      type="text"
-                      required
-                      value={joinCodeInput}
-                      onChange={(e) => setJoinCodeInput(e.target.value)}
-                      placeholder={c.association.joinCodePlaceholder}
-                      className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-sm text-[#141E19]"
-                    />
-                  </div>
-
-                  <div className="flex items-end">
-                    <button
-                      type="submit"
-                      disabled={joining || approvedAssociations.length === 0}
-                      className="min-h-[42px] w-full rounded-xl bg-[#134E3A] px-4 text-xs font-semibold text-white hover:bg-[#0F3F2F] disabled:opacity-50"
-                    >
-                      {joining ? c.association.joining : c.association.joinBtn}
-                    </button>
-                  </div>
-                </div>
-
-                {onRedeemAssociationInvite && (
-                  <div className="mt-3 space-y-2 border-t border-[#DDE3DA] pt-3">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#134E3A]">
-                      <KeyRound className="h-4 w-4" aria-hidden="true" />
-                      {lang === 'sr'
-                        ? 'Imaš lični pozivni kod od predsednika? (Ribolovački duh)'
-                        : 'Have a personal one-time invite code from your club president?'}
-                    </div>
-                    <p className="text-[11px] text-[#5C6B63]">
-                      {lang === 'sr'
-                        ? 'Unesi jednokratni kod koji si dobio preko Vibera/WhatsApp-a (npr. UDR-7492) — automatski te povezuje sa tvojim udruženjem.'
-                        : 'Enter your single-use code (e.g. UDR-7492) to join your club automatically.'}
-                    </p>
-                    <div className="flex max-w-md gap-2">
-                      <input
-                        type="text"
-                        maxLength={32}
-                        value={personalInviteInput}
-                        onChange={(e) => setPersonalInviteInput(e.target.value.toUpperCase())}
-                        placeholder="npr. UDR-7492"
-                        className="min-h-[42px] flex-1 rounded-xl border border-[#DDE3DA] bg-white px-3 font-mono text-sm uppercase text-[#141E19]"
-                      />
-                      <button
-                        type="button"
-                        disabled={redeemingInvite || personalInviteInput.trim().length < 4}
-                        onClick={handleRedeemPersonalInvite}
-                        className="min-h-[42px] shrink-0 rounded-xl bg-[#B45309] px-3.5 text-xs font-bold text-white hover:bg-[#92400E] disabled:opacity-50"
-                      >
-                        {redeemingInvite
-                          ? lang === 'sr'
-                            ? 'Provera...'
-                            : 'Checking...'
-                          : lang === 'sr'
-                            ? 'Iskoristi kod'
-                            : 'Redeem'}
-                      </button>
-                    </div>
-                    {personalInviteFeedback && (
-                      <p className="rounded-lg bg-[#DCFCE7] px-3 py-1.5 text-[11px] font-semibold text-[#166534]">
-                        {personalInviteFeedback}
-                      </p>
-                    )}
-                  </div>
-                )}
-              </form>
-            </div>
           </div>
         )}
       </section>
@@ -1436,6 +1853,135 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
           />
         )}
 
+      {/* ORGANIZATION PREMIUM ACCESS CODES (BATCH REQUESTS & SINGLE-USE CODES FOR MEMBERS) */}
+      {activeCodeOrg && onSubmitOrgCodeRequest && (
+        <div className="space-y-2.5">
+          {codeEligibleOrgs.length > 1 && (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#DDE3DA] bg-white px-3.5 py-2">
+              <span className="text-xs font-semibold text-[#5C6B63]">
+                Izaberi organizaciju za Premijum kodove:
+              </span>
+              <select
+                value={`${activeCodeOrg.orgKind}:${activeCodeOrg.orgId}`}
+                onChange={(e) => setSelectedCodeOrgKey(e.target.value)}
+                className="min-h-[36px] rounded-lg border border-[#DDE3DA] bg-[#F7F8F5] px-2.5 text-xs font-semibold text-[#141E19] focus:border-[#134E3A] focus:outline-none"
+              >
+                {codeEligibleOrgs.map((o) => (
+                  <option key={`${o.orgKind}:${o.orgId}`} value={`${o.orgKind}:${o.orgId}`}>
+                    {o.orgName}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <OrgPremiumCodesPanel
+            orgKind={activeCodeOrg.orgKind}
+            orgId={activeCodeOrg.orgId}
+            orgName={activeCodeOrg.orgName}
+            orgCodeRequests={orgCodeRequests}
+            orgAccessCodes={orgAccessCodes}
+            onSelfGenerateOrgCodes={onSelfGenerateOrgCodes}
+            onSubmitOrgCodeRequest={onSubmitOrgCodeRequest}
+            orgJoinCode={orgJoinCodes.find((j) => j.orgId === activeCodeOrg.orgId && j.isActive) || null}
+            onGenerateOrResetOrgJoinCode={onGenerateOrResetOrgJoinCode}
+          />
+        </div>
+      )}
+
+      {/* MEMBER ACCESS CODE BAR: Enter Organization Shared Code to Join */}
+      {isSignedIn && onJoinOrgByCode && (
+        <section className="rounded-2xl border border-[#134E3A]/25 bg-white p-4 space-y-2.5 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-[#141E19]">
+                {lang === 'sr'
+                  ? 'Pristup organizaciji pomoću koda za članove'
+                  : 'Join an organization with a member code'}
+              </h3>
+              <p className="text-xs text-[#5C6B63]">
+                {lang === 'sr'
+                  ? 'Unesi kod koji je tvoja organizacija podelila članovima ili generiši kod iznad i podeli ga svojim članovima.'
+                  : 'Enter the code shared by your organization, or generate and share your member code above.'}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <input
+              type="text"
+              value={memberOrgCodeInput}
+              onChange={(e) => {
+                setMemberOrgCodeInput(e.target.value.toUpperCase());
+                setMemberOrgCodeError(null);
+              }}
+              placeholder="ORG-XXXX-XXXX"
+              className="min-h-[40px] flex-1 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 font-mono text-xs uppercase text-[#141E19] focus:border-[#134E3A] focus:bg-white focus:outline-none"
+            />
+            <button
+              type="button"
+              disabled={memberOrgCodeBusy || !memberOrgCodeInput.trim()}
+              onClick={async () => {
+                if (!memberOrgCodeInput.trim()) return;
+                setMemberOrgCodeBusy(true);
+                setMemberOrgCodeError(null);
+                setMemberOrgCodeSuccess(null);
+                try {
+                  const res = await onJoinOrgByCode(memberOrgCodeInput.trim());
+                  setMemberOrgCodeSuccess(res);
+                  setMemberOrgCodeInput('');
+                } catch (err) {
+                  setMemberOrgCodeError(
+                    err instanceof Error ? err.message : 'Pristup organizaciji nije uspeo.'
+                  );
+                } finally {
+                  setMemberOrgCodeBusy(false);
+                }
+              }}
+              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#134E3A] px-4 text-xs font-bold text-white hover:bg-[#0F3F2F] disabled:opacity-50 whitespace-nowrap"
+            >
+              {memberOrgCodeBusy
+                ? '...'
+                : lang === 'sr'
+                  ? 'Pristupi organizaciji'
+                  : 'Join organization'}
+            </button>
+          </div>
+          {memberOrgCodeError && (
+            <p className="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700">
+              {memberOrgCodeError}
+            </p>
+          )}
+          {memberOrgCodeSuccess && (
+            <p className="rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800">
+              {memberOrgCodeSuccess}
+            </p>
+          )}
+        </section>
+      )}
+
+      {/* ORGANIZATION FRIENDSHIPS & DUAL CHAT ROOMS (LEADERSHIP PRIVATE + PUBLIC MEMBERS) */}
+      {onSendOrgFriendshipRequest &&
+        onRespondOrgFriendship &&
+        onRemoveOrgFriendship &&
+        onSendOrgAllianceMessage &&
+        allianceAllOrgs.length > 0 && (
+          <OrgAlliancePanel
+            allOrgs={allianceAllOrgs}
+            myLeadershipOrgs={allianceLeadershipOrgs}
+            myMemberOrgIds={allianceMemberOrgIds}
+            currentUserId={currentUserId}
+            currentUserName={currentUserName}
+            isAdmin={isAdmin}
+            isSignedIn={isSignedIn}
+            onSignIn={onSignIn}
+            friendships={orgFriendships}
+            messagesByFriendship={orgAllianceMessages}
+            onSendFriendshipRequest={onSendOrgFriendshipRequest}
+            onRespondFriendship={onRespondOrgFriendship}
+            onRemoveFriendship={onRemoveOrgFriendship}
+            onSendAllianceMessage={onSendOrgAllianceMessage}
+          />
+        )}
+
       {/* UNIFIED REGISTRATION CENTER: Associations, National Federations, Commercial Organizers & Warden Services */}
       {showRegistrationCenter && (
       <section
@@ -1452,21 +1998,22 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
               Sve zvanične registracije na jednom mestu
             </h2>
             <p className="text-xs text-[#5C6B63]">
-              Udruženja, nacionalni savezi, komercijalni organizatori i ribočuvarske službe registruju se ovde uz pravnu izjavu i verifikaciju administratora.
+              Udruženja, nacionalni savezi, komercijalni reviri, sponzori / pokrovitelji i YouTuberi registruju se i upravljaju profilima na jednom mestu.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {hasRegisteredOrg && (
-              <button
-                type="button"
-                onClick={() => setIsNewRegOpen(false)}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-xs font-semibold text-[#47554E] hover:bg-[#EEF2EC] whitespace-nowrap"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-                {pe.closeRegistrationBtn}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => {
+                setIsNewRegOpen(false);
+                setRegCenterDismissed(true);
+              }}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-xs font-semibold text-[#47554E] hover:bg-[#EEF2EC] whitespace-nowrap"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              {pe.closeRegistrationBtn}
+            </button>
           <div className="inline-flex flex-wrap gap-1 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] p-1">
             <button
               type="button"
@@ -1505,25 +2052,302 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
                 Komercijalni revir / Organizator
               </button>
             )}
-            {onRegisterWardenProfile && (
+            {sponsorManagePanel && (
               <button
                 type="button"
-                onClick={() => setRegTab('warden')}
+                onClick={() => setRegTab('sponsor')}
                 className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
-                  regTab === 'warden'
-                    ? 'bg-[#991B1B] text-white'
-                    : 'text-[#991B1B] hover:bg-[#FEF2F2]'
+                  regTab === 'sponsor'
+                    ? 'bg-[#7C3AED] text-white'
+                    : 'text-[#5B21B6] hover:bg-[#F5F3FF]'
                 }`}
               >
-                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                Ribočuvarska služba
+                <Store className="h-3.5 w-3.5" aria-hidden="true" />
+                Sponzor / Pokrovitelj
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setRegTab('youtuber')}
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
+                regTab === 'youtuber'
+                  ? 'bg-[#DC2626] text-white'
+                  : 'text-[#DC2626] hover:bg-[#FEF2F2]'
+              }`}
+            >
+              <Youtube className="h-3.5 w-3.5" aria-hidden="true" />
+              YouTuber
+            </button>
           </div>
           </div>
         </div>
 
-        {regTab === 'club' ? (
+        {regTab === 'sponsor' && sponsorManagePanel ? (
+          <div className="pt-1">{sponsorManagePanel}</div>
+        ) : regTab === 'youtuber' ? (
+          <div className="space-y-4 pt-1">
+            {isSignedIn &&
+            myYoutuberProfile &&
+            myYoutuberProfile.status === 'active' &&
+            (!myYoutuberProfile.expiresAtMs || myYoutuberProfile.expiresAtMs > Date.now()) &&
+            onUpdateYoutuberCard &&
+            onRequestYoutuberUrlChange ? (
+              <YoutuberStudioPanel
+                profile={myYoutuberProfile}
+                onUpdateCard={onUpdateYoutuberCard}
+                onRequestUrlChange={onRequestYoutuberUrlChange}
+              />
+            ) : myYoutuberProfile ? (
+              <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-1.5 text-xs text-amber-950">
+                <p className="font-bold flex items-center gap-1.5">
+                  <Youtube className="h-4 w-4 text-[#DC2626]" aria-hidden="true" />
+                  {myYoutuberProfile.channelName} — Status:{' '}
+                  {myYoutuberProfile.status === 'pending'
+                    ? lang === 'sr'
+                      ? 'Čeka odobrenje administratora'
+                      : 'Pending admin approval'
+                    : myYoutuberProfile.status === 'archived'
+                      ? lang === 'sr'
+                        ? 'Arhiviran'
+                        : 'Archived'
+                      : lang === 'sr'
+                        ? 'Odbijen'
+                        : 'Rejected'}
+                </p>
+                <p className="font-mono text-[11px] break-all text-amber-900">
+                  {myYoutuberProfile.channelUrl}
+                </p>
+                <p className="text-[11px] text-amber-800">
+                  {lang === 'sr'
+                    ? 'Nakon odobrenja administratora otvara ti se YouTuber Studio i tvoja kartica postaje vidljiva ribolovcima.'
+                    : 'Once approved by Admin, your YouTuber Studio unlocks and your card goes live.'}
+                </p>
+              </div>
+            ) : !isSignedIn ? (
+              <div className="flex flex-col gap-3 rounded-xl border border-[#DDE3DA] bg-[#EEF2EC] p-4 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-xs text-[#141E19]">
+                  {lang === 'sr'
+                    ? 'Prijavi se na svoj nalog kako bi registrovao svoj ribolovački YouTube kanal.'
+                    : 'Sign in to register your fishing YouTube channel.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={onSignIn}
+                  className="min-h-[42px] rounded-xl bg-[#DC2626] px-4 text-xs font-semibold text-white hover:bg-[#B91C1C]"
+                >
+                  {t.auth.signInWithGoogle}
+                </button>
+              </div>
+            ) : (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!onApplyAsYoutuber) return;
+                  setYtError(null);
+                  setYtNotice(null);
+                  if (!isValidYoutubeChannelUrl(ytChannelUrl.trim())) {
+                    setYtError(
+                      lang === 'sr'
+                        ? 'Link mora biti isključivo sa zvaničnog domena youtube.com ili youtu.be.'
+                        : 'Link must be on youtube.com or youtu.be.'
+                    );
+                    return;
+                  }
+                  if (!ytRulesAccepted) {
+                    setYtError(
+                      lang === 'sr'
+                        ? 'Moraš potvrditi pravila za ribolovačke YouTube kanale.'
+                        : 'Please accept the YouTuber guidelines.'
+                    );
+                    return;
+                  }
+                  setYtSubmitting(true);
+                  try {
+                    const msg = await onApplyAsYoutuber({
+                      channelName: ytChannelName.trim(),
+                      channelUrl: ytChannelUrl.trim(),
+                      shortDescription: ytShortDesc.trim(),
+                      phone: ytPhone.trim(),
+                      countryCode: ytCountry || activeCountryCode || 'RS',
+                      rulesAccepted: ytRulesAccepted,
+                    });
+                    setYtNotice(msg);
+                    setYtChannelName('');
+                    setYtChannelUrl('');
+                    setYtShortDesc('');
+                    setYtPhone('');
+                    setYtRulesAccepted(false);
+                  } catch (err) {
+                    setYtError(err instanceof Error ? err.message : 'Greška pri slanju prijave.');
+                  } finally {
+                    setYtSubmitting(false);
+                  }
+                }}
+                className="space-y-3 rounded-xl border border-[#FECACA] bg-[#FEF2F2]/40 p-4"
+              >
+                <div className="flex items-center gap-2">
+                  <Youtube className="h-4 w-4 text-[#DC2626]" aria-hidden="true" />
+                  <h3 className="text-sm font-bold text-[#141E19]">
+                    {lang === 'sr'
+                      ? 'Registracija ribolovačkog YouTube kanala'
+                      : 'Register Fishing YouTube Channel'}
+                  </h3>
+                </div>
+                <p className="text-xs text-[#5C6B63]">
+                  {lang === 'sr'
+                    ? 'Promoviši svoj ribolovački kanal u sekciji Pauza i u imeniku organizacija. Godišnja članarina: 1.000 RSD (Srbija) / 20 € + PDV (Evropa).'
+                    : 'Feature your fishing channel in the Break section and organization directory.'}
+                </p>
+                {ytNotice && (
+                  <div className="rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-900">
+                    {ytNotice}
+                  </div>
+                )}
+                {ytError && (
+                  <div className="rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-xs font-semibold text-red-900">
+                    {ytError}
+                  </div>
+                )}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#47554E] mb-1">
+                      {lang === 'sr' ? 'Naziv YouTube kanala *' : 'Channel Name *'}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={100}
+                      value={ytChannelName}
+                      onChange={(e) => setYtChannelName(e.target.value)}
+                      placeholder="npr. Dunavski Ribolov TV"
+                      className="min-h-[40px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-xs text-[#141E19]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#47554E] mb-1">
+                      {lang === 'sr' ? 'Zvanični YouTube link *' : 'Official YouTube URL *'}
+                    </label>
+                    <input
+                      type="url"
+                      required
+                      maxLength={300}
+                      value={ytChannelUrl}
+                      onChange={(e) => setYtChannelUrl(e.target.value)}
+                      placeholder="https://www.youtube.com/@kanal"
+                      className="min-h-[40px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-xs text-[#141E19]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#47554E] mb-1">
+                      {lang === 'sr' ? 'Viber / WhatsApp kontakt *' : 'Contact Phone *'}
+                    </label>
+                    <input
+                      type="tel"
+                      required
+                      maxLength={40}
+                      value={ytPhone}
+                      onChange={(e) => setYtPhone(e.target.value)}
+                      placeholder="+381 6..."
+                      className="min-h-[40px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-xs text-[#141E19]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#47554E] mb-1">
+                      {lang === 'sr' ? 'Država prikaza' : 'Country'}
+                    </label>
+                    <select
+                      value={ytCountry}
+                      onChange={(e) => setYtCountry(e.target.value)}
+                      className="min-h-[40px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-xs font-semibold text-[#141E19]"
+                    >
+                      {EUROPEAN_COUNTRIES.map((co) => (
+                        <option key={co.code} value={co.code}>
+                          {co.names[lang] || co.names.en} ({co.code})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-[#47554E] mb-1">
+                    {lang === 'sr' ? 'Kratak opis kanala' : 'Short Description'}
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={140}
+                    value={ytShortDesc}
+                    onChange={(e) => setYtShortDesc(e.target.value)}
+                    placeholder={
+                      lang === 'sr'
+                        ? 'npr. Feeder, šaranski i varaličarski ribolov — saveti i tereni'
+                        : 'e.g. Carp, feeder & spinning tips'
+                    }
+                    className="min-h-[40px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-xs text-[#141E19]"
+                  />
+                </div>
+                <label className="flex items-start gap-2 text-xs text-[#36443D] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={ytRulesAccepted}
+                    onChange={(e) => setYtRulesAccepted(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 accent-[#DC2626]"
+                  />
+                  <span>
+                    {lang === 'sr'
+                      ? 'Potvrđujem da je ovo isključivo ribolovački YouTube kanal i prihvatam pravila platforme (telefon ostaje privatan samo za Admin verifikaciju).'
+                      : 'I confirm this is a fishing YouTube channel and accept platform rules.'}
+                  </span>
+                </label>
+                <button
+                  type="submit"
+                  disabled={ytSubmitting || !onApplyAsYoutuber}
+                  className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#DC2626] px-4 text-xs font-bold text-white hover:bg-[#B91C1C] disabled:opacity-50"
+                >
+                  <Youtube className="h-4 w-4" aria-hidden="true" />
+                  {ytSubmitting
+                    ? lang === 'sr'
+                      ? 'Šaljem prijavu...'
+                      : 'Submitting...'
+                    : lang === 'sr'
+                      ? 'Pošalji prijavu za YouTuber kanal'
+                      : 'Submit YouTuber Application'}
+                </button>
+              </form>
+            )}
+
+            {activeYoutubers.length > 0 && (
+              <div className="rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] p-3.5 space-y-2">
+                <p className="text-xs font-bold text-[#141E19]">
+                  {lang === 'sr'
+                    ? `Aktivni ribolovački YouTuberi (${activeYoutubers.length})`
+                    : `Active Fishing YouTubers (${activeYoutubers.length})`}
+                </p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {activeYoutubers.map((yt) => (
+                    <a
+                      key={yt.ownerId}
+                      href={yt.channelUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center justify-between gap-2 rounded-xl border border-[#DDE3DA] bg-white px-3 py-2 text-xs hover:border-[#DC2626]/50"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-bold text-[#141E19]">{yt.channelName}</p>
+                        {yt.shortDescription && (
+                          <p className="truncate text-[11px] text-[#5C6B63]">{yt.shortDescription}</p>
+                        )}
+                      </div>
+                      <span className="shrink-0 inline-flex items-center gap-1 font-semibold text-[#DC2626]">
+                        {yt.countryCode}
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                      </span>
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        ) : regTab === 'club' ? (
           !isSignedIn ? (
             <div className="flex flex-col gap-3 rounded-xl border border-[#DDE3DA] bg-[#EEF2EC] p-4 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-xs text-[#141E19]">{c.association.signInRequired}</p>
@@ -1591,6 +2415,7 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
                     className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-sm text-[#141E19]"
                   />
                 </div>
+                {isMultiCountry && (
                 <div>
                   <label htmlFor="av-club-country" className="block text-xs font-semibold text-[#47554E]">
                     {fedCopy.countryLabel}
@@ -1601,13 +2426,35 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
                     onChange={(e) => setClubCountry(e.target.value)}
                     className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-sm text-[#141E19]"
                   >
-                    {EUROPEAN_COUNTRIES.map((co) => (
+                    {enabledCountries.map((co) => (
                       <option key={co.code} value={co.code}>
                         {co.code} · {getLocalizedCountryName(co.code, lang) || co.names.sr}
                       </option>
                     ))}
                   </select>
                 </div>
+                )}
+              </div>
+
+              <div>
+                <label htmlFor="av-club-region" className="block text-xs font-semibold text-[#47554E]">
+                  {lang === 'sr' ? 'Region (opciono — lakša pretraga udruženja)' : 'Region (optional)'}
+                </label>
+                <select
+                  id="av-club-region"
+                  value={clubRegion}
+                  onChange={(e) => setClubRegion(e.target.value)}
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-sm text-[#141E19]"
+                >
+                  <option value="">
+                    {lang === 'sr' ? 'Automatski po gradu' : 'Auto by city'}
+                  </option>
+                  {getRegionsForCountry(clubCountry).map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -1759,28 +2606,48 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
             <CommercialOrganizerForm
               defaultCountryCode={activeCountryCode}
               isSignedIn={isSignedIn}
+              isAdmin={isAdmin || isPresentationMode}
               onSignIn={onSignIn}
               myOrganizers={myOrganizers}
-              onSubmit={onCreateCommercialOrganizer}
+              onSubmit={async (payload) => {
+                await onCreateCommercialOrganizer({
+                  ...payload,
+                  registrationCode: regAccessCode.trim().toUpperCase() || undefined,
+                });
+                setRegAccessCode('');
+                setIsNewRegOpen(false);
+                setRegCenterDismissed(true);
+              }}
             />
             {currentUserId &&
-              onUpdateCommercialOrgDelegates &&
               myOrganizers
                 .filter((o) => o.approvalStatus === 'approved')
                 .map((org) => (
-                  <DelegatesManagerPanel
-                    key={org.id}
-                    entityLabel={org.organizationName}
-                    ownerUid={currentUserId}
-                    delegates={org.delegates || []}
-                    availablePermissions={[
-                      { id: 'competitions', label: 'Objava kupova i komercijalnih voda' },
-                      { id: 'manage', label: 'Evidencija ekipa i kotizacija' },
-                    ]}
-                    allowManualUid
-                    accent="amber"
-                    onSaveDelegates={(next) => onUpdateCommercialOrgDelegates(org.id, next)}
-                  />
+                  <div key={org.id} className="space-y-3">
+                    <OrgChatPanel
+                      orgKind="commercial"
+                      orgId={org.id}
+                      orgName={org.organizationName}
+                      currentUserId={currentUserId}
+                      currentUserName={currentUserName}
+                      canModerate={Boolean(
+                        isAdmin ||
+                          org.ownerId === currentUserId ||
+                          org.delegateUids?.includes(currentUserId)
+                      )}
+                      authorRole={
+                        isAdmin
+                          ? 'admin'
+                          : org.ownerId === currentUserId
+                            ? 'owner'
+                            : 'delegate'
+                      }
+                      defaultOpen={true}
+                      isPresentationMode={isPresentationMode}
+                      hasPremiumAccess={hasPremiumAccess}
+                      onRequirePremium={onRequirePremium}
+                    />
+                  </div>
                 ))}
           </div>
         ) : regTab === 'warden' && onRegisterWardenProfile ? (
@@ -1935,13 +2802,21 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
               activeCountryCode={activeCountryCode}
               currentUserId={currentUserId}
               isSignedIn={isSignedIn}
-              isAdmin={isAdmin}
+              isAdmin={isAdmin || isPresentationMode}
               onSignIn={onSignIn}
               wardenProfile={wardenProfile}
               wardenDirectory={wardenDirectory}
               associations={associations}
               memberships={memberships}
-              onRegisterWardenProfile={onRegisterWardenProfile}
+              onRegisterWardenProfile={async (profile) => {
+                await onRegisterWardenProfile({
+                  ...profile,
+                  registrationCode: regAccessCode.trim().toUpperCase() || undefined,
+                });
+                setRegAccessCode('');
+                setIsNewRegOpen(false);
+                setRegCenterDismissed(true);
+              }}
               onUpdateWardenDelegates={onUpdateWardenDelegates}
               onOpenWardensFieldTab={onOpenWardens}
             />
@@ -1951,27 +2826,48 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
             <NationalFederationForm
               defaultCountryCode={activeCountryCode}
               isSignedIn={isSignedIn}
+              isAdmin={isAdmin || isPresentationMode}
               onSignIn={onSignIn}
               myFederations={myFederations}
-              onSubmit={onCreateNationalFederation}
+              onSubmit={async (payload) => {
+                await onCreateNationalFederation({
+                  ...payload,
+                  registrationCode: regAccessCode.trim().toUpperCase() || undefined,
+                });
+                setRegAccessCode('');
+                setIsNewRegOpen(false);
+                setRegCenterDismissed(true);
+              }}
             />
             {currentUserId &&
-              onUpdateFederationDelegates &&
               myFederations
                 .filter((f) => f.approvalStatus === 'approved')
                 .map((fed) => (
-                  <DelegatesManagerPanel
-                    key={fed.id}
-                    entityLabel={fed.acronym ? `${fed.name} (${fed.acronym})` : fed.name}
-                    ownerUid={currentUserId}
-                    delegates={fed.delegates || []}
-                    availablePermissions={[
-                      { id: 'competitions', label: 'Objava kupova saveza / asocijacije' },
-                      { id: 'manage', label: 'Upravljanje podacima saveza' },
-                    ]}
-                    allowManualUid
-                    onSaveDelegates={(next) => onUpdateFederationDelegates(fed.id, next)}
-                  />
+                  <div key={fed.id} className="space-y-3">
+                    <OrgChatPanel
+                      orgKind="federation"
+                      orgId={fed.id}
+                      orgName={fed.acronym ? `${fed.name} (${fed.acronym})` : fed.name}
+                      currentUserId={currentUserId}
+                      currentUserName={currentUserName}
+                      canModerate={Boolean(
+                        isAdmin ||
+                          fed.ownerId === currentUserId ||
+                          fed.delegateUids?.includes(currentUserId)
+                      )}
+                      authorRole={
+                        isAdmin
+                          ? 'admin'
+                          : fed.ownerId === currentUserId
+                            ? 'owner'
+                            : 'delegate'
+                      }
+                      defaultOpen={true}
+                      isPresentationMode={isPresentationMode}
+                      hasPremiumAccess={hasPremiumAccess}
+                      onRequirePremium={onRequirePremium}
+                    />
+                  </div>
                 ))}
           </div>
         ) : null}
@@ -1993,7 +2889,7 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
 
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex flex-wrap rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] p-1 gap-0.5">
-              {(['all', 'national', 'local', 'commercial'] as const).map((lvl) => (
+              {(['all', 'national', 'local', 'commercial', 'sponsor', 'youtuber'] as const).map((lvl) => (
                 <button
                   key={lvl}
                   type="button"
@@ -2002,7 +2898,11 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
                     dirLevelFilter === lvl
                       ? lvl === 'commercial'
                         ? 'bg-[#B45309] text-white'
-                        : 'bg-[#134E3A] text-white'
+                        : lvl === 'sponsor'
+                          ? 'bg-[#7C3AED] text-white'
+                          : lvl === 'youtuber'
+                            ? 'bg-[#DC2626] text-white'
+                            : 'bg-[#134E3A] text-white'
                       : 'text-[#47554E] hover:text-[#141E19]'
                   }`}
                 >
@@ -2012,9 +2912,15 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
                       ? fedCopy.nationalLevel
                       : lvl === 'local'
                         ? fedCopy.localLevel
-                        : lang === 'sr'
-                          ? 'Komercijalni reviri'
-                          : 'Commercial'}
+                        : lvl === 'commercial'
+                          ? lang === 'sr'
+                            ? 'Komercijalni reviri'
+                            : 'Commercial'
+                          : lvl === 'sponsor'
+                            ? lang === 'sr'
+                              ? 'Sponzori'
+                              : 'Sponsors'
+                            : 'YouTuberi'}
                 </button>
               ))}
             </div>
@@ -2022,7 +2928,10 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
             <select
               aria-label={fedCopy.allCountries}
               value={dirCountryFilter}
-              onChange={(e) => setDirCountryFilter(e.target.value)}
+              onChange={(e) => {
+                setDirCountryFilter(e.target.value);
+                setDirRegionFilter('ALL');
+              }}
               className="min-h-[38px] rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-xs font-semibold text-[#141E19]"
             >
               <option value="ALL">{fedCopy.allCountries}</option>
@@ -2032,6 +2941,16 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
                 </option>
               ))}
             </select>
+
+            <RegionFilterBar
+              countryCode={dirCountryFilter !== 'ALL' ? dirCountryFilter : activeCountryCode}
+              enabledCountryCodes={enabledCountries.map((c) => c.code)}
+              regionFilter={dirRegionFilter}
+              onChangeRegionFilter={setDirRegionFilter}
+              myRegion={myRegion}
+              onChangeMyRegion={onChangeMyRegion}
+              isSr={lang === 'sr'}
+            />
           </div>
         </div>
 
@@ -2070,17 +2989,33 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
                       className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold ${
                         entry.level === 'commercial'
                           ? 'bg-[#FEF3C7] text-[#92400E]'
-                          : 'bg-[#EEF2EC] text-[#134E3A]'
+                          : entry.level === 'sponsor'
+                            ? 'bg-[#F5F3FF] text-[#5B21B6]'
+                            : entry.level === 'youtuber'
+                              ? 'bg-[#FEF2F2] text-[#DC2626]'
+                              : 'bg-[#EEF2EC] text-[#134E3A]'
                       }`}
                     >
-                      <Building2 className="h-3 w-3" aria-hidden="true" />
+                      {entry.level === 'youtuber' ? (
+                        <Youtube className="h-3 w-3" aria-hidden="true" />
+                      ) : entry.level === 'sponsor' ? (
+                        <Store className="h-3 w-3" aria-hidden="true" />
+                      ) : (
+                        <Building2 className="h-3 w-3" aria-hidden="true" />
+                      )}
                       {entry.level === 'national'
                         ? fedCopy.nationalLevel
                         : entry.level === 'commercial'
                           ? lang === 'sr'
                             ? 'Organizator komercijalnog revira'
                             : 'Commercial Organizer'
-                          : fedCopy.localLevel}
+                          : entry.level === 'sponsor'
+                            ? lang === 'sr'
+                              ? 'Sponzor / Pokrovitelj'
+                              : 'Sponsor / Patron'
+                            : entry.level === 'youtuber'
+                              ? 'YouTuber'
+                              : fedCopy.localLevel}
                     </span>
                     <span className="font-mono text-[11px] font-semibold text-[#5C6B63]">
                       {entry.countryCode} · {entry.city}
@@ -2124,17 +3059,27 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
                       {entry.email}
                     </a>
                   )}
-                  {entry.website && (
-                    <a
-                      href={entry.website}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="ml-auto inline-flex items-center gap-1 font-semibold text-[#134E3A] hover:underline"
-                    >
-                      <span>{fedCopy.websiteBtn}</span>
-                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                    </a>
-                  )}
+                  {entry.website &&
+                    (() => {
+                      const trimmed = entry.website.trim();
+                      const safeUrl = /^https?:\/\//i.test(trimmed)
+                        ? trimmed
+                        : /^[a-z0-9][a-z0-9.-]+\.[a-z]{2,}/i.test(trimmed)
+                          ? `https://${trimmed}`
+                          : null;
+                      if (!safeUrl) return null;
+                      return (
+                        <a
+                          href={safeUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="ml-auto inline-flex items-center gap-1 font-semibold text-[#134E3A] hover:underline"
+                        >
+                          <span>{fedCopy.websiteBtn}</span>
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        </a>
+                      );
+                    })()}
                 </div>
               </article>
             ))}

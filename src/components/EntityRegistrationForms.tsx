@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Building2, CheckCircle2, Globe2, ShieldCheck, Trophy } from 'lucide-react';
-import { EUROPEAN_COUNTRIES, getLocalizedCountryName } from '../data/europeanCountries';
+import { useEnabledCountries } from '../context/EnabledCountriesContext';
+import { getLocalizedCountryName } from '../data/europeanCountries';
+import { getRegionsForCountry, inferRegionFromCity } from '../data/europeanRegions';
 import { useI18n } from '../i18n/I18nContext';
 import {
   CommercialOrganizerKind,
@@ -11,12 +13,14 @@ import {
 interface NationalFederationFormProps {
   defaultCountryCode?: string;
   isSignedIn: boolean;
+  isAdmin?: boolean;
   onSignIn: () => void;
   myFederations?: NationalFederation[];
   onSubmit: (payload: {
     name: string;
     acronym?: string;
     countryCode: string;
+    region?: string;
     city: string;
     address: string;
     representativeName: string;
@@ -33,16 +37,19 @@ interface NationalFederationFormProps {
 export const NationalFederationForm: React.FC<NationalFederationFormProps> = ({
   defaultCountryCode = 'RS',
   isSignedIn,
+  isAdmin = false,
   onSignIn,
   myFederations = [],
   onSubmit,
 }) => {
   const { lang } = useI18n();
+  const { enabledCountries, isMultiCountry } = useEnabledCountries();
   const isSr = lang === 'sr';
 
   const [name, setName] = useState('');
   const [acronym, setAcronym] = useState('');
   const [countryCode, setCountryCode] = useState(defaultCountryCode);
+  const [region, setRegion] = useState('');
   const [city, setCity] = useState('');
   const [address, setAddress] = useState('');
   const [representativeName, setRepresentativeName] = useState('');
@@ -62,6 +69,7 @@ export const NationalFederationForm: React.FC<NationalFederationFormProps> = ({
   }, [defaultCountryCode]);
 
   const fedBlockReason = (() => {
+    if (isAdmin) return null;
     if (myFederations.some((f) => f.approvalStatus === 'suspended')) {
       return isSr
         ? 'Tvoja registracija nacionalnog saveza je suspendovana od strane administratora. Ponovno slanje nije dozvoljeno.'
@@ -125,6 +133,7 @@ export const NationalFederationForm: React.FC<NationalFederationFormProps> = ({
         name: name.trim().slice(0, 120),
         acronym: acronym.trim().slice(0, 24) || undefined,
         countryCode: (countryCode || 'RS').slice(0, 8),
+        region: region.trim().slice(0, 80) || undefined,
         city: city.trim().slice(0, 80),
         address: address.trim().slice(0, 160),
         representativeName: representativeName.trim().slice(0, 100),
@@ -138,6 +147,7 @@ export const NationalFederationForm: React.FC<NationalFederationFormProps> = ({
       });
       setName('');
       setAcronym('');
+      setRegion('');
       setCity('');
       setAddress('');
       setRepresentativeName('');
@@ -234,7 +244,8 @@ export const NationalFederationForm: React.FC<NationalFederationFormProps> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+        {isMultiCountry && (
         <div>
           <label htmlFor="fed-country" className="block text-xs font-semibold text-[#47554E]">
             {isSr ? 'Država *' : 'Country *'}
@@ -242,12 +253,36 @@ export const NationalFederationForm: React.FC<NationalFederationFormProps> = ({
           <select
             id="fed-country"
             value={countryCode}
-            onChange={(e) => setCountryCode(e.target.value)}
+            onChange={(e) => {
+              setCountryCode(e.target.value);
+              setRegion('');
+            }}
             className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-sm text-[#141E19]"
           >
-            {EUROPEAN_COUNTRIES.map((co) => (
+            {enabledCountries.map((co) => (
               <option key={co.code} value={co.code}>
                 {co.code} · {getLocalizedCountryName(co.code, lang) || co.names.sr}
+              </option>
+            ))}
+          </select>
+        </div>
+        )}
+        <div>
+          <label htmlFor="fed-region" className="block text-xs font-semibold text-[#47554E]">
+            {isSr ? 'Odaberi region' : 'Select region'}
+          </label>
+          <select
+            id="fed-region"
+            value={region}
+            onChange={(e) => setRegion(e.target.value)}
+            className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-sm text-[#141E19]"
+          >
+            <option value="">
+              {isSr ? 'Cela država (nacionalni nivo)' : 'Whole country (national level)'}
+            </option>
+            {getRegionsForCountry(countryCode).map((r) => (
+              <option key={r} value={r}>
+                {r}
               </option>
             ))}
           </select>
@@ -473,6 +508,7 @@ export const NationalFederationForm: React.FC<NationalFederationFormProps> = ({
 interface CommercialOrganizerFormProps {
   defaultCountryCode?: string;
   isSignedIn: boolean;
+  isAdmin?: boolean;
   onSignIn: () => void;
   myOrganizers?: CommercialOrganizerProfile[];
   onSubmit: (payload: {
@@ -481,6 +517,7 @@ interface CommercialOrganizerFormProps {
     contactPerson: string;
     waterName: string;
     countryCode: string;
+    region?: string;
     city: string;
     address: string;
     registrationNumber?: string;
@@ -495,11 +532,13 @@ interface CommercialOrganizerFormProps {
 export const CommercialOrganizerForm: React.FC<CommercialOrganizerFormProps> = ({
   defaultCountryCode = 'RS',
   isSignedIn,
+  isAdmin = false,
   onSignIn,
   myOrganizers = [],
   onSubmit,
 }) => {
   const { lang } = useI18n();
+  const { enabledCountries, isMultiCountry } = useEnabledCountries();
   const isSr = lang === 'sr';
 
   const [organizationName, setOrganizationName] = useState('');
@@ -507,6 +546,7 @@ export const CommercialOrganizerForm: React.FC<CommercialOrganizerFormProps> = (
   const [contactPerson, setContactPerson] = useState('');
   const [waterName, setWaterName] = useState('');
   const [countryCode, setCountryCode] = useState(defaultCountryCode);
+  const [region, setRegion] = useState('');
   const [city, setCity] = useState('');
   const [address, setAddress] = useState('');
   const [registrationNumber, setRegistrationNumber] = useState('');
@@ -524,6 +564,7 @@ export const CommercialOrganizerForm: React.FC<CommercialOrganizerFormProps> = (
   }, [defaultCountryCode]);
 
   const orgBlockReason = (() => {
+    if (isAdmin) return null;
     if (myOrganizers.some((o) => o.approvalStatus === 'suspended')) {
       return isSr
         ? 'Tvoj profil organizatora je suspendovan od strane administratora. Ponovno slanje nije dozvoljeno.'
@@ -589,6 +630,8 @@ export const CommercialOrganizerForm: React.FC<CommercialOrganizerFormProps> = (
         contactPerson: contactPerson.trim().slice(0, 100),
         waterName: waterName.trim().slice(0, 100),
         countryCode: (countryCode || 'RS').slice(0, 8),
+        region:
+          (region.trim() || inferRegionFromCity(city, countryCode) || '').slice(0, 80) || undefined,
         city: city.trim().slice(0, 80),
         address: address.trim().slice(0, 160),
         registrationNumber: registrationNumber.trim().slice(0, 60) || undefined,
@@ -601,6 +644,7 @@ export const CommercialOrganizerForm: React.FC<CommercialOrganizerFormProps> = (
       setOrganizationName('');
       setContactPerson('');
       setWaterName('');
+      setRegion('');
       setCity('');
       setAddress('');
       setRegistrationNumber('');
@@ -725,7 +769,7 @@ export const CommercialOrganizerForm: React.FC<CommercialOrganizerFormProps> = (
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <label htmlFor="org-person" className="block text-xs font-semibold text-[#47554E]">
             {isSr ? 'Ovlašćeno lice / Kontakt osoba *' : 'Authorized contact person *'}
@@ -740,6 +784,7 @@ export const CommercialOrganizerForm: React.FC<CommercialOrganizerFormProps> = (
             className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-sm text-[#141E19]"
           />
         </div>
+        {isMultiCountry && (
         <div>
           <label htmlFor="org-country" className="block text-xs font-semibold text-[#47554E]">
             {isSr ? 'Država *' : 'Country *'}
@@ -747,12 +792,36 @@ export const CommercialOrganizerForm: React.FC<CommercialOrganizerFormProps> = (
           <select
             id="org-country"
             value={countryCode}
-            onChange={(e) => setCountryCode(e.target.value)}
+            onChange={(e) => {
+              setCountryCode(e.target.value);
+              setRegion('');
+            }}
             className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-sm text-[#141E19]"
           >
-            {EUROPEAN_COUNTRIES.map((co) => (
+            {enabledCountries.map((co) => (
               <option key={co.code} value={co.code}>
                 {co.code} · {getLocalizedCountryName(co.code, lang) || co.names.sr}
+              </option>
+            ))}
+          </select>
+        </div>
+        )}
+        <div>
+          <label htmlFor="org-region" className="block text-xs font-semibold text-[#47554E]">
+            {isSr ? 'Odaberi region' : 'Select region'}
+          </label>
+          <select
+            id="org-region"
+            value={region}
+            onChange={(e) => setRegion(e.target.value)}
+            className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-sm text-[#141E19]"
+          >
+            <option value="">
+              {isSr ? 'Automatski po gradu / bez regiona' : 'Auto by city / none'}
+            </option>
+            {getRegionsForCountry(countryCode).map((r) => (
+              <option key={r} value={r}>
+                {r}
               </option>
             ))}
           </select>

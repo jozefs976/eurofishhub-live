@@ -36,17 +36,41 @@ interface CompetitionSponsorStripProps {
   compact?: boolean;
 }
 
+function resolveVisibleGeneralSponsor(comp: FishingCompetition): {
+  name: string;
+  logoUrl?: string;
+  websiteUrl?: string;
+} | null {
+  const isoGeneral = comp.competitionSponsors?.generalSponsor;
+  if (isoGeneral) {
+    if (isoGeneral.hiddenByAdmin || !isoGeneral.name?.trim()) return null;
+    return {
+      name: isoGeneral.name.trim(),
+      logoUrl: isoGeneral.logoUrl || comp.eventSponsorLogoUrl,
+      websiteUrl: isoGeneral.link || comp.eventSponsorUrl,
+    };
+  }
+  const legacyName = comp.eventSponsorName?.trim();
+  if (!legacyName) return null;
+  return {
+    name: legacyName,
+    logoUrl: comp.eventSponsorLogoUrl,
+    websiteUrl: comp.eventSponsorUrl,
+  };
+}
+
 export const CompetitionSponsorStrip: React.FC<CompetitionSponsorStripProps> = ({
   competitions = [],
   focusedCompetition = null,
   onFollowCompetition,
   compact = false,
 }) => {
-  // Focused mode: lock onto this exact competition's General Sponsor
+  // Focused mode: lock onto this exact competition's General Sponsor (isolated, respects admin hide)
   if (focusedCompetition) {
-    const sponsorName = focusedCompetition.eventSponsorName?.trim();
-    if (!sponsorName) return null;
-    const safeUrl = toSafeSponsorHref(focusedCompetition.eventSponsorUrl);
+    const resolved = resolveVisibleGeneralSponsor(focusedCompetition);
+    if (!resolved) return null;
+    const sponsorName = resolved.name;
+    const safeUrl = toSafeSponsorHref(resolved.websiteUrl);
 
     return (
       <div
@@ -55,9 +79,9 @@ export const CompetitionSponsorStrip: React.FC<CompetitionSponsorStripProps> = (
         }`}
       >
         <div className="flex min-w-0 items-center gap-3">
-          {focusedCompetition.eventSponsorLogoUrl ? (
+          {resolved.logoUrl ? (
             <img
-              src={focusedCompetition.eventSponsorLogoUrl}
+              src={resolved.logoUrl}
               alt={sponsorName}
               referrerPolicy="no-referrer"
               className="h-10 w-16 shrink-0 rounded-lg border border-[#F59E0B]/35 bg-white object-contain p-1"
@@ -92,13 +116,13 @@ export const CompetitionSponsorStrip: React.FC<CompetitionSponsorStripProps> = (
     );
   }
 
-  // Rotator mode: prioritize live competitions, then upcoming/active with General Sponsor
+  // Rotator mode: prioritize live competitions, then upcoming/active with visible General Sponsor
   const sponsoredComps = useMemo(() => {
     const withSponsor = competitions.filter(
       (c) =>
         c.isActive &&
         (!c.approvalStatus || c.approvalStatus === 'approved') &&
-        Boolean(c.eventSponsorName?.trim())
+        Boolean(resolveVisibleGeneralSponsor(c))
     );
     const rank = (c: FishingCompetition) => {
       if (c.liveStatus === 'live') return 0;
@@ -128,10 +152,11 @@ export const CompetitionSponsorStrip: React.FC<CompetitionSponsorStripProps> = (
   if (sponsoredComps.length === 0) return null;
 
   const current = sponsoredComps[activeIndex % sponsoredComps.length];
-  if (!current || !current.eventSponsorName?.trim()) return null;
+  const resolvedCurrent = current ? resolveVisibleGeneralSponsor(current) : null;
+  if (!current || !resolvedCurrent) return null;
 
-  const sponsorName = current.eventSponsorName.trim();
-  const safeUrl = toSafeSponsorHref(current.eventSponsorUrl);
+  const sponsorName = resolvedCurrent.name;
+  const safeUrl = toSafeSponsorHref(resolvedCurrent.websiteUrl);
   const isLive = current.liveStatus === 'live' || current.liveStatus === 'weighing';
 
   return (
@@ -143,9 +168,9 @@ export const CompetitionSponsorStrip: React.FC<CompetitionSponsorStripProps> = (
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-center gap-3.5">
-          {current.eventSponsorLogoUrl ? (
+          {resolvedCurrent.logoUrl ? (
             <img
-              src={current.eventSponsorLogoUrl}
+              src={resolvedCurrent.logoUrl}
               alt={sponsorName}
               referrerPolicy="no-referrer"
               className="h-14 w-24 shrink-0 rounded-xl border border-[#F59E0B]/30 bg-white object-contain p-1.5 shadow-2xs"

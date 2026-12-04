@@ -1,12 +1,27 @@
 import React, { useMemo, useState } from 'react';
-import { AlertCircle, Award, Calendar, CheckCircle2, Fish, ShieldAlert } from 'lucide-react';
+import { AlertCircle, Award, Calendar, CheckCircle2, Fish, Info, ShieldAlert } from 'lucide-react';
 import { checkCatchCompliance } from '../data/fishingRegulations';
 import { useI18n } from '../i18n/I18nContext';
 import { getPhaseBText } from '../i18n/phaseBTranslations';
 import { translateSpecies } from '../i18n/translations';
-import { FishingRecommendation, RiverStation, WeatherSnapshot } from '../types/fishing';
+import { FishingRecommendation, LanguageCode, RiverStation, WeatherSnapshot } from '../types/fishing';
 import { getRecommendationsForDate, getWeatherCodeLabel } from '../utils/moonAndFishing';
 import { MoonSvg } from './MoonSvg';
+
+export const WHAT_TO_FISH_DISCLAIMER: Record<LanguageCode, string> = {
+  sr: 'Napomena: Prikazani predlozi su isključivo informativnog karaktera — predstavljaju okvirnu procenu na osnovu vodostaja, vremenskih uslova i mesečevih mena, dok stvaran ulov uvek zavisi od prilika na vodi i veštine ribolovca.',
+  en: 'Note: The recommendations shown are for informational purposes only — they represent an estimate based on water levels, weather conditions, and moon phases, while actual catches always depend on local water conditions and angler skill.',
+  de: 'Hinweis: Die angezeigten Empfehlungen dienen ausschließlich zu Informationszwecken — sie basieren auf Wasserständen, Wetterbedingungen und Mondphasen; der tatsächliche Fang hängt stets von den Bedingungen vor Ort und dem Können des Anglers ab.',
+  sk: 'Poznámka: Zobrazené návrhy majú výlučne informatívny charakter — ide o orientačný odhad na základe vodostavu, počasia a mesačných fáz, zatiaľ čo skutočný úlovok vždy závisí od podmienok na vode a skúseností rybára.',
+  hu: 'Megjegyzés: A megjelenített javaslatok kizárólag tájékoztató jellegűek — a vízállás, az időjárási viszonyok és a holdfázisok alapján készült becslések, míg a tényleges fogás mindig a helyi viszonyoktól és a horgász tapasztalatától függ.',
+  fr: 'Remarque : Les suggestions affichées sont uniquement informatives — elles constituent une estimation basée sur le niveau d’eau, la météo et les phases lunaires, tandis que les prises réelles dépendent toujours des conditions locales et du savoir-faire du pêcheur.',
+  es: 'Nota: Las sugerencias mostradas tienen carácter exclusivamente informativo — representan una estimación basada en el caudal, el clima y las fases lunares, mientras que las capturas reales siempre dependen de las condiciones del agua y la destreza del pescador.',
+  it: 'Nota: I suggerimenti mostrati hanno scopo puramente informativo — rappresentano una stima basata su livello dell’acqua, meteo e fasi lunari, mentre le catture reali dipendono sempre dalle condizioni sul posto e dall’esperienza del pescatore.',
+  pl: 'Uwaga: Przedstawione propozycje mają wyłącznie charakter informacyjny — są szacunkiem na podstawie stanu wody, pogody i faz księżyca, a rzeczywisty połów zawsze zależy od warunków na łowisku i doświadczenia wędkarza.',
+  nl: 'Let op: De getoonde adviezen zijn uitsluitend informatief — ze vormen een schatting op basis van waterstand, weer en maanfasen, terwijl de werkelijke vangst altijd afhangt van lokale omstandigheden en ervaring.',
+  ro: 'Notă: Recomandările afișate au caracter strict informativ — reprezintă o estimare bazată pe nivelul apei, vreme și fazele lunii, iar captura reală depinde întotdeauna de condițiile locale și de experiența pescarului.',
+  other: 'Note: The recommendations shown are for informational purposes only — they represent an estimate based on water levels, weather conditions, and moon phases, while actual catches always depend on local water conditions and angler skill.',
+};
 
 interface WhatToFish7dViewProps {
   station: RiverStation;
@@ -164,6 +179,14 @@ export const WhatToFish7dView: React.FC<WhatToFish7dViewProps> = ({ station, wea
           </button>
         </div>
       </section>
+
+      <div
+        role="note"
+        className="flex items-start gap-2.5 rounded-2xl border border-[#DDE3DA] bg-[#F7F8F5] px-4 py-3 text-xs leading-relaxed text-[#47554E]"
+      >
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#134E3A]" aria-hidden="true" />
+        <p>{WHAT_TO_FISH_DISCLAIMER[lang] || WHAT_TO_FISH_DISCLAIMER.sr}</p>
+      </div>
 
       {/* 7-Day Overview Cards */}
       <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">

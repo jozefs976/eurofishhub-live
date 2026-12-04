@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   CalendarDays,
+  CheckCircle2,
   Clock,
   Fish,
+  Home,
   Plus,
   Sparkles,
   Trash2,
@@ -19,6 +21,7 @@ import {
   FishingSession,
   FishingSpot,
   GearItem,
+  LangRecord,
 } from '../types/fishing';
 
 interface TripsAndFeedingWorkspaceProps {
@@ -30,6 +33,7 @@ interface TripsAndFeedingWorkspaceProps {
   defaultRiverName: string;
   defaultWeatherSummary: string;
   onSaveSession: (session: Omit<FishingSession, 'id'>) => Promise<void>;
+  onUpdateSession?: (id: string, patch: Partial<Omit<FishingSession, 'id'>>) => Promise<void>;
   onDeleteSession: (id: string) => void;
   onLogFeeding: (entry: Omit<FeedingLog, 'id'>) => Promise<void>;
   onDeleteFeeding: (id: string) => void;
@@ -48,6 +52,218 @@ function toLocalDateTimeInput(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+function calcDurationHours(startIso: string, endIso: string): number {
+  const s = new Date(startIso).getTime();
+  const e = new Date(endIso).getTime();
+  if (Number.isNaN(s) || Number.isNaN(e) || e <= s) return 0.5;
+  return Math.min(720, Math.max(0.5, Number(((e - s) / 3_600_000).toFixed(1))));
+}
+
+function isSessionActive(ses: FishingSession): boolean {
+  return !ses.endedAt && Number(ses.durationHours || 0) === 0;
+}
+
+function isDateKeyInRange(dateKey: string, startKey: string, endKey: string): boolean {
+  if (!dateKey || !startKey) return false;
+  const effectiveEnd = endKey && endKey >= startKey ? endKey : startKey;
+  return dateKey >= startKey && dateKey <= effectiveEnd;
+}
+
+const SESSION_DATE_UI: LangRecord<
+  {
+    departLabel: string;
+    returnLabel: string;
+    returnOptionalHint: string;
+    nowBtn: string;
+    stillOnWaterBtn: string;
+    activeBadge: string;
+    activeSessionHint: string;
+    autoDurationPrefix: string;
+    daySingular: string;
+    dayPlural: string;
+    finishNowBtn: string;
+    pickReturnBtn: string;
+    confirmReturnBtn: string;
+    cancelBtn: string;
+    returnBeforeStartErr: string;
+    startActiveBtn: string;
+  }
+> = {
+  sr: {
+    departLabel: 'Izlazak na reku (datum i vreme)',
+    returnLabel: 'Povratak kući (opciono)',
+    returnOptionalHint: 'Ostavi prazno dok si na vodi — kad kreneš kući samo klikni povratak.',
+    nowBtn: 'Sada',
+    stillOnWaterBtn: 'Još sam na vodi',
+    activeBadge: 'Na vodi · Sesija u toku',
+    activeSessionHint: 'Sesija ostaje otvorena dok ne klikneš „Povratak kući“ na kartici izlaska.',
+    autoDurationPrefix: 'Automatski izračunato trajanje',
+    daySingular: 'dan',
+    dayPlural: 'dana',
+    finishNowBtn: 'Povratak kući (Završi sada)',
+    pickReturnBtn: 'Izaberi datum povratka',
+    confirmReturnBtn: 'Potvrdi povratak',
+    cancelBtn: 'Otkaži',
+    returnBeforeStartErr: 'Datum povratka mora biti posle datuma izlaska na reku.',
+    startActiveBtn: 'Započni izlazak (na vodi)',
+  },
+  en: {
+    departLabel: 'Arrival at water (date & time)',
+    returnLabel: 'Return home (optional)',
+    returnOptionalHint: 'Leave empty while still fishing — tap return when heading home.',
+    nowBtn: 'Now',
+    stillOnWaterBtn: 'Still on water',
+    activeBadge: 'On water · Active session',
+    activeSessionHint: 'Session stays active until you tap Return home on the trip card.',
+    autoDurationPrefix: 'Auto-calculated duration',
+    daySingular: 'day',
+    dayPlural: 'days',
+    finishNowBtn: 'Return home (Finish now)',
+    pickReturnBtn: 'Pick return date',
+    confirmReturnBtn: 'Confirm return',
+    cancelBtn: 'Cancel',
+    returnBeforeStartErr: 'Return time must be after departure time.',
+    startActiveBtn: 'Start active trip',
+  },
+  de: {
+    departLabel: 'Ankunft am Wasser (Datum & Uhrzeit)',
+    returnLabel: 'Rückkehr nach Hause (optional)',
+    returnOptionalHint: 'Leer lassen, solange du am Wasser bist — bei Abfahrt einfach beenden.',
+    nowBtn: 'Jetzt',
+    stillOnWaterBtn: 'Noch am Wasser',
+    activeBadge: 'Am Wasser · Aktiv',
+    activeSessionHint: 'Die Tour bleibt aktiv, bis du auf „Rückkehr“ tippst.',
+    autoDurationPrefix: 'Automatisch berechnete Dauer',
+    daySingular: 'Tag',
+    dayPlural: 'Tage',
+    finishNowBtn: 'Rückkehr (Jetzt beenden)',
+    pickReturnBtn: 'Rückkehrdatum wählen',
+    confirmReturnBtn: 'Rückkehr speichern',
+    cancelBtn: 'Abbrechen',
+    returnBeforeStartErr: 'Rückkehrzeit muss nach der Ankunft liegen.',
+    startActiveBtn: 'Aktive Tour starten',
+  },
+  sk: {
+    departLabel: 'Príchod k vode (dátum a čas)',
+    returnLabel: 'Návrat domov (voliteľné)',
+    returnOptionalHint: 'Nechaj prázdne, kým si pri vode — pri odchode klikni na návrat.',
+    nowBtn: 'Teraz',
+    stillOnWaterBtn: 'Stále pri vode',
+    activeBadge: 'Pri vode · Prebieha',
+    activeSessionHint: 'Vychádzka zostáva otvorená, kým neklikneš na „Návrat domov“.',
+    autoDurationPrefix: 'Automaticky vypočítané trvanie',
+    daySingular: 'deň',
+    dayPlural: 'dní',
+    finishNowBtn: 'Návrat domov (Ukončiť teraz)',
+    pickReturnBtn: 'Vybrať dátum návratu',
+    confirmReturnBtn: 'Potvrdiť návrat',
+    cancelBtn: 'Zrušiť',
+    returnBeforeStartErr: 'Čas návratu musí byť po príchode k vode.',
+    startActiveBtn: 'Začať vychádzku',
+  },
+  hu: {
+    departLabel: 'Érkezés a vízpartra (dátum és idő)',
+    returnLabel: 'Hazaindulás (opcionális)',
+    returnOptionalHint: 'Hagyd üresen, amíg a vízparton vagy — hazainduláskor zárd le.',
+    nowBtn: 'Most',
+    stillOnWaterBtn: 'Még a vízparton',
+    activeBadge: 'Vízparton · Folyamatban',
+    activeSessionHint: 'A túra aktív marad, amíg a Hazaindulás gombra nem kattintasz.',
+    autoDurationPrefix: 'Automatikusan számított időtartam',
+    daySingular: 'nap',
+    dayPlural: 'nap',
+    finishNowBtn: 'Hazaindulás (Lezárás most)',
+    pickReturnBtn: 'Hazaindulás dátuma',
+    confirmReturnBtn: 'Mentés',
+    cancelBtn: 'Mégse',
+    returnBeforeStartErr: 'A hazaindulás nem lehet korábbi az érkezésnél.',
+    startActiveBtn: 'Aktív túra indítása',
+  },
+  fr: {
+    departLabel: 'Arrivée au bord de l’eau',
+    returnLabel: 'Retour à la maison (optionnel)',
+    returnOptionalHint: 'Laissez vide tant que vous pêchez — cliquez sur retour en partant.',
+    nowBtn: 'Maintenant',
+    stillOnWaterBtn: 'Encore au bord de l’eau',
+    activeBadge: 'Au bord de l’eau · En cours',
+    activeSessionHint: 'La session reste active jusqu’au clic sur « Retour à la maison ».',
+    autoDurationPrefix: 'Durée calculée automatiquement',
+    daySingular: 'jour',
+    dayPlural: 'jours',
+    finishNowBtn: 'Retour à la maison (Terminer)',
+    pickReturnBtn: 'Choisir la date de retour',
+    confirmReturnBtn: 'Valider le retour',
+    cancelBtn: 'Annuler',
+    returnBeforeStartErr: 'La date de retour doit être postérieure à l’arrivée.',
+    startActiveBtn: 'Démarrer la session',
+  },
+  es: {
+    departLabel: 'Llegada al río (fecha y hora)',
+    returnLabel: 'Regreso a casa (opcional)',
+    returnOptionalHint: 'Déjalo vacío mientras pescas — pulsa regreso al volver.',
+    nowBtn: 'Ahora',
+    stillOnWaterBtn: 'Aún en el agua',
+    activeBadge: 'En el agua · En curso',
+    activeSessionHint: 'La jornada sigue activa hasta pulsar «Regreso a casa».',
+    autoDurationPrefix: 'Duración calculada automáticamente',
+    daySingular: 'día',
+    dayPlural: 'días',
+    finishNowBtn: 'Regreso a casa (Finalizar ahora)',
+    pickReturnBtn: 'Elegir fecha de regreso',
+    confirmReturnBtn: 'Confirmar regreso',
+    cancelBtn: 'Cancelar',
+    returnBeforeStartErr: 'La fecha de regreso debe ser posterior a la llegada.',
+    startActiveBtn: 'Iniciar jornada',
+  },
+  it: {
+    departLabel: 'Arrivo sul fiume (data e ora)',
+    returnLabel: 'Rientro a casa (opzionale)',
+    returnOptionalHint: 'Lascia vuoto mentre peschi — tocca rientro quando torni.',
+    nowBtn: 'Adesso',
+    stillOnWaterBtn: 'Ancora in pesca',
+    activeBadge: 'In pesca · In corso',
+    activeSessionHint: 'La sessione resta attiva finché non clicchi «Rientro a casa».',
+    autoDurationPrefix: 'Durata calcolata automaticamente',
+    daySingular: 'giorno',
+    dayPlural: 'giorni',
+    finishNowBtn: 'Rientro a casa (Termina ora)',
+    pickReturnBtn: 'Scegli data di rientro',
+    confirmReturnBtn: 'Conferma rientro',
+    cancelBtn: 'Annulla',
+    returnBeforeStartErr: 'La data di rientro deve essere successiva all’arrivo.',
+    startActiveBtn: 'Avvia sessione',
+  },
+  other: {
+    departLabel: 'Arrival at water (date & time)',
+    returnLabel: 'Return home (optional)',
+    returnOptionalHint: 'Leave empty while still fishing — tap return when heading home.',
+    nowBtn: 'Now',
+    stillOnWaterBtn: 'Still on water',
+    activeBadge: 'On water · Active session',
+    activeSessionHint: 'Session stays active until you tap Return home on the trip card.',
+    autoDurationPrefix: 'Auto-calculated duration',
+    daySingular: 'day',
+    dayPlural: 'days',
+    finishNowBtn: 'Return home (Finish now)',
+    pickReturnBtn: 'Pick return date',
+    confirmReturnBtn: 'Confirm return',
+    cancelBtn: 'Cancel',
+    returnBeforeStartErr: 'Return time must be after departure time.',
+    startActiveBtn: 'Start active trip',
+  },
+};
+
+function formatHumanDuration(hours: number, daySingular: string, dayPlural: string): string {
+  const safe = Math.max(0, Number(hours) || 0);
+  if (safe < 24) {
+    return `${Number.isInteger(safe) ? safe : safe.toFixed(1)} h`;
+  }
+  const days = Math.floor(safe / 24);
+  const rem = Number((safe - days * 24).toFixed(1));
+  const dayWord = days === 1 ? daySingular : dayPlural;
+  return rem > 0 ? `${days} ${dayWord} ${rem} h` : `${days} ${dayWord}`;
+}
+
 export const TripsAndFeedingWorkspace: React.FC<TripsAndFeedingWorkspaceProps> = ({
   sessions,
   catches,
@@ -57,12 +273,14 @@ export const TripsAndFeedingWorkspace: React.FC<TripsAndFeedingWorkspaceProps> =
   defaultRiverName,
   defaultWeatherSummary,
   onSaveSession,
+  onUpdateSession,
   onDeleteSession,
   onLogFeeding,
   onDeleteFeeding,
 }) => {
   const { t, c, lang, locale } = useI18n();
   const pf = getPhaseFText(lang);
+  const sd = SESSION_DATE_UI[lang] || SESSION_DATE_UI.en;
 
   // Collapsible forms: clean by default, open on click
   const [openDrawer, setOpenDrawer] = useState<'none' | 'trip' | 'feed'>('none');
@@ -71,7 +289,8 @@ export const TripsAndFeedingWorkspace: React.FC<TripsAndFeedingWorkspaceProps> =
   const [sessionTitle, setSessionTitle] = useState('');
   const [sessionRiver, setSessionRiver] = useState(defaultRiverName);
   const [sessionStartedAt, setSessionStartedAt] = useState(() => toLocalDateTimeInput(new Date()));
-  const [sessionHours, setSessionHours] = useState('4');
+  const [sessionEndedAt, setSessionEndedAt] = useState('');
+  const [sessionDateError, setSessionDateError] = useState<string | null>(null);
   const [sessionSpecies, setSessionSpecies] = useState('Šaran');
   const [sessionCustomSpecies, setSessionCustomSpecies] = useState('');
   const [sessionCount, setSessionCount] = useState('0');
@@ -80,6 +299,12 @@ export const TripsAndFeedingWorkspace: React.FC<TripsAndFeedingWorkspaceProps> =
   const [sessionGear, setSessionGear] = useState('');
   const [sessionNotes, setSessionNotes] = useState('');
   const [sessionSaving, setSessionSaving] = useState(false);
+
+  // Active session closing state (per card)
+  const [closingSessionId, setClosingSessionId] = useState<string | null>(null);
+  const [closingReturnInput, setClosingReturnInput] = useState('');
+  const [closingError, setClosingError] = useState<string | null>(null);
+  const [closingBusyId, setClosingBusyId] = useState<string | null>(null);
 
   // Feeding form state (used for Quick Feeding OR adding directly to a Trip Card)
   const [feedTargetDate, setFeedTargetDate] = useState<string | null>(null);
@@ -126,16 +351,30 @@ export const TripsAndFeedingWorkspace: React.FC<TripsAndFeedingWorkspaceProps> =
     };
   }, [sessions, feedings]);
 
-  // Catches matching the currently chosen trip date in the New Trip form
+  // Catches matching the currently chosen trip date range in the New Trip form
   const formDateKey = useMemo(() => {
     if (!sessionStartedAt) return '';
     return sessionStartedAt.slice(0, 10);
   }, [sessionStartedAt]);
 
+  const formEndDateKey = useMemo(() => {
+    if (sessionEndedAt) return sessionEndedAt.slice(0, 10);
+    return toDateKey(new Date().toISOString());
+  }, [sessionEndedAt]);
+
+  const computedFormHours = useMemo(() => {
+    if (!sessionStartedAt || !sessionEndedAt) return null;
+    const s = new Date(sessionStartedAt).getTime();
+    const e = new Date(sessionEndedAt).getTime();
+    if (Number.isNaN(s) || Number.isNaN(e) || e <= s) return -1;
+    return calcDurationHours(new Date(s).toISOString(), new Date(e).toISOString());
+  }, [sessionStartedAt, sessionEndedAt]);
+
   const matchingFormCatches = useMemo(() => {
     if (!formDateKey) return [];
-    return catches.filter((ct) => toDateKey(ct.caughtAt) === formDateKey);
-  }, [catches, formDateKey]);
+    const rangeEnd = sessionEndedAt ? formEndDateKey : formDateKey;
+    return catches.filter((ct) => isDateKeyInRange(toDateKey(ct.caughtAt), formDateKey, rangeEnd));
+  }, [catches, formDateKey, formEndDateKey, sessionEndedAt]);
 
   const handlePullMatchingCatches = () => {
     if (matchingFormCatches.length === 0) return;
@@ -171,15 +410,31 @@ export const TripsAndFeedingWorkspace: React.FC<TripsAndFeedingWorkspaceProps> =
 
   const handleSaveTrip = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSessionDateError(null);
     const resolvedTitle =
       sessionTitle.trim() || `${sessionRiver.trim() || defaultRiverName} (${formDateKey})`;
     if (!sessionRiver.trim()) return;
+
+    const parsedStart = sessionStartedAt ? new Date(sessionStartedAt) : new Date();
+    const startedIso = Number.isNaN(parsedStart.getTime())
+      ? new Date().toISOString()
+      : parsedStart.toISOString();
+
+    let endedIso: string | undefined = undefined;
+    let durationHours = 0;
+
+    if (sessionEndedAt.trim()) {
+      const parsedEnd = new Date(sessionEndedAt);
+      if (Number.isNaN(parsedEnd.getTime()) || parsedEnd.getTime() <= new Date(startedIso).getTime()) {
+        setSessionDateError(sd.returnBeforeStartErr);
+        return;
+      }
+      endedIso = parsedEnd.toISOString();
+      durationHours = calcDurationHours(startedIso, endedIso);
+    }
+
     setSessionSaving(true);
     try {
-      const parsedDt = sessionStartedAt ? new Date(sessionStartedAt) : new Date();
-      const startedIso = Number.isNaN(parsedDt.getTime())
-        ? new Date().toISOString()
-        : parsedDt.toISOString();
       const resolvedSpecies =
         sessionSpecies === 'Ostalo'
           ? sessionCustomSpecies.trim() || 'Šaran'
@@ -196,7 +451,8 @@ export const TripsAndFeedingWorkspace: React.FC<TripsAndFeedingWorkspaceProps> =
         river: sessionRiver.trim().slice(0, 80),
         species: resolvedSpecies.slice(0, 80),
         startedAt: startedIso,
-        durationHours: Math.max(0.5, Number(sessionHours) || 3),
+        endedAt: endedIso,
+        durationHours,
         baitUsed: sessionBait.trim().slice(0, 120) || undefined,
         gearUsed: sessionGear.trim().slice(0, 120) || undefined,
         catchesCount: Math.max(0, autoCount),
@@ -206,6 +462,8 @@ export const TripsAndFeedingWorkspace: React.FC<TripsAndFeedingWorkspaceProps> =
       });
       setSessionTitle('');
       setSessionStartedAt(toLocalDateTimeInput(new Date()));
+      setSessionEndedAt('');
+      setSessionDateError(null);
       setSessionCount('0');
       setSessionWeight('0');
       setSessionBait('');
@@ -214,6 +472,42 @@ export const TripsAndFeedingWorkspace: React.FC<TripsAndFeedingWorkspaceProps> =
       setOpenDrawer('none');
     } finally {
       setSessionSaving(false);
+    }
+  };
+
+  const handleCompleteActiveSession = async (ses: FishingSession, returnDate: Date) => {
+    if (!onUpdateSession) return;
+    setClosingError(null);
+    const startMs = new Date(ses.startedAt).getTime();
+    const endMs = returnDate.getTime();
+    if (Number.isNaN(endMs) || (!Number.isNaN(startMs) && endMs <= startMs)) {
+      setClosingError(sd.returnBeforeStartErr);
+      return;
+    }
+    const endedIso = returnDate.toISOString();
+    const computedHours = calcDurationHours(ses.startedAt, endedIso);
+    const startKey = toDateKey(ses.startedAt);
+    const endKey = toDateKey(endedIso);
+    const rangeCatches = catches.filter((ct) =>
+      isDateKeyInRange(toDateKey(ct.caughtAt), startKey, endKey)
+    );
+    const finalCount = Math.max(ses.catchesCount || 0, rangeCatches.length);
+    const rangeKg = rangeCatches.reduce((acc, ct) => acc + Number(ct.weightKg || 0), 0);
+    const finalKg = Math.max(ses.totalWeightKg || 0, Number(rangeKg.toFixed(2)));
+
+    setClosingBusyId(ses.id);
+    try {
+      await onUpdateSession(ses.id, {
+        endedAt: endedIso,
+        durationHours: computedHours,
+        catchesCount: finalCount,
+        totalWeightKg: finalKg,
+      });
+      setClosingSessionId(null);
+      setClosingReturnInput('');
+      setClosingError(null);
+    } finally {
+      setClosingBusyId(null);
     }
   };
 
@@ -290,26 +584,40 @@ export const TripsAndFeedingWorkspace: React.FC<TripsAndFeedingWorkspaceProps> =
     }
   };
 
-  // Match catches & feedings into each trip card by date
+  // Match catches & feedings into each trip card by full multi-day date range
   const sortedSessions = useMemo(
     () =>
-      [...sessions].sort(
-        (a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime()
-      ),
+      [...sessions].sort((a, b) => {
+        const aActive = isSessionActive(a) ? 0 : 1;
+        const bActive = isSessionActive(b) ? 0 : 1;
+        if (aActive !== bActive) return aActive - bActive;
+        return new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime();
+      }),
     [sessions]
   );
 
-  const tripDateKeys = useMemo(
-    () => new Set(sortedSessions.map((s) => toDateKey(s.startedAt)).filter(Boolean)),
-    [sortedSessions]
-  );
+  const sessionDateRanges = useMemo(() => {
+    const todayKey = toDateKey(new Date().toISOString());
+    return sortedSessions.map((s) => {
+      const startKey = toDateKey(s.startedAt);
+      const endKey = s.endedAt
+        ? toDateKey(s.endedAt)
+        : isSessionActive(s)
+          ? todayKey
+          : startKey;
+      return { id: s.id, startKey, endKey };
+    });
+  }, [sortedSessions]);
 
   const standaloneFeedings = useMemo(
     () =>
       feedings
-        .filter((f) => !tripDateKeys.has(toDateKey(f.fedAt)))
+        .filter((f) => {
+          const fk = toDateKey(f.fedAt);
+          return !sessionDateRanges.some((r) => isDateKeyInRange(fk, r.startKey, r.endKey));
+        })
         .sort((a, b) => new Date(b.fedAt).getTime() - new Date(a.fedAt).getTime()),
-    [feedings, tripDateKeys]
+    [feedings, sessionDateRanges]
   );
 
   return (
@@ -399,8 +707,8 @@ export const TripsAndFeedingWorkspace: React.FC<TripsAndFeedingWorkspaceProps> =
               </div>
             )}
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="sm:col-span-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
                 <label htmlFor="trip-title" className="block text-xs font-semibold text-[#47554E]">
                   {t.catchLog.sessionTitleLabel}
                 </label>
@@ -426,28 +734,90 @@ export const TripsAndFeedingWorkspace: React.FC<TripsAndFeedingWorkspaceProps> =
                   className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-xs text-[#141E19]"
                 />
               </div>
+            </div>
+
+            {/* Two Date/Time Fields: Departure to River & Return Home (Optional for active trips) */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5]/70 p-3">
               <div>
-                <label htmlFor="trip-dt" className="block text-xs font-semibold text-[#47554E]">
-                  {t.catchLog.durationLabel} / Datum
+                <label htmlFor="trip-dt-start" className="block text-xs font-semibold text-[#141E19]">
+                  {sd.departLabel}
                 </label>
-                <div className="mt-1 flex gap-1.5">
-                  <input
-                    id="trip-dt"
-                    type="datetime-local"
-                    value={sessionStartedAt}
-                    onChange={(e) => setSessionStartedAt(e.target.value)}
-                    className="min-h-[42px] flex-1 min-w-0 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-2.5 font-mono text-[11px] text-[#141E19]"
-                  />
-                  <input
-                    type="number"
-                    step="0.5"
-                    min="0.5"
-                    aria-label={t.catchLog.durationLabel}
-                    value={sessionHours}
-                    onChange={(e) => setSessionHours(e.target.value)}
-                    className="min-h-[42px] w-16 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-2 text-center font-mono text-xs font-bold text-[#141E19]"
-                  />
+                <input
+                  id="trip-dt-start"
+                  type="datetime-local"
+                  required
+                  value={sessionStartedAt}
+                  onChange={(e) => {
+                    setSessionStartedAt(e.target.value);
+                    setSessionDateError(null);
+                  }}
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-white px-2.5 font-mono text-xs text-[#141E19]"
+                />
+              </div>
+
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <label htmlFor="trip-dt-end" className="block text-xs font-semibold text-[#141E19]">
+                    {sd.returnLabel}
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSessionEndedAt(toLocalDateTimeInput(new Date()));
+                        setSessionDateError(null);
+                      }}
+                      className="rounded-md border border-[#134E3A]/30 bg-white px-2 py-0.5 text-[11px] font-semibold text-[#134E3A] hover:bg-[#EEF2EC]"
+                    >
+                      {sd.nowBtn}
+                    </button>
+                    {sessionEndedAt && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSessionEndedAt('');
+                          setSessionDateError(null);
+                        }}
+                        className="rounded-md border border-[#DDE3DA] bg-white px-2 py-0.5 text-[11px] font-semibold text-[#47554E] hover:bg-[#EEF2EC]"
+                      >
+                        {sd.stillOnWaterBtn}
+                      </button>
+                    )}
+                  </div>
                 </div>
+                <input
+                  id="trip-dt-end"
+                  type="datetime-local"
+                  value={sessionEndedAt}
+                  min={sessionStartedAt || undefined}
+                  onChange={(e) => {
+                    setSessionEndedAt(e.target.value);
+                    setSessionDateError(null);
+                  }}
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-white px-2.5 font-mono text-xs text-[#141E19]"
+                />
+              </div>
+
+              <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                {sessionDateError || computedFormHours === -1 ? (
+                  <p className="font-semibold text-[#991B1B]">
+                    {sessionDateError || sd.returnBeforeStartErr}
+                  </p>
+                ) : computedFormHours !== null ? (
+                  <p className="font-semibold text-[#134E3A]">
+                    <Clock className="mr-1.5 inline h-3.5 w-3.5" aria-hidden="true" />
+                    {sd.autoDurationPrefix}:{' '}
+                    <span className="font-mono tabular-nums">
+                      {formatHumanDuration(computedFormHours, sd.daySingular, sd.dayPlural)} (
+                      {computedFormHours.toFixed(1)} h)
+                    </span>
+                  </p>
+                ) : (
+                  <p className="text-[#47554E]">
+                    <span className="font-semibold text-[#134E3A]">{sd.activeBadge}</span> —{' '}
+                    {sd.activeSessionHint}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -572,7 +942,11 @@ export const TripsAndFeedingWorkspace: React.FC<TripsAndFeedingWorkspaceProps> =
                 disabled={sessionSaving}
                 className="min-h-[42px] rounded-xl bg-[#134E3A] px-5 text-xs font-bold text-white hover:bg-[#0F3F2F] disabled:opacity-60 whitespace-nowrap shrink-0"
               >
-                {sessionSaving ? t.catchLog.savingSession : t.catchLog.saveSessionBtn}
+                {sessionSaving
+                  ? t.catchLog.savingSession
+                  : sessionEndedAt
+                    ? t.catchLog.saveSessionBtn
+                    : sd.startActiveBtn}
               </button>
             </div>
           </form>
@@ -765,17 +1139,45 @@ export const TripsAndFeedingWorkspace: React.FC<TripsAndFeedingWorkspaceProps> =
       ) : (
         <div className="space-y-4">
           {sortedSessions.map((ses) => {
-            const sesDateKey = toDateKey(ses.startedAt);
-            const dateStr = new Date(ses.startedAt).toLocaleDateString(locale, {
+            const active = isSessionActive(ses);
+            const sesStartKey = toDateKey(ses.startedAt);
+            const sesEndKey = ses.endedAt
+              ? toDateKey(ses.endedAt)
+              : active
+                ? toDateKey(new Date().toISOString())
+                : sesStartKey;
+
+            const startDateStr = new Date(ses.startedAt).toLocaleDateString(locale, {
               day: 'numeric',
               month: 'short',
               year: 'numeric',
               hour: '2-digit',
               minute: '2-digit',
             });
-            const linkedCatches = catches.filter((ct) => toDateKey(ct.caughtAt) === sesDateKey);
+            const endDateStr = ses.endedAt
+              ? new Date(ses.endedAt).toLocaleDateString(locale, {
+                  day: 'numeric',
+                  month: 'short',
+                  year: sesStartKey.slice(0, 4) !== sesEndKey.slice(0, 4) ? 'numeric' : undefined,
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })
+              : null;
+
+            const liveElapsedHours = active
+              ? calcDurationHours(ses.startedAt, new Date().toISOString())
+              : ses.durationHours;
+            const durationText = formatHumanDuration(
+              liveElapsedHours,
+              sd.daySingular,
+              sd.dayPlural
+            );
+
+            const linkedCatches = catches.filter((ct) =>
+              isDateKeyInRange(toDateKey(ct.caughtAt), sesStartKey, sesEndKey)
+            );
             const linkedFeedings = feedings
-              .filter((f) => toDateKey(f.fedAt) === sesDateKey)
+              .filter((f) => isDateKeyInRange(toDateKey(f.fedAt), sesStartKey, sesEndKey))
               .sort((a, b) => new Date(a.fedAt).getTime() - new Date(b.fedAt).getTime());
 
             const displayFish = Math.max(ses.catchesCount || 0, linkedCatches.length);
@@ -783,17 +1185,105 @@ export const TripsAndFeedingWorkspace: React.FC<TripsAndFeedingWorkspaceProps> =
             const displayKg = Math.max(ses.totalWeightKg || 0, linkedKg);
             const releasedCount = linkedCatches.filter((ct) => ct.released !== false).length;
             const keptCount = linkedCatches.filter((ct) => ct.released === false).length;
+            const isPickingReturn = closingSessionId === ses.id;
 
             return (
               <article
                 key={ses.id}
-                className="rounded-2xl border border-[#DDE3DA] bg-white p-4 sm:p-5 space-y-4"
+                className={`rounded-2xl border bg-white p-4 sm:p-5 space-y-4 ${
+                  active ? 'border-[#134E3A] ring-1 ring-[#134E3A]/20' : 'border-[#DDE3DA]'
+                }`}
               >
+                {/* Active Session Return-Home Banner */}
+                {active && (
+                  <div className="rounded-xl border border-[#134E3A]/25 bg-[#EEF2EC] p-3 space-y-2.5">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex items-center gap-2 text-xs font-bold text-[#134E3A]">
+                        <span className="h-2.5 w-2.5 rounded-full bg-[#134E3A] animate-pulse shrink-0" />
+                        <span>{sd.activeBadge}</span>
+                        <span className="font-mono font-semibold tabular-nums text-[#36443D]">
+                          · {durationText}
+                        </span>
+                      </div>
+
+                      {onUpdateSession && !isPickingReturn && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={closingBusyId === ses.id}
+                            onClick={() => handleCompleteActiveSession(ses, new Date())}
+                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#134E3A] px-3 text-xs font-bold text-white hover:bg-[#0F3F2F] disabled:opacity-60 whitespace-nowrap"
+                          >
+                            <Home className="h-3.5 w-3.5" aria-hidden="true" />
+                            {sd.finishNowBtn}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setClosingSessionId(ses.id);
+                              setClosingReturnInput(toLocalDateTimeInput(new Date()));
+                              setClosingError(null);
+                            }}
+                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#134E3A]/35 bg-white px-3 text-xs font-semibold text-[#134E3A] hover:bg-[#F7F8F5] whitespace-nowrap"
+                          >
+                            <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+                            {sd.pickReturnBtn}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {isPickingReturn && onUpdateSession && (
+                      <div className="flex flex-col gap-2 border-t border-[#134E3A]/15 pt-2.5 sm:flex-row sm:items-center">
+                        <input
+                          type="datetime-local"
+                          value={closingReturnInput}
+                          min={toLocalDateTimeInput(new Date(ses.startedAt))}
+                          onChange={(e) => {
+                            setClosingReturnInput(e.target.value);
+                            setClosingError(null);
+                          }}
+                          className="min-h-[38px] flex-1 rounded-lg border border-[#DDE3DA] bg-white px-2.5 font-mono text-xs text-[#141E19]"
+                        />
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={closingBusyId === ses.id || !closingReturnInput}
+                            onClick={() =>
+                              handleCompleteActiveSession(ses, new Date(closingReturnInput))
+                            }
+                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#134E3A] px-3.5 text-xs font-bold text-white hover:bg-[#0F3F2F] disabled:opacity-60 whitespace-nowrap"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            {sd.confirmReturnBtn}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setClosingSessionId(null);
+                              setClosingError(null);
+                            }}
+                            className="min-h-[38px] rounded-lg border border-[#DDE3DA] bg-white px-3 text-xs font-semibold text-[#47554E] hover:bg-[#F7F8F5]"
+                          >
+                            {sd.cancelBtn}
+                          </button>
+                        </div>
+                        {closingError && (
+                          <p className="text-xs font-semibold text-[#991B1B] sm:w-full">
+                            {closingError}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {/* Card Header */}
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0">
                     <p className="font-mono text-xs tabular-nums text-[#5C6B63]">
-                      {dateStr} · {ses.river} · {ses.durationHours} h
+                      {startDateStr}
+                      {endDateStr ? ` → ${endDateStr}` : ''} · {ses.river} · {durationText}
                       {ses.species ? ` · ${translateSpecies(ses.species, lang)}` : ''}
                     </p>
                     <h3 className="mt-0.5 font-display text-base font-bold text-[#141E19]">

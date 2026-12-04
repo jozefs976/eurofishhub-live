@@ -4,10 +4,12 @@ import {
   Building2,
   Camera,
   CheckCircle2,
+  ChevronLeft,
   ChevronRight,
   Clock,
   Globe2,
   Lock,
+  Megaphone,
   MessageCircle,
   MessageSquare,
   Plus,
@@ -23,11 +25,15 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import { EUROPEAN_COUNTRIES, getLocalizedCountryName } from '../data/europeanCountries';
+import { useEnabledCountries } from '../context/EnabledCountriesContext';
+import { getLocalizedCountryName } from '../data/europeanCountries';
 import { useI18n } from '../i18n/I18nContext';
 import { getPhaseBText } from '../i18n/phaseBTranslations';
 import { getPhaseCText } from '../i18n/phaseCTranslations';
 import {
+  ChatAnnouncement,
+  ChatAnnouncementAudience,
+  ChatAnnouncementSeverity,
   ForumAdminStatus,
   ForumPost,
   ForumReply,
@@ -78,7 +84,62 @@ interface ForumChatViewProps {
     postId: string,
     patch: { adminStatus?: ForumAdminStatus; adminReply?: string; isLocked?: boolean }
   ) => Promise<void>;
+  announcements?: ChatAnnouncement[];
+  userAudiences?: ChatAnnouncementAudience[];
+  onCreateAnnouncement?: (payload: {
+    title: string;
+    body: string;
+    countryCode: string;
+    audiences: ChatAnnouncementAudience[];
+    severity: ChatAnnouncementSeverity;
+  }) => Promise<void>;
+  onDeleteAnnouncement?: (announcementId: string) => Promise<void>;
 }
+
+const ANNOUNCEMENT_AUDIENCE_OPTIONS: {
+  value: ChatAnnouncementAudience;
+  label: string;
+}[] = [
+  { value: 'all', label: 'Svima' },
+  { value: 'members', label: 'Članovima' },
+  { value: 'associations', label: 'Udruženjima i savezima' },
+  { value: 'organizers', label: 'Organizatorima' },
+  { value: 'sponsors', label: 'Sponzorima sajta' },
+  { value: 'wardens', label: 'Ribočuvarima' },
+];
+
+const ANNOUNCEMENT_AUDIENCE_LABEL: Record<ChatAnnouncementAudience, string> = {
+  all: 'Svima',
+  members: 'Članovima',
+  associations: 'Udruženjima i savezima',
+  organizers: 'Organizatorima',
+  sponsors: 'Sponzorima sajta',
+  wardens: 'Ribočuvarima',
+};
+
+const ANNOUNCEMENT_SEVERITY_STYLES: Record<
+  ChatAnnouncementSeverity,
+  { label: string; cardCls: string; badgeCls: string; iconCls: string }
+> = {
+  info: {
+    label: 'Obaveštenje',
+    cardCls: 'border-[#134E3A]/30 bg-[#ECFDF5]/80 text-[#141E19]',
+    badgeCls: 'bg-[#134E3A] text-white',
+    iconCls: 'text-[#134E3A]',
+  },
+  important: {
+    label: 'Važno',
+    cardCls: 'border-[#D97706]/40 bg-[#FFFBEB] text-[#78350F]',
+    badgeCls: 'bg-[#D97706] text-white',
+    iconCls: 'text-[#B45309]',
+  },
+  urgent: {
+    label: 'Hitno',
+    cardCls: 'border-[#DC2626]/40 bg-[#FEF2F2] text-[#7F1D1D]',
+    badgeCls: 'bg-[#DC2626] text-white',
+    iconCls: 'text-[#DC2626]',
+  },
+};
 
 const ROOM_META: Record<
   ForumRoom,
@@ -192,8 +253,13 @@ export const ForumChatView: React.FC<ForumChatViewProps> = ({
   onDeleteReply,
   onLoadReplies,
   onAdminUpdatePost,
+  announcements = [],
+  userAudiences = [],
+  onCreateAnnouncement,
+  onDeleteAnnouncement,
 }) => {
   const { lang, locale } = useI18n();
+  const { enabledCountries, isMultiCountry } = useEnabledCountries();
   const pb = getPhaseBText(lang);
   const pc = getPhaseCText(lang);
   const [activeRoom, setActiveRoom] = useState<ForumRoom>(initialRoom || 'izvestaji_vode');
@@ -202,6 +268,97 @@ export const ForumChatView: React.FC<ForumChatViewProps> = ({
   const [myAssocOnly, setMyAssocOnly] = useState<boolean>(false);
   const [topicSearch, setTopicSearch] = useState<string>('');
   const [showComposer, setShowComposer] = useState(false);
+
+  // Admin targeted announcements state
+  const [showAnnComposer, setShowAnnComposer] = useState(false);
+  const [annCountry, setAnnCountry] = useState<string>('ALL');
+  const [annAudiences, setAnnAudiences] = useState<ChatAnnouncementAudience[]>(['all']);
+  const [annSeverity, setAnnSeverity] = useState<ChatAnnouncementSeverity>('info');
+  const [annTitle, setAnnTitle] = useState('');
+  const [annBody, setAnnBody] = useState('');
+  const [annBusy, setAnnBusy] = useState(false);
+  const [annError, setAnnError] = useState<string | null>(null);
+  const [annSuccess, setAnnSuccess] = useState<string | null>(null);
+  const [annIndex, setAnnIndex] = useState(0);
+  const [annDeletingId, setAnnDeletingId] = useState<string | null>(null);
+
+  const visibleAnnouncements = useMemo(() => {
+    const sorted = [...announcements].sort((a, b) =>
+      (b.createdAtIso || '').localeCompare(a.createdAtIso || '')
+    );
+    if (isAdmin) return sorted;
+    return sorted.filter((a) => {
+      if (!a.isActive) return false;
+      const countryOk = a.countryCode === 'ALL' || a.countryCode === activeCountryCode;
+      if (!countryOk) return false;
+      if (a.audiences.includes('all')) return true;
+      return a.audiences.some((aud) => userAudiences.includes(aud));
+    });
+  }, [announcements, isAdmin, activeCountryCode, userAudiences]);
+
+  useEffect(() => {
+    if (annIndex >= visibleAnnouncements.length && visibleAnnouncements.length > 0) {
+      setAnnIndex(0);
+    }
+  }, [visibleAnnouncements.length, annIndex]);
+
+  const toggleAnnAudience = (aud: ChatAnnouncementAudience) => {
+    if (aud === 'all') {
+      setAnnAudiences(['all']);
+      return;
+    }
+    setAnnAudiences((prev) => {
+      const withoutAll = prev.filter((item) => item !== 'all');
+      if (withoutAll.includes(aud)) {
+        const next = withoutAll.filter((item) => item !== aud);
+        return next.length === 0 ? ['all'] : next;
+      }
+      return [...withoutAll, aud];
+    });
+  };
+
+  const handleCreateAnnouncementSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onCreateAnnouncement) return;
+    setAnnError(null);
+    setAnnSuccess(null);
+    if (annTitle.trim().length < 2 || annBody.trim().length < 2) {
+      setAnnError('Unesi naslov i tekst obaveštenja (najmanje 2 znaka).');
+      return;
+    }
+    setAnnBusy(true);
+    try {
+      await onCreateAnnouncement({
+        title: annTitle.trim().slice(0, 120),
+        body: annBody.trim().slice(0, 600),
+        countryCode: annCountry,
+        audiences: annAudiences.length > 0 ? annAudiences : ['all'],
+        severity: annSeverity,
+      });
+      setAnnTitle('');
+      setAnnBody('');
+      setAnnAudiences(['all']);
+      setAnnCountry('ALL');
+      setAnnSeverity('info');
+      setShowAnnComposer(false);
+      setAnnIndex(0);
+      setAnnSuccess('Obaveštenje je objavljeno u chat traci.');
+    } catch (err) {
+      setAnnError(err instanceof Error ? err.message : 'Obaveštenje nije moglo biti sačuvano.');
+    } finally {
+      setAnnBusy(false);
+    }
+  };
+
+  const handleDeleteAnnouncementClick = async (announcementId: string) => {
+    if (!onDeleteAnnouncement) return;
+    setAnnDeletingId(announcementId);
+    try {
+      await onDeleteAnnouncement(announcementId);
+    } finally {
+      setAnnDeletingId(null);
+    }
+  };
 
   // Sync external room jump (e.g. from Break Digest or Organizacije)
   useEffect(() => {
@@ -455,6 +612,302 @@ export const ForumChatView: React.FC<ForumChatViewProps> = ({
           </button>
         </div>
 
+        {/* Targeted Official Announcement Bar (Traka za obaveštenja) */}
+        {(isAdmin || visibleAnnouncements.length > 0) && (
+          <div className="rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#134E3A] text-white">
+                  <Megaphone className="h-3.5 w-3.5" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-[#141E19]">
+                    Traka za obaveštenja
+                  </h2>
+                  <p className="text-[11px] text-[#5C6B63]">
+                    {isAdmin
+                      ? `Aktivnih obaveštenja: ${visibleAnnouncements.length} · Ciljanje po državama i grupama`
+                      : `Zvanična obaveštenja za tvoj nalog i državu (${visibleAnnouncements.length})`}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {visibleAnnouncements.length > 1 && (
+                  <div className="inline-flex items-center gap-1 rounded-lg border border-[#DDE3DA] bg-white px-1.5 py-1 text-[11px] font-semibold text-[#141E19]">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAnnIndex(
+                          (prev) =>
+                            (prev - 1 + visibleAnnouncements.length) % visibleAnnouncements.length
+                        )
+                      }
+                      aria-label="Prethodno obaveštenje"
+                      className="rounded p-0.5 hover:bg-[#EEF2EC]"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                    <span className="px-1 tabular-nums">
+                      {annIndex + 1}/{visibleAnnouncements.length}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAnnIndex((prev) => (prev + 1) % visibleAnnouncements.length)
+                      }
+                      aria-label="Sledeće obaveštenje"
+                      className="rounded p-0.5 hover:bg-[#EEF2EC]"
+                    >
+                      <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+
+                {isAdmin && onCreateAnnouncement && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAnnComposer((v) => !v);
+                      setAnnError(null);
+                      setAnnSuccess(null);
+                    }}
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#134E3A] px-3 text-[11px] font-semibold text-white hover:bg-[#0F3F2F]"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    {showAnnComposer ? 'Zatvori' : 'Novo obaveštenje'}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {annSuccess && (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-[#134E3A]/25 bg-[#ECFDF5] px-3 py-2 text-[11px] font-semibold text-[#134E3A]">
+                <span>{annSuccess}</span>
+                <button
+                  type="button"
+                  onClick={() => setAnnSuccess(null)}
+                  className="text-[#134E3A] hover:opacity-75"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            )}
+
+            {/* Admin Composer Form */}
+            {isAdmin && showAnnComposer && onCreateAnnouncement && (
+              <form
+                onSubmit={handleCreateAnnouncementSubmit}
+                className="rounded-xl border border-[#134E3A]/25 bg-white p-3.5 space-y-3"
+              >
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-[#36443D]">
+                      Država
+                    </label>
+                    <select
+                      value={annCountry}
+                      onChange={(e) => setAnnCountry(e.target.value)}
+                      className="w-full rounded-lg border border-[#CBD5CC] bg-[#F7F8F5] px-2.5 py-2 text-xs text-[#141E19] focus:border-[#134E3A] focus:outline-none"
+                    >
+                      <option value="ALL">Sve države (ALL)</option>
+                      {enabledCountries.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {getLocalizedCountryName(c.code, lang)} ({c.code})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-[#36443D]">
+                      Brzi izbor primaoca
+                    </label>
+                    <select
+                      value={annAudiences.length === 1 ? annAudiences[0] : 'custom'}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val !== 'custom') {
+                          setAnnAudiences([val as ChatAnnouncementAudience]);
+                        }
+                      }}
+                      className="w-full rounded-lg border border-[#CBD5CC] bg-[#F7F8F5] px-2.5 py-2 text-xs text-[#141E19] focus:border-[#134E3A] focus:outline-none"
+                    >
+                      {ANNOUNCEMENT_AUDIENCE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                      {annAudiences.length > 1 && (
+                        <option value="custom">
+                          Više grupa ({annAudiences.length})
+                        </option>
+                      )}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-[#36443D]">
+                      Prioritet trake
+                    </label>
+                    <select
+                      value={annSeverity}
+                      onChange={(e) => setAnnSeverity(e.target.value as ChatAnnouncementSeverity)}
+                      className="w-full rounded-lg border border-[#CBD5CC] bg-[#F7F8F5] px-2.5 py-2 text-xs text-[#141E19] focus:border-[#134E3A] focus:outline-none"
+                    >
+                      <option value="info">Obaveštenje (Zeleno)</option>
+                      <option value="important">Važno (Narandžasto)</option>
+                      <option value="urgent">Hitno (Crveno)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <span className="mb-1.5 block text-[11px] font-semibold text-[#36443D]">
+                    Ciljne grupe (možeš izabrati jednu ili kombinovati više):
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {ANNOUNCEMENT_AUDIENCE_OPTIONS.map((opt) => {
+                      const active = annAudiences.includes(opt.value);
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => toggleAnnAudience(opt.value)}
+                          className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                            active
+                              ? 'border-[#134E3A] bg-[#134E3A] text-white'
+                              : 'border-[#CBD5CC] bg-[#F7F8F5] text-[#36443D] hover:bg-[#EEF2EC]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <input
+                    type="text"
+                    required
+                    maxLength={120}
+                    value={annTitle}
+                    onChange={(e) => setAnnTitle(e.target.value)}
+                    placeholder="Naslov obaveštenja (npr. Produžen rok za prijavu udruženja / Važna izmena za sponzore)"
+                    className="w-full rounded-lg border border-[#CBD5CC] bg-white px-3 py-2 text-xs text-[#141E19] focus:border-[#134E3A] focus:outline-none"
+                  />
+                  <textarea
+                    required
+                    rows={2}
+                    maxLength={600}
+                    value={annBody}
+                    onChange={(e) => setAnnBody(e.target.value)}
+                    placeholder="Tekst obaveštenja koje će videti izabrane grupe i država..."
+                    className="w-full rounded-lg border border-[#CBD5CC] bg-white px-3 py-2 text-xs text-[#141E19] focus:border-[#134E3A] focus:outline-none"
+                  />
+                </div>
+
+                {annError && (
+                  <p className="text-[11px] font-semibold text-[#B91C1C]">{annError}</p>
+                )}
+
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowAnnComposer(false)}
+                    className="rounded-lg border border-[#CBD5CC] px-3 py-1.5 text-xs font-semibold text-[#47554E] hover:bg-[#F7F8F5]"
+                  >
+                    Otkaži
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={annBusy}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#134E3A] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0F3F2F] disabled:opacity-50"
+                  >
+                    <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                    {annBusy ? 'Objavljujem...' : 'Objavi obaveštenje'}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* Active Announcement Display */}
+            {visibleAnnouncements.length > 0 ? (
+              (() => {
+                const currentAnn =
+                  visibleAnnouncements[Math.min(annIndex, visibleAnnouncements.length - 1)];
+                const sevStyle =
+                  ANNOUNCEMENT_SEVERITY_STYLES[currentAnn.severity] ||
+                  ANNOUNCEMENT_SEVERITY_STYLES.info;
+                const countryLabel =
+                  currentAnn.countryCode === 'ALL'
+                    ? 'Sve države'
+                    : `${getLocalizedCountryName(currentAnn.countryCode, lang)} (${currentAnn.countryCode})`;
+                const createdLabel = currentAnn.createdAtIso
+                  ? new Date(currentAnn.createdAtIso).toLocaleDateString(locale, {
+                      day: '2-digit',
+                      month: '2-digit',
+                      year: 'numeric',
+                    })
+                  : '';
+                return (
+                  <div className={`rounded-xl border px-3.5 py-3 space-y-1.5 ${sevStyle.cardCls}`}>
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${sevStyle.badgeCls}`}
+                        >
+                          {sevStyle.label}
+                        </span>
+                        <span className="rounded bg-white/80 px-2 py-0.5 text-[10px] font-semibold text-[#141E19] border border-black/10">
+                          {countryLabel}
+                        </span>
+                        {currentAnn.audiences.map((aud) => (
+                          <span
+                            key={aud}
+                            className="rounded bg-white/80 px-2 py-0.5 text-[10px] font-semibold text-[#36443D] border border-black/10"
+                          >
+                            {ANNOUNCEMENT_AUDIENCE_LABEL[aud] || aud}
+                          </span>
+                        ))}
+                        {createdLabel && (
+                          <span className="text-[10px] opacity-75">{createdLabel}</span>
+                        )}
+                      </div>
+
+                      {isAdmin && onDeleteAnnouncement && (
+                        <button
+                          type="button"
+                          disabled={annDeletingId === currentAnn.id}
+                          onClick={() => handleDeleteAnnouncementClick(currentAnn.id)}
+                          className="inline-flex items-center gap-1 rounded-md border border-[#DC2626]/30 bg-white/90 px-2 py-0.5 text-[10px] font-semibold text-[#B91C1C] hover:bg-[#FEE2E2] disabled:opacity-50"
+                          title="Obriši obaveštenje"
+                        >
+                          <Trash2 className="h-3 w-3" aria-hidden="true" />
+                          Obriši
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-xs font-bold leading-snug">{currentAnn.title}</p>
+                    <p className="text-[11px] leading-relaxed whitespace-pre-line opacity-90">
+                      {currentAnn.body}
+                    </p>
+                  </div>
+                );
+              })()
+            ) : (
+              isAdmin &&
+              !showAnnComposer && (
+                <p className="text-[11px] text-[#5C6B63]">
+                  Trenutno nema objavljenih obaveštenja. Klikni „Novo obaveštenje“ da pošalješ
+                  poruku po državama i grupama.
+                </p>
+              )
+            )}
+          </div>
+        )}
+
         {/* AI Moderator Rules Banner */}
         <div className="flex items-start gap-2.5 rounded-xl border border-[#134E3A]/25 bg-[#EEF2EC]/80 px-4 py-2.5 text-xs text-[#141E19]">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#134E3A]" aria-hidden="true" />
@@ -620,6 +1073,7 @@ export const ForumChatView: React.FC<ForumChatViewProps> = ({
 
           {activeRoom === 'izvestaji_vode' && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {isMultiCountry && (
               <div>
                 <label className="block text-xs font-semibold text-[#47554E]">Država</label>
                 <select
@@ -627,13 +1081,14 @@ export const ForumChatView: React.FC<ForumChatViewProps> = ({
                   onChange={(e) => setPostCountry(e.target.value)}
                   className="mt-1 min-h-[40px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-xs text-[#141E19]"
                 >
-                  {EUROPEAN_COUNTRIES.map((co) => (
+                  {enabledCountries.map((co) => (
                     <option key={co.code} value={co.code}>
                       {co.code} · {getLocalizedCountryName(co.code, lang) || co.names.sr}
                     </option>
                   ))}
                 </select>
               </div>
+              )}
               <div>
                 <label className="block text-xs font-semibold text-[#47554E]">Reka / Jezero *</label>
                 <input
@@ -1103,6 +1558,7 @@ export const ForumChatView: React.FC<ForumChatViewProps> = ({
 
             {activeRoom === 'izvestaji_vode' && (
               <>
+                {isMultiCountry && (
                 <select
                   aria-label="Country"
                   value={countryFilter}
@@ -1110,12 +1566,13 @@ export const ForumChatView: React.FC<ForumChatViewProps> = ({
                   className="min-h-[38px] rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-xs font-semibold text-[#141E19]"
                 >
                   <option value="ALL">Sve države</option>
-                  {EUROPEAN_COUNTRIES.map((co) => (
+                  {enabledCountries.map((co) => (
                     <option key={co.code} value={co.code}>
                       {co.code} · {getLocalizedCountryName(co.code, lang) || co.names.sr}
                     </option>
                   ))}
                 </select>
+                )}
                 <button
                   type="button"
                   onClick={() => setTopicSearch(topicSearch === activeRiver ? '' : activeRiver)}

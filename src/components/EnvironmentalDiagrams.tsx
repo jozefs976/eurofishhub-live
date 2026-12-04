@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   DailyForecastItem,
   HourlyForecastItem,
+  LangRecord,
   LanguageCode,
   MoonPhaseInfo,
   RiverStation,
@@ -25,7 +26,7 @@ interface DiagramCopy {
   minMaxLabel: string;
 }
 
-const DIAGRAM_COPY: Record<LanguageCode, DiagramCopy> = {
+const DIAGRAM_COPY: LangRecord<DiagramCopy> = {
   sr: {
     pressureLabel: 'Pritisak (hPa)',
     tempLabel: 'Temp (°C)',

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Award,
   Building2,
   Camera,
   Check,
@@ -13,7 +14,11 @@ import {
   ExternalLink,
   Film,
   Flag,
+  Gift,
   Globe,
+  HeartHandshake,
+  Instagram,
+  KeyRound,
   Loader2,
   Mail,
   MapPin,
@@ -29,25 +34,39 @@ import {
   Send,
   ShieldCheck,
   Store,
+  Tag,
   Trash2,
   UserCheck,
   X,
 } from 'lucide-react';
+import { useEnabledCountries } from '../context/EnabledCountriesContext';
 import { EUROPEAN_COUNTRIES, getLocalizedCountryName } from '../data/europeanCountries';
+import {
+  getRegionsForCountry,
+  inferRegionFromCity,
+  matchesRegionFilter,
+  resolveItemRegion,
+} from '../data/europeanRegions';
 import { SUPER_ADMIN_EMAIL } from '../firebase';
+import { RegionFilterBar } from './RegionFilterBar';
 import { useI18n } from '../i18n/I18nContext';
 import {
   ApprovalStatus,
+  CodeContactRequestKind,
+  LangRecord,
   LanguageCode,
   RiverStation,
   ShopAdReportReason,
   ShopMessage,
   SponsorBanner,
+  SponsorCategory,
+  SponsorTier,
   TackleShop,
 } from '../types/fishing';
 import { compressImageFile } from '../utils/imageUtils';
 import { buildShopNavigationUrl } from '../utils/geoAndSonar';
 import { normalizeVideoInput, normalizeWebsiteUrl, parseVideoSource } from '../utils/mediaUtils';
+import { AdminCodeRequestBanner } from './AdminCodeRequestBanner';
 import {
   isShopVipCurrentlyActive,
   MAX_VIP_SHOPS_PER_COUNTRY,
@@ -78,6 +97,110 @@ function normalizePhoneForMessaging(phone: string): string {
   return digits;
 }
 
+const SPONSOR_TIER_ORDER: SponsorTier[] = ['generalni', 'partner', 'prijatelj'];
+
+const SPONSOR_CATEGORY_ORDER: SponsorCategory[] = [
+  'radnje_sopovi',
+  'prihrana_mamci',
+  'domaci_majstori',
+  'servisi_opreme',
+  'nautika_kamp',
+  'komercijalni_reviri',
+  'udruzenja_klubovi',
+  'pratece_delatnosti',
+];
+
+function getSponsorTierLabel(tier: SponsorTier, lang: LanguageCode): string {
+  const sr: Record<SponsorTier, string> = {
+    generalni: 'Generalni pokrovitelj',
+    partner: 'Sponzor sajta (Partner)',
+    prijatelj: 'Podržavalac EuroFishHub-a',
+  };
+  const en: Record<SponsorTier, string> = {
+    generalni: 'General Patron',
+    partner: 'Site Sponsor (Partner)',
+    prijatelj: 'EuroFishHub Supporter',
+  };
+  const de: Record<SponsorTier, string> = {
+    generalni: 'Hauptsponsor',
+    partner: 'Website-Sponsor (Partner)',
+    prijatelj: 'EuroFishHub-Unterstützer',
+  };
+  const hu: Record<SponsorTier, string> = {
+    generalni: 'Főtámogató',
+    partner: 'Oldal szponzora (Partner)',
+    prijatelj: 'EuroFishHub támogató',
+  };
+  const sk: Record<SponsorTier, string> = {
+    generalni: 'Generálny sponzor',
+    partner: 'Sponzor stránky (Partner)',
+    prijatelj: 'Podporovateľ EuroFishHub-u',
+  };
+  if (lang === 'sr') return sr[tier];
+  if (lang === 'de') return de[tier];
+  if (lang === 'hu') return hu[tier];
+  if (lang === 'sk') return sk[tier];
+  return en[tier];
+}
+
+function getSponsorCategoryLabel(cat: SponsorCategory, lang: LanguageCode): string {
+  const sr: Record<SponsorCategory, string> = {
+    radnje_sopovi: 'Ribolovačke radnje i online šopovi',
+    prihrana_mamci: 'Proizvođači prihrane, boila i mamaca',
+    domaci_majstori: 'Domaći majstori i ručni rad (varalice, olova, 3D)',
+    servisi_opreme: 'Servisi opreme, čamaca i motora',
+    nautika_kamp: 'Nautika, čamci i kamp oprema',
+    komercijalni_reviri: 'Komercijalni reviri, jezera i smeštaj na vodi',
+    udruzenja_klubovi: 'Ribolovačka udruženja i klubovi',
+    pratece_delatnosti: 'Prateće delatnosti (čarde, restorani, auto-servis/šlep)',
+  };
+  const en: Record<SponsorCategory, string> = {
+    radnje_sopovi: 'Tackle Shops & Online Stores',
+    prihrana_mamci: 'Groundbait, Boilies & Bait Makers',
+    domaci_majstori: 'Local Craft & Handmade (Lures, Leads, 3D)',
+    servisi_opreme: 'Gear, Boat & Motor Services',
+    nautika_kamp: 'Nautics, Boats & Camp Equipment',
+    komercijalni_reviri: 'Commercial Waters, Lakes & Waterfront Stays',
+    udruzenja_klubovi: 'Fishing Associations & Clubs',
+    pratece_delatnosti: 'Related Services (Taverns, Auto Service / Tow)',
+  };
+  const de: Record<SponsorCategory, string> = {
+    radnje_sopovi: 'Angelgeschäfte & Online-Shops',
+    prihrana_mamci: 'Futter-, Boilie- & Köderhersteller',
+    domaci_majstori: 'Handwerk & Eigenbau (Köder, Blei, 3D)',
+    servisi_opreme: 'Ausrüstungs-, Boots- & Motorenservice',
+    nautika_kamp: 'Nautik, Boote & Campingausrüstung',
+    komercijalni_reviri: 'Angelteiche, Seen & Unterkünfte am Wasser',
+    udruzenja_klubovi: 'Angelvereine & Clubs',
+    pratece_delatnosti: 'Begleitservices (Restaurants, Kfz / Abschleppdienst)',
+  };
+  const hu: Record<SponsorCategory, string> = {
+    radnje_sopovi: 'Horgászboltok és webáruházak',
+    prihrana_mamci: 'Etetőanyag-, bojli- és csaligyártók',
+    domaci_majstori: 'Hazai mesterek és kézműves (csalik, ólmok, 3D)',
+    servisi_opreme: 'Felszerelés-, csónak- és motorszervizek',
+    nautika_kamp: 'Hajózás, csónakok és kempingfelszerelés',
+    komercijalni_reviri: 'Horgásztavak, vízparti szállások',
+    udruzenja_klubovi: 'Horgászegyesületek és klubok',
+    pratece_delatnosti: 'Kapcsolódó szolgáltatások (csárdák, autószerviz)',
+  };
+  const sk: Record<SponsorCategory, string> = {
+    radnje_sopovi: 'Rybárske predajne a e-shopy',
+    prihrana_mamci: 'Výrobcovia krmív, boilies a nástrah',
+    domaci_majstori: 'Domáci majstri a ručná výroba (nástrahy, olová, 3D)',
+    servisi_opreme: 'Servis výbavy, člnov a motorov',
+    nautika_kamp: 'Nautika, člny a kempingová výbava',
+    komercijalni_reviri: 'Komerčné revíry, jazerá a ubytovanie pri vode',
+    udruzenja_klubovi: 'Rybárske združenia a kluby',
+    pratece_delatnosti: 'Sprievodné služby (reštaurácie pri vode, autoservis)',
+  };
+  if (lang === 'sr') return sr[cat];
+  if (lang === 'de') return de[cat];
+  if (lang === 'hu') return hu[cat];
+  if (lang === 'sk') return sk[cat];
+  return en[cat];
+}
+
 interface ShopsViewProps {
   activeStation: RiverStation;
   allShops: TackleShop[];
@@ -98,6 +221,11 @@ interface ShopsViewProps {
       photoDataUrl?: string | null;
       videoUrl?: string | null;
       websiteUrl?: string | null;
+      instagramUrl?: string | null;
+      sponsorTier?: SponsorTier;
+      sponsorCategory?: SponsorCategory;
+      shortDescription?: string | null;
+      memberBenefit?: string | null;
       allowMessages?: boolean;
       taxId?: string;
       contactEmail?: string | null;
@@ -120,6 +248,7 @@ interface ShopsViewProps {
     shop: TackleShop,
     payload: { reason: ShopAdReportReason; details?: string }
   ) => Promise<void>;
+  onViewSponsorAds?: (shop: TackleShop) => void;
   currentUserId?: string;
   isSignedIn?: boolean;
   onSignIn?: () => void;
@@ -133,6 +262,18 @@ interface ShopsViewProps {
   isAdmin?: boolean;
   onOpenAdmin?: () => void;
   activeCountryCode?: string;
+  myRegion?: string;
+  onChangeMyRegion?: (region: string) => void;
+  onRedeemSponsorCode?: (code: string, shopId: string) => Promise<string>;
+  onSubmitCodeContactRequest?: (payload: {
+    requestKind: CodeContactRequestKind;
+    requesterName: string;
+    requesterEmail: string;
+    requesterPhone?: string;
+    organizationName?: string;
+    message?: string;
+  }) => Promise<void>;
+  viewMode?: 'billboard' | 'manage';
 }
 
 interface ShopsCopy {
@@ -249,49 +390,49 @@ interface ShopsCopy {
 }
 
 const SR_COPY: ShopsCopy = {
-  postShopBtn: 'Postavi oglas firme',
+  postShopBtn: 'Postani pokrovitelj / sponzor / simpatizer',
   closeFormBtn: 'Zatvori formu',
   allCountries: 'Sve države',
   myLocationBtn: 'Moja lokacija',
   locatingBtn: 'Lociram...',
-  myShopsBtn: 'Moje firme',
-  searchPlaceholder: 'Pretraži firmu, grad, PIB, ponudu...',
-  commercialBadge: 'Komercijalni oglas',
-  featuredBadge: 'Istaknuto',
-  taxIdLabel: 'PIB / Matični broj (ili EU VAT ID) *',
-  taxIdPlaceholder: 'npr. PIB 108234567 ili RS108234567',
+  myShopsBtn: 'Moji sponzori',
+  searchPlaceholder: 'Pretraži pokrovitelja, sponzora, simpatizera, grad, kategoriju...',
+  commercialBadge: 'Sponzor sajta',
+  featuredBadge: 'Istaknuti sponzor',
+  taxIdLabel: 'PIB / Matični broj / EU VAT ID (opciono)',
+  taxIdPlaceholder: 'opciono — npr. PIB 108234567 ili ostavi prazno',
   taxIdPrefix: 'PIB/MB',
-  emailLabel: 'Poslovni email (opciono)',
-  emailPlaceholder: 'prodaja@firma.rs',
+  emailLabel: 'Kontakt email (opciono)',
+  emailPlaceholder: 'kontakt@primer.rs',
   countryLabel: 'Država *',
   cityLabel: 'Grad / mesto *',
   cityPlaceholder: 'npr. Novi Sad',
-  addressLabel: 'Ulica i broj radnje *',
-  addressPlaceholder: 'npr. Bulevar oslobođenja 42',
-  phoneLabel: 'Telefon firme *',
+  addressLabel: 'Ulica i broj (opciono — prazno za online radnje/simpatizere)',
+  addressPlaceholder: 'opciono — npr. Bulevar oslobođenja 42',
+  phoneLabel: 'Kontakt telefon *',
   phonePlaceholder: '+381 64 123 4567',
   riverOptionalLabel: 'Reka / oblast (opciono)',
   riverOptionalPlaceholder: 'npr. Dunav, Tisa ili prazno',
   locationCapturedHint: 'Lokacija za mapu je automatski zabeležena.',
   viberAvailable: 'Viber',
   whatsappAvailable: 'WhatsApp',
-  submittedApproved: 'Oglas firme je objavljen i odobren:',
-  submittedPending: 'Oglas firme je poslat i čeka odobrenje administratora:',
-  submittedHint: 'Administrator proverava podatke firme i odobrava objavu pre javnog prikaza.',
+  submittedApproved: 'Profil pokrovitelja / sponzora / simpatizera je objavljen i odobren:',
+  submittedPending: 'Prijava pokrovitelja / sponzora / simpatizera je poslata i čeka odobrenje:',
+  submittedHint: 'Administrator ili moderator države proverava podatke i odobrava objavu pre javnog prikaza.',
   contactAdmin: 'Kontaktiraj admina',
   okBtn: 'U redu',
-  errSave: 'Greška pri slanju oglasa firme. Proveri da li si prijavljen.',
-  errUpdate: 'Greška pri izmeni oglasa firme.',
-  errTaxIdRequired: 'Unesi obavezan PIB, Matični broj ili EU VAT ID firme (najmanje 4 znaka).',
-  errAddressRequired: 'Unesi tačnu adresu prodavnice / sedišta firme.',
-  errPhoneRequired: 'Unesi kontakt telefon firme.',
+  errSave: 'Greška pri slanju prijave. Proveri da li si prijavljen.',
+  errUpdate: 'Greška pri izmeni profila sponzora.',
+  errTaxIdRequired: 'Ako unosiš PIB / VAT broj, mora imati najmanje 4 znaka (ili ostavi prazno).',
+  errAddressRequired: 'Adresa je opciona (ako je uneseš, unesi ispravan naziv ulice).',
+  errPhoneRequired: 'Unesi kontakt telefon.',
   errProhibitedGear:
-    'Oglas sadrži zabranjenu opremu za krivolov (mreže, struja, parangal, eksploziv i sl.) i ne može biti objavljen.',
+    'Unos sadrži zabranjenu opremu za krivolov (mreže, struja, parangal, eksploziv i sl.) i ne može biti objavljen.',
   errMustAcceptLegal:
-    'Moraš potvrditi da si pročitao pravila komercijalnog oglašavanja i zakonsku izjavu firme.',
+    'Moraš potvrditi da si pročitao pravila za pokrovitelje, sponzore i simpatizere i zakonsku izjavu.',
   awaitingApprovalHint:
-    'Svaki oglas firme prolazi administratorsku proveru pre javnog prikaza.',
-  photoLabel: 'Naslovna slika radnje / ponude (opciono, automatski se kompresuje)',
+    'Svaka prijava pokrovitelja, sponzora ili simpatizera prolazi proveru pre javnog prikaza.',
+  photoLabel: 'Naslovna slika / logo (opciono, automatski se kompresuje)',
   addPhotoBtn: 'Dodaj sliku',
   changePhotoBtn: 'Promeni sliku',
   removePhotoBtn: 'Ukloni sliku',
@@ -303,24 +444,24 @@ const SR_COPY: ShopsCopy = {
   playVideoBtn: 'Video',
   hideVideoBtn: 'Sakrij video',
   openVideoBtn: 'Otvori video',
-  websiteLabel: 'Web sajt firme (opciono)',
+  websiteLabel: 'Web sajt / online prodavnica (opciono)',
   websitePlaceholder: 'https://vas-sajt.rs',
   visitWebsiteBtn: 'Sajt',
   errWebsiteInvalid: 'Unesi ispravnu adresu sajta (npr. https://mojasajt.rs).',
-  allowMessagesCheck: 'Dozvoli kupcima direktne poruke kroz aplikaciju',
+  allowMessagesCheck: 'Dozvoli korisnicima direktne poruke kroz aplikaciju',
   writeSellerBtn: 'Poruka',
   messagesDisabledBadge: 'Poruke isključene',
   disableMessagesBtn: 'Poruke: ON',
   enableMessagesBtn: 'Poruke: OFF',
-  messagesModalTitle: 'Poruke firmi',
-  messagesEmpty: 'Još nema poruka. Postavi pitanje firmi u vezi ponude ili opreme.',
-  sellerInboxHint: 'Odgovori kupcima koji su poslali upit za vašu firmu.',
-  replyToBuyerLabel: 'Odgovori kupcu',
+  messagesModalTitle: 'Poruke pokrovitelju / sponzoru',
+  messagesEmpty: 'Još nema poruka. Postavi pitanje u vezi ponude, podrške ili opreme.',
+  sellerInboxHint: 'Odgovori korisnicima koji su poslali upit za tvoj profil sponzora.',
+  replyToBuyerLabel: 'Odgovori korisniku',
   contactOptPlaceholder: 'Tvoj telefon ili email (opciono)',
-  messagePlaceholder: 'Napiši poruku firmi...',
+  messagePlaceholder: 'Napiši poruku...',
   sendMsgBtn: 'Pošalji',
   sendingMsgBtn: 'Šaljem...',
-  signInToMessage: 'Prijavi se da pošalješ poruku firmi',
+  signInToMessage: 'Prijavi se da pošalješ poruku',
   errMsgEmpty: 'Unesi tekst poruke pre slanja.',
   errMsgSend: 'Slanje poruke nije uspelo. Proveri prijavu.',
   adminApproveBtn: 'Odobri',
@@ -332,29 +473,29 @@ const SR_COPY: ShopsCopy = {
   callBtn: 'Pozovi',
   mapBtn: 'Mapa',
   editBtn: 'Izmeni',
-  rulesBarTitle: 'Pravila komercijalnog oglašavanja firmi i zakonska zaštita',
-  rulesBarSubtitle: 'Zakon o oglašavanju, ZET, EU DSA (KYBC) — obavezni podaci firme i odgovornost',
+  rulesBarTitle: 'Pravila za pokrovitelje, sponzore i simpatizere i zakonska zaštita',
+  rulesBarSubtitle: 'Zakon o oglašavanju, ZET, EU DSA — podaci pokrovitelja, sponzora i simpatizera',
   rulesReadBtn: 'Pročitaj pravila',
-  rulesCheckboxAck: 'Pročitao/la sam i prihvatam Pravila komercijalnog oglašavanja firmi',
+  rulesCheckboxAck: 'Pročitao/la sam i prihvatam Pravila za pokrovitelje, sponzore i simpatizere',
   rulesConfirmedTag: 'Pravila prihvaćena',
   rulesItems: [
-    '1. Identitet oglašivača (KYBC): Svaki komercijalni oglas mora sadržati tačan naziv firme, PIB / Matični broj (ili EU VAT ID), adresu sedišta/radnje i kontakt telefon.',
-    '2. Označavanje oglasa: Svi unosi u ovoj sekciji jasno su označeni kao „Komercijalni oglas“ ili „Istaknuto“ u skladu sa Zakonom o oglašavanju.',
-    '3. Zabrana nelegalne opreme i obmane: Strogo je zabranjeno oglašavanje sredstava za krivolov (mreže, struja, parangali, ostve i sl.) i obmanjujućih cena ili popusta.',
-    '4. Fiskalni račun i prava potrošača: Za izdavanje računa, garancije, reklamacije i tačnost cena odgovara isključivo oglašivač (firma).',
-    '5. Uloga platforme i uklanjanje (DSA): Euro Fish Hub je isključivo oglasni posrednik. Nepravilni oglasi mogu biti prijavljeni i bez najave suspendovani ili uklonjeni od strane administratora.',
+    '1. Identitet pokrovitelja, sponzora ili simpatizera: Svaki unos mora sadržati tačan naziv, grad i kontakt telefon. PIB / VAT i fizička adresa su opcioni (npr. za online prodavnice, majstore i simpatizere).',
+    '2. Označavanje podrške: Svi unosi u ovoj sekciji jasno su označeni kao „Generalni pokrovitelj“, „Sponzor sajta“ ili „Prijatelj / simpatizer sajta“.',
+    '3. Zabrana nelegalne opreme i obmane: Strogo je zabranjeno promovisanje sredstava za krivolov (mreže, struja, parangali, ostve i sl.) i obmanjujućih ponuda.',
+    '4. Odgovornost za ponudu i pogodnosti: Za tačnost ponude, popusta, garancija, reklamacija i eventualno izdavanje računa odgovara isključivo pokrovitelj, sponzor ili simpatizer.',
+    '5. Uloga platforme i uklanjanje (DSA): EuroFishHub je isključivo informaciona platforma. Nepravilni unosi mogu biti prijavljeni i bez najave suspendovani ili uklonjeni od strane administratora ili moderatora.',
   ],
-  legalBoxTitle: 'Obavezna pravna potvrda firme',
-  legalCheckRules: 'Pročitao/la sam i prihvatam Pravila komercijalnog oglašavanja.',
+  legalBoxTitle: 'Obavezna pravna potvrda pokrovitelja / sponzora / simpatizera',
+  legalCheckRules: 'Pročitao/la sam i prihvatam Pravila za pokrovitelje, sponzore i simpatizere.',
   legalCheckDecl:
-    'Potvrđujem da sam ovlašćeno lice firme, da su PIB, adresa i ponuda tačni, da ne nudim zabranjenu opremu i da firma snosi punu pravnu i potrošačku odgovornost.',
+    'Potvrđujem da su uneti podaci tačni, da ne nudim zabranjenu opremu i da kao pokrovitelj, sponzor ili simpatizer snosim punu odgovornost za objavljenu ponudu.',
   cardDisclaimer:
-    'Euro Fish Hub je isključivo oglasna platforma i ne učestvuje u prodaji, izdavanju računa niti reklamacijama. Za ponudu odgovara isključivo oglašivač.',
-  reportBtn: 'Prijavi oglas',
-  reportModalTitle: 'Prijavi oglas firme',
+    'EuroFishHub ne učestvuje u prodaji, izdavanju računa niti reklamacijama. Za ponudu i pogodnosti odgovara isključivo pokrovitelj, sponzor ili simpatizer.',
+  reportBtn: 'Prijavi profil',
+  reportModalTitle: 'Prijavi pokrovitelja / sponzora / simpatizera',
   reportReasonLabel: 'Razlog prijave',
   reportReasons: {
-    lazna_firma: 'Lažna firma / netačan PIB',
+    lazna_firma: 'Lažni profil / netačni podaci',
     obmanjujuca_ponuda: 'Obmanjujuća ponuda ili cena',
     zabranjena_oprema: 'Zabranjena oprema za krivolov',
     drugo: 'Drugo kršenje zakona / pravila',
@@ -362,64 +503,64 @@ const SR_COPY: ShopsCopy = {
   reportDetailsPlaceholder: 'Kratko opiši problem (opciono, do 500 znakova)...',
   reportSubmitBtn: 'Pošalji prijavu adminu',
   reportSubmittingBtn: 'Šaljem...',
-  reportSuccessMsg: 'Prijava je prosleđena u Admin panel. Hvala na doprinosu bezbednosti!',
+  reportSuccessMsg: 'Prijava je prosleđena u Admin / Moderator panel. Hvala na doprinosu bezbednosti!',
   reportSignInPrompt: 'Prijavi se na nalog da bi poslao prijavu direktno u Admin panel.',
   reportEmailFallback: 'Pošalji prijavu emailom adminu',
   locDenied: 'Pristup lokaciji nije odobren. Izaberi državu i grad ručno.',
   locUnsupported: 'Pregledač ne podržava automatsko lociranje.',
   locDetectedPrefix: 'Lokacija prepoznata:',
-  noResultsHint: 'Nema firmi za izabrane filtere.',
+  noResultsHint: 'Nema pokrovitelja, sponzora ili simpatizera za izabrane filtere.',
   resetFiltersBtn: 'Poništi filtere',
   deleteConfirmHint: 'Sigurno obrisati?',
-  formTitle: 'Objavi oglas firme / prodavnice opreme',
-  dailyOfferLabel: 'Ponuda / akcija / opis asortimana (opciono)',
+  formTitle: 'Prijavi pokrovitelja, sponzora ili simpatizera sajta',
+  dailyOfferLabel: 'Aktuelna ponuda / pogodnost sponzora (opciono)',
   pendingBadge: 'Čeka odobrenje',
   rejectedBadge: 'Odbijeno',
 };
 
 const EN_COPY: ShopsCopy = {
-  postShopBtn: 'Post company ad',
+  postShopBtn: 'Become a patron / sponsor / supporter',
   closeFormBtn: 'Close form',
   allCountries: 'All countries',
   myLocationBtn: 'My location',
   locatingBtn: 'Locating...',
-  myShopsBtn: 'My companies',
-  searchPlaceholder: 'Search company, city, tax ID, offer...',
-  commercialBadge: 'Commercial ad',
-  featuredBadge: 'Featured',
-  taxIdLabel: 'Tax ID / Registration No. (PIB / VAT) *',
-  taxIdPlaceholder: 'e.g. VAT DE123456789 or PIB 108234567',
+  myShopsBtn: 'My sponsors',
+  searchPlaceholder: 'Search patron, sponsor, supporter, city, category...',
+  commercialBadge: 'Site sponsor',
+  featuredBadge: 'Featured sponsor',
+  taxIdLabel: 'Tax ID / VAT / Reg. No. (optional)',
+  taxIdPlaceholder: 'optional — e.g. VAT DE123456789 or leave blank',
   taxIdPrefix: 'Tax ID',
-  emailLabel: 'Business email (optional)',
-  emailPlaceholder: 'sales@company.com',
+  emailLabel: 'Contact email (optional)',
+  emailPlaceholder: 'contact@example.com',
   countryLabel: 'Country *',
   cityLabel: 'City *',
   cityPlaceholder: 'e.g. Vienna',
-  addressLabel: 'Street address *',
-  addressPlaceholder: 'e.g. Main Street 42',
-  phoneLabel: 'Business phone *',
+  addressLabel: 'Street address (optional — leave blank for online shops)',
+  addressPlaceholder: 'optional — e.g. Main Street 42',
+  phoneLabel: 'Contact phone *',
   phonePlaceholder: '+43 660 123 4567',
   riverOptionalLabel: 'River / area (optional)',
   riverOptionalPlaceholder: 'e.g. Danube (optional)',
   locationCapturedHint: 'Map coordinates saved automatically.',
   viberAvailable: 'Viber',
   whatsappAvailable: 'WhatsApp',
-  submittedApproved: 'Company ad published & approved:',
-  submittedPending: 'Company ad sent for administrator approval:',
-  submittedHint: 'Administrator verifies company details before public listing.',
+  submittedApproved: 'Patron / sponsor / supporter profile published & approved:',
+  submittedPending: 'Patron / sponsor / supporter profile sent for approval:',
+  submittedHint: 'Administrator or country moderator reviews details before public listing.',
   contactAdmin: 'Contact Admin',
   okBtn: 'OK',
-  errSave: 'Error saving company ad. Make sure you are signed in.',
-  errUpdate: 'Error updating company ad.',
-  errTaxIdRequired: 'Please enter a valid company Tax ID / VAT / Registration number (min 4 chars).',
-  errAddressRequired: 'Please enter the shop street address.',
-  errPhoneRequired: 'Please enter a business phone number.',
+  errSave: 'Error saving sponsor profile. Make sure you are signed in.',
+  errUpdate: 'Error updating sponsor profile.',
+  errTaxIdRequired: 'If entered, Tax ID / VAT must be at least 4 characters (or leave blank).',
+  errAddressRequired: 'Street address is optional.',
+  errPhoneRequired: 'Please enter a contact phone number.',
   errProhibitedGear:
-    'This listing contains prohibited poaching equipment (nets, electrofishing, explosives, etc.) and cannot be published.',
+    'This entry contains prohibited poaching equipment (nets, electrofishing, explosives, etc.) and cannot be published.',
   errMustAcceptLegal:
-    'You must accept the commercial advertising rules and confirm the mandatory business legal declaration.',
-  awaitingApprovalHint: 'Every company ad is reviewed by an administrator before public display.',
-  photoLabel: 'Cover photo (optional, auto-compressed)',
+    'You must accept the patron, sponsor & supporter rules and confirm the declaration.',
+  awaitingApprovalHint: 'Every patron, sponsor or supporter profile is reviewed before public display.',
+  photoLabel: 'Cover photo / logo (optional, auto-compressed)',
   addPhotoBtn: 'Add photo',
   changePhotoBtn: 'Change photo',
   removePhotoBtn: 'Remove photo',
@@ -431,24 +572,24 @@ const EN_COPY: ShopsCopy = {
   playVideoBtn: 'Video',
   hideVideoBtn: 'Hide video',
   openVideoBtn: 'Open video',
-  websiteLabel: 'Company website (optional)',
+  websiteLabel: 'Website / online shop (optional)',
   websitePlaceholder: 'https://your-website.com',
   visitWebsiteBtn: 'Website',
   errWebsiteInvalid: 'Please enter a valid website URL (e.g. https://example.com).',
-  allowMessagesCheck: 'Allow customers to send direct in-app messages',
+  allowMessagesCheck: 'Allow users to send direct in-app messages',
   writeSellerBtn: 'Message',
   messagesDisabledBadge: 'Messages off',
   disableMessagesBtn: 'Messages: ON',
   enableMessagesBtn: 'Messages: OFF',
-  messagesModalTitle: 'Message Company',
-  messagesEmpty: 'No messages yet. Ask this company about their offer or gear.',
-  sellerInboxHint: 'Reply to buyers inquiring about your company ad.',
-  replyToBuyerLabel: 'Reply to buyer',
+  messagesModalTitle: 'Message Patron / Sponsor',
+  messagesEmpty: 'No messages yet. Ask about their offer, support or gear.',
+  sellerInboxHint: 'Reply to users inquiring about your sponsor profile.',
+  replyToBuyerLabel: 'Reply to user',
   contactOptPlaceholder: 'Your phone or email (optional)',
   messagePlaceholder: 'Write a message...',
   sendMsgBtn: 'Send',
   sendingMsgBtn: 'Sending...',
-  signInToMessage: 'Sign in to message this company',
+  signInToMessage: 'Sign in to send a message',
   errMsgEmpty: 'Please enter a message before sending.',
   errMsgSend: 'Failed to send message. Ensure your account is signed in.',
   adminApproveBtn: 'Approve',
@@ -460,29 +601,29 @@ const EN_COPY: ShopsCopy = {
   callBtn: 'Call',
   mapBtn: 'Map',
   editBtn: 'Edit',
-  rulesBarTitle: 'Commercial Advertising Rules & Legal Protection',
-  rulesBarSubtitle: 'Advertising Law & EU DSA (KYBC) — mandatory trader identity and compliance',
+  rulesBarTitle: 'Patron, Sponsor & Supporter Rules & Legal Protection',
+  rulesBarSubtitle: 'Advertising transparency & EU DSA — patron, sponsor and supporter terms',
   rulesReadBtn: 'Read rules',
-  rulesCheckboxAck: 'I have read and accept the Commercial Advertising Rules',
+  rulesCheckboxAck: 'I have read and accept the Patron, Sponsor & Supporter Rules',
   rulesConfirmedTag: 'Rules accepted',
   rulesItems: [
-    '1. Business Identity (KYBC): Every commercial listing must include accurate company name, Tax/VAT/Registration ID, physical address, and business phone.',
-    '2. Ad Labeling: All listings in this section are clearly labeled as "Commercial ad" or "Featured" in compliance with advertising transparency laws.',
-    '3. Prohibited Gear & Misleading Claims: Advertising illegal poaching equipment or deceptive discounts/prices is strictly prohibited.',
-    '4. Consumer Rights & Invoicing: The advertiser is solely responsible for invoicing, warranties, returns, and accuracy of offers.',
-    '5. Platform Role & Notice-and-Action (DSA): Euro Fish Hub acts solely as an ad platform. Reported violations may be suspended or removed without prior notice.',
+    '1. Identity: Every entry must include an accurate name, city, and contact phone. Tax/VAT ID and physical street address are optional (e.g. for online shops, craftsmen, and supporters).',
+    '2. Labeling: All entries in this section are clearly labeled as "General Patron", "Site Sponsor", or "Friend / Supporter".',
+    '3. Prohibited Gear & Misleading Claims: Promoting illegal poaching equipment or deceptive offers is strictly prohibited.',
+    '4. Responsibility: The patron, sponsor, or supporter is solely responsible for their offers, discounts, warranties, and any invoicing.',
+    '5. Platform Role & Notice-and-Action (DSA): EuroFishHub acts solely as an informational platform. Reported violations may be suspended or removed without prior notice.',
   ],
-  legalBoxTitle: 'Mandatory Business Legal Confirmation',
-  legalCheckRules: 'I have read and accept the Commercial Advertising Rules.',
+  legalBoxTitle: 'Mandatory Patron / Sponsor / Supporter Confirmation',
+  legalCheckRules: 'I have read and accept the Patron, Sponsor & Supporter Rules.',
   legalCheckDecl:
-    'I confirm I am authorized to represent this company, the Tax ID/address/offer are accurate, no prohibited gear is listed, and the company bears full legal & consumer liability.',
+    'I confirm the submitted details are accurate, no prohibited gear is listed, and I bear full responsibility as a patron, sponsor, or supporter.',
   cardDisclaimer:
-    'Euro Fish Hub is solely an advertising platform and does not participate in sales, invoicing, or warranty claims. The advertiser is solely responsible for this offer.',
-  reportBtn: 'Report ad',
-  reportModalTitle: 'Report Company Ad',
+    'EuroFishHub does not participate in sales, invoicing, or warranty claims. The patron, sponsor, or supporter is solely responsible for this listing.',
+  reportBtn: 'Report profile',
+  reportModalTitle: 'Report Patron / Sponsor / Supporter',
   reportReasonLabel: 'Reason for report',
   reportReasons: {
-    lazna_firma: 'Fake company / invalid Tax ID',
+    lazna_firma: 'Fake profile / inaccurate details',
     obmanjujuca_ponuda: 'Misleading offer or price',
     zabranjena_oprema: 'Prohibited poaching gear',
     drugo: 'Other legal / policy violation',
@@ -490,50 +631,50 @@ const EN_COPY: ShopsCopy = {
   reportDetailsPlaceholder: 'Briefly describe the issue (optional, max 500 chars)...',
   reportSubmitBtn: 'Send report to Admin',
   reportSubmittingBtn: 'Sending...',
-  reportSuccessMsg: 'Report sent to the Admin panel. Thank you for helping keep the platform safe!',
+  reportSuccessMsg: 'Report sent to the Admin / Moderator panel. Thank you for helping keep the platform safe!',
   reportSignInPrompt: 'Sign in to submit a report directly to the Admin panel.',
   reportEmailFallback: 'Email report to Admin',
   locDenied: 'Location permission denied. Select country and city manually.',
   locUnsupported: 'Geolocation is not supported in this browser.',
   locDetectedPrefix: 'Location detected:',
-  noResultsHint: 'No companies match the selected filters.',
+  noResultsHint: 'No patrons, sponsors or supporters match the selected filters.',
   resetFiltersBtn: 'Reset filters',
   deleteConfirmHint: 'Confirm delete?',
-  formTitle: 'Post company / tackle shop ad',
-  dailyOfferLabel: 'Current offer / promo / catalog summary (optional)',
+  formTitle: 'Register site patron, sponsor or supporter',
+  dailyOfferLabel: 'Current sponsor offer / benefit (optional)',
   pendingBadge: 'Pending approval',
   rejectedBadge: 'Rejected',
 };
 
-const SHOPS_COPY: Record<LanguageCode, ShopsCopy> = {
+const SHOPS_COPY: LangRecord<ShopsCopy> = {
   sr: SR_COPY,
   en: EN_COPY,
   de: {
     ...EN_COPY,
-    postShopBtn: 'Firmenanzeige aufgeben',
+    postShopBtn: 'Förderer / Sponsor / Unterstützer werden',
     closeFormBtn: 'Formular schließen',
     allCountries: 'Alle Länder',
     myLocationBtn: 'Mein Standort',
     locatingBtn: 'Suche...',
-    myShopsBtn: 'Meine Firmen',
-    searchPlaceholder: 'Firma, Stadt, USt-IdNr., Angebot suchen...',
-    commercialBadge: 'Gewerbliche Anzeige',
+    myShopsBtn: 'Meine Sponsoren',
+    searchPlaceholder: 'Förderer, Sponsor, Stadt, Kategorie suchen...',
+    commercialBadge: 'Website-Sponsor',
     featuredBadge: 'Hervorgehoben',
-    taxIdLabel: 'USt-IdNr. / Steuernummer / Handelsreg. *',
+    taxIdLabel: 'USt-IdNr. / Steuernummer (optional)',
     taxIdPrefix: 'USt-IdNr.',
     countryLabel: 'Land *',
     cityLabel: 'Stadt *',
-    addressLabel: 'Straße & Hausnummer *',
-    phoneLabel: 'Geschäftstelefon *',
+    addressLabel: 'Straße & Hausnummer (optional)',
+    phoneLabel: 'Kontakttelefon *',
     riverOptionalLabel: 'Fluss / Region (optional)',
     visitWebsiteBtn: 'Website',
     writeSellerBtn: 'Nachricht',
     callBtn: 'Anrufen',
     mapBtn: 'Karte',
     editBtn: 'Bearbeiten',
-    reportBtn: 'Anzeige melden',
-    rulesBarTitle: 'Regeln für gewerbliche Werbung & Rechtsschutz',
-    legalBoxTitle: 'Pflichtbestätigung des Unternehmens',
+    reportBtn: 'Profil melden',
+    rulesBarTitle: 'Regeln für Förderer, Sponsoren & Unterstützer',
+    legalBoxTitle: 'Pflichtbestätigung (Förderer / Sponsor / Unterstützer)',
     adminApproveBtn: 'Freigeben',
     adminRejectBtn: 'Ablehnen',
     adminDeleteBtn: 'Löschen',
@@ -541,30 +682,30 @@ const SHOPS_COPY: Record<LanguageCode, ShopsCopy> = {
   },
   sk: {
     ...EN_COPY,
-    postShopBtn: 'Pridať firemný inzerát',
+    postShopBtn: 'Stať sa patrónom / sponzorom / podporovateľom',
     closeFormBtn: 'Zavrieť formulár',
     allCountries: 'Všetky krajiny',
     myLocationBtn: 'Moja poloha',
     locatingBtn: 'Zisťujem...',
-    myShopsBtn: 'Moje firmy',
-    searchPlaceholder: 'Hľadať firmu, mesto, IČO/DIČ, ponuku...',
-    commercialBadge: 'Komerčný inzerát',
+    myShopsBtn: 'Moji sponzori',
+    searchPlaceholder: 'Hľadať patróna, sponzora, mesto, kategóriu...',
+    commercialBadge: 'Sponzor webu',
     featuredBadge: 'Zvýraznené',
-    taxIdLabel: 'IČO / DIČ / IČ DPH *',
+    taxIdLabel: 'IČO / DIČ / IČ DPH (voliteľné)',
     taxIdPrefix: 'IČO/DIČ',
     countryLabel: 'Krajina *',
     cityLabel: 'Mesto *',
-    addressLabel: 'Adresa predajne *',
-    phoneLabel: 'Firemný telefón *',
+    addressLabel: 'Adresa (voliteľné)',
+    phoneLabel: 'Kontaktný telefón *',
     riverOptionalLabel: 'Rieka / oblasť (voliteľné)',
     visitWebsiteBtn: 'Web',
     writeSellerBtn: 'Správa',
     callBtn: 'Zavolať',
     mapBtn: 'Mapa',
     editBtn: 'Upraviť',
-    reportBtn: 'Nahlásiť inzerát',
-    rulesBarTitle: 'Pravidlá komerčnej inzercie a právna ochrana',
-    legalBoxTitle: 'Povinné právne potvrdenie firmy',
+    reportBtn: 'Nahlásiť profil',
+    rulesBarTitle: 'Pravidlá pre patrónov, sponzorov a podporovateľov',
+    legalBoxTitle: 'Povinné potvrdenie (patrón / sponzor / podporovateľ)',
     adminApproveBtn: 'Schváliť',
     adminRejectBtn: 'Zamietnuť',
     adminDeleteBtn: 'Odstrániť',
@@ -572,30 +713,30 @@ const SHOPS_COPY: Record<LanguageCode, ShopsCopy> = {
   },
   hu: {
     ...EN_COPY,
-    postShopBtn: 'Céges hirdetés feladása',
+    postShopBtn: 'Legyél főtámogató / szponzor / pártoló',
     closeFormBtn: 'Űrlap bezárása',
     allCountries: 'Minden ország',
     myLocationBtn: 'Saját helyzet',
     locatingBtn: 'Helymeghatározás...',
-    myShopsBtn: 'Saját cégeim',
-    searchPlaceholder: 'Cég, város, adószám, ajánlat keresése...',
-    commercialBadge: 'Kereskedelmi hirdetés',
+    myShopsBtn: 'Saját szponzoraim',
+    searchPlaceholder: 'Támogató, szponzor, város, kategória keresése...',
+    commercialBadge: 'Oldal szponzora',
     featuredBadge: 'Kiemelt',
-    taxIdLabel: 'Adószám / Cégjegyzékszám / EU VAT *',
+    taxIdLabel: 'Adószám / EU VAT (opcionális)',
     taxIdPrefix: 'Adószám',
     countryLabel: 'Ország *',
     cityLabel: 'Város *',
-    addressLabel: 'Üzlet címe *',
-    phoneLabel: 'Céges telefon *',
+    addressLabel: 'Cím (opcionális)',
+    phoneLabel: 'Kapcsolattartó telefon *',
     riverOptionalLabel: 'Folyó / térség (opcionális)',
     visitWebsiteBtn: 'Weboldal',
     writeSellerBtn: 'Üzenet',
     callBtn: 'Hívás',
     mapBtn: 'Térkép',
     editBtn: 'Szerkesztés',
-    reportBtn: 'Hirdetés jelentése',
-    rulesBarTitle: 'Kereskedelmi hirdetési szabályok és jogi védelem',
-    legalBoxTitle: 'Kötelező céges jogi nyilatkozat',
+    reportBtn: 'Profil jelentése',
+    rulesBarTitle: 'Szabályzat főtámogatók, szponzorok és pártolók számára',
+    legalBoxTitle: 'Kötelező nyilatkozat (támogató / szponzor / pártoló)',
     adminApproveBtn: 'Jóváhagyás',
     adminRejectBtn: 'Elutasítás',
     adminDeleteBtn: 'Törlés',
@@ -603,21 +744,21 @@ const SHOPS_COPY: Record<LanguageCode, ShopsCopy> = {
   },
   fr: {
     ...EN_COPY,
-    postShopBtn: 'Publier une annonce pro',
+    postShopBtn: 'Devenir mécène / sponsor / sympathisant',
     closeFormBtn: 'Fermer le formulaire',
     allCountries: 'Tous les pays',
     myLocationBtn: 'Ma position',
     locatingBtn: 'Localisation...',
-    myShopsBtn: 'Mes entreprises',
-    searchPlaceholder: 'Entreprise, ville, SIRET/TVA, offre...',
-    commercialBadge: 'Annonce commerciale',
+    myShopsBtn: 'Mes sponsors',
+    searchPlaceholder: 'Mécène, sponsor, ville, catégorie...',
+    commercialBadge: 'Sponsor du site',
     featuredBadge: 'À la une',
-    taxIdLabel: 'N° SIRET / TVA intracommunautaire *',
+    taxIdLabel: 'N° SIRET / TVA (optionnel)',
     taxIdPrefix: 'SIRET/TVA',
     countryLabel: 'Pays *',
     cityLabel: 'Ville *',
-    addressLabel: 'Adresse du magasin *',
-    phoneLabel: 'Téléphone pro *',
+    addressLabel: 'Adresse (optionnel)',
+    phoneLabel: 'Téléphone de contact *',
     riverOptionalLabel: 'Rivière / secteur (optionnel)',
     visitWebsiteBtn: 'Site web',
     writeSellerBtn: 'Message',
@@ -625,8 +766,8 @@ const SHOPS_COPY: Record<LanguageCode, ShopsCopy> = {
     mapBtn: 'Carte',
     editBtn: 'Modifier',
     reportBtn: 'Signaler',
-    rulesBarTitle: 'Règles de publicité commerciale & protection légale',
-    legalBoxTitle: 'Déclaration légale obligatoire',
+    rulesBarTitle: 'Règles pour mécènes, sponsors et sympathisants',
+    legalBoxTitle: 'Déclaration obligatoire',
     adminApproveBtn: 'Approuver',
     adminRejectBtn: 'Refuser',
     adminDeleteBtn: 'Supprimer',
@@ -634,30 +775,30 @@ const SHOPS_COPY: Record<LanguageCode, ShopsCopy> = {
   },
   es: {
     ...EN_COPY,
-    postShopBtn: 'Publicar anuncio empresa',
+    postShopBtn: 'Ser mecenas / patrocinador / simpatizante',
     closeFormBtn: 'Cerrar formulario',
     allCountries: 'Todos los países',
     myLocationBtn: 'Mi ubicación',
     locatingBtn: 'Localizando...',
-    myShopsBtn: 'Mis empresas',
-    searchPlaceholder: 'Empresa, ciudad, CIF/NIF, oferta...',
-    commercialBadge: 'Anuncio comercial',
+    myShopsBtn: 'Mis patrocinadores',
+    searchPlaceholder: 'Mecenas, patrocinador, ciudad, categoría...',
+    commercialBadge: 'Patrocinador del sitio',
     featuredBadge: 'Destacado',
-    taxIdLabel: 'CIF / NIF / IVA intracomunitario *',
+    taxIdLabel: 'CIF / NIF / IVA (opcional)',
     taxIdPrefix: 'CIF/IVA',
     countryLabel: 'País *',
     cityLabel: 'Ciudad *',
-    addressLabel: 'Dirección *',
-    phoneLabel: 'Teléfono comercial *',
+    addressLabel: 'Dirección (opcional)',
+    phoneLabel: 'Teléfono de contacto *',
     riverOptionalLabel: 'Río / zona (opcional)',
     visitWebsiteBtn: 'Web',
     writeSellerBtn: 'Mensaje',
     callBtn: 'Llamar',
     mapBtn: 'Mapa',
     editBtn: 'Editar',
-    reportBtn: 'Denunciar anuncio',
-    rulesBarTitle: 'Reglas de publicidad comercial y protección legal',
-    legalBoxTitle: 'Declaración legal obligatoria',
+    reportBtn: 'Denunciar perfil',
+    rulesBarTitle: 'Reglas para mecenas, patrocinadores y simpatizantes',
+    legalBoxTitle: 'Declaración obligatoria',
     adminApproveBtn: 'Aprobar',
     adminRejectBtn: 'Rechazar',
     adminDeleteBtn: 'Eliminar',
@@ -665,30 +806,30 @@ const SHOPS_COPY: Record<LanguageCode, ShopsCopy> = {
   },
   it: {
     ...EN_COPY,
-    postShopBtn: 'Pubblica annuncio azienda',
+    postShopBtn: 'Diventa sostenitore / sponsor / simpatizzante',
     closeFormBtn: 'Chiudi modulo',
     allCountries: 'Tutti i paesi',
     myLocationBtn: 'La mia posizione',
     locatingBtn: 'Ricerca...',
-    myShopsBtn: 'Le mie aziende',
-    searchPlaceholder: 'Azienda, città, P.IVA, offerta...',
-    commercialBadge: 'Annuncio commerciale',
+    myShopsBtn: 'I miei sponsor',
+    searchPlaceholder: 'Sostenitore, sponsor, città, categoria...',
+    commercialBadge: 'Sponsor del sito',
     featuredBadge: 'In evidenza',
-    taxIdLabel: 'Partita IVA / Codice Fiscale *',
+    taxIdLabel: 'Partita IVA / Codice Fiscale (opzionale)',
     taxIdPrefix: 'P.IVA',
     countryLabel: 'Paese *',
     cityLabel: 'Città *',
-    addressLabel: 'Indirizzo negozio *',
-    phoneLabel: 'Telefono aziendale *',
+    addressLabel: 'Indirizzo (opzionale)',
+    phoneLabel: 'Telefono di contatto *',
     riverOptionalLabel: 'Fiume / zona (opzionale)',
     visitWebsiteBtn: 'Sito web',
     writeSellerBtn: 'Messaggio',
     callBtn: 'Chiama',
     mapBtn: 'Mappa',
     editBtn: 'Modifica',
-    reportBtn: 'Segnala annuncio',
-    rulesBarTitle: 'Regole di pubblicità commerciale e tutela legale',
-    legalBoxTitle: 'Conferma legale obbligatoria',
+    reportBtn: 'Segnala profilo',
+    rulesBarTitle: 'Regole per sostenitori, sponsor e simpatizzanti',
+    legalBoxTitle: 'Conferma obbligatoria',
     adminApproveBtn: 'Approva',
     adminRejectBtn: 'Rifiuta',
     adminDeleteBtn: 'Elimina',
@@ -716,6 +857,7 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
   onModerateShopAd,
   onDeleteShop,
   onReportShop,
+  onViewSponsorAds,
   currentUserId,
   isSignedIn = false,
   onSignIn,
@@ -726,16 +868,26 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
   isAdmin = false,
   onOpenAdmin,
   activeCountryCode,
+  onRedeemSponsorCode,
+  onSubmitCodeContactRequest,
+  myRegion = '',
+  onChangeMyRegion,
+  viewMode = 'billboard',
 }) => {
   const { c, locale, lang } = useI18n();
+  const { enabledCountries, isMultiCountry, defaultCountryCode } = useEnabledCountries();
   const ui = SHOPS_COPY[lang] || SHOPS_COPY.en;
+  const isManageMode = viewMode === 'manage';
 
-  const defaultCountry = activeCountryCode || 'RS';
+  const defaultCountry = activeCountryCode || defaultCountryCode;
 
   // Top filter & layout controls
-  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [showCreateForm, setShowCreateForm] = useState(isManageMode);
   const [searchQuery, setSearchQuery] = useState('');
   const [countryFilter, setCountryFilter] = useState<string>('ALL');
+  const [regionFilter, setRegionFilter] = useState<string>('ALL');
+  const [tierFilter, setTierFilter] = useState<'ALL' | SponsorTier>('ALL');
+  const [categoryFilter, setCategoryFilter] = useState<'ALL' | SponsorCategory>('ALL');
   const [onlyMyShops, setOnlyMyShops] = useState(false);
   const [filterLocBusy, setFilterLocBusy] = useState(false);
   const [filterLocNote, setFilterLocNote] = useState<string | null>(null);
@@ -764,9 +916,15 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
 
   // Create form state
   const [shopName, setShopName] = useState('');
+  const [shopSponsorTier, setShopSponsorTier] = useState<SponsorTier>('partner');
+  const [shopSponsorCategory, setShopSponsorCategory] = useState<SponsorCategory>('radnje_sopovi');
+  const [shopShortDescription, setShopShortDescription] = useState('');
+  const [shopMemberBenefit, setShopMemberBenefit] = useState('');
+  const [shopInstagramUrl, setShopInstagramUrl] = useState('');
   const [shopTaxId, setShopTaxId] = useState('');
   const [shopContactEmail, setShopContactEmail] = useState('');
   const [shopCountryCode, setShopCountryCode] = useState(defaultCountry);
+  const [shopRegion, setShopRegion] = useState('');
   const [shopCity, setShopCity] = useState('');
   const [shopAddress, setShopAddress] = useState('');
   const [shopPhone, setShopPhone] = useState('');
@@ -793,6 +951,11 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
   // Edit inline state
   const [editingShopId, setEditingShopId] = useState<string | null>(null);
   const [editOfferText, setEditOfferText] = useState('');
+  const [editSponsorTier, setEditSponsorTier] = useState<SponsorTier>('partner');
+  const [editSponsorCategory, setEditSponsorCategory] = useState<SponsorCategory>('radnje_sopovi');
+  const [editShortDescription, setEditShortDescription] = useState('');
+  const [editMemberBenefit, setEditMemberBenefit] = useState('');
+  const [editInstagramUrl, setEditInstagramUrl] = useState('');
   const [editTaxId, setEditTaxId] = useState('');
   const [editContactEmail, setEditContactEmail] = useState('');
   const [editAddress, setEditAddress] = useState('');
@@ -879,6 +1042,24 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
     });
   }, [allShops, isAdmin, currentUserId]);
 
+  const myOwnShops = useMemo(() => {
+    return allShops.filter(
+      (s) => !s.isBuiltin && Boolean(currentUserId) && s.ownerId === currentUserId
+    );
+  }, [allShops, currentUserId]);
+
+  const [sponsorCodeInput, setSponsorCodeInput] = useState('');
+  const [sponsorTargetShopId, setSponsorTargetShopId] = useState('');
+  const [sponsorCodeBusy, setSponsorCodeBusy] = useState(false);
+  const [sponsorCodeError, setSponsorCodeError] = useState<string | null>(null);
+  const [sponsorCodeSuccess, setSponsorCodeSuccess] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (myOwnShops.length > 0 && !myOwnShops.some((s) => s.id === sponsorTargetShopId)) {
+      setSponsorTargetShopId(myOwnShops[0].id);
+    }
+  }, [myOwnShops, sponsorTargetShopId]);
+
   const myShopsCount = useMemo(() => {
     return visibleShops.filter(
       (s) => !s.isBuiltin && ((currentUserId && s.ownerId === currentUserId) || (!currentUserId && s.ownerId === 'local'))
@@ -893,24 +1074,51 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
   const filteredShops = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const nowMs = Date.now();
+    const tierWeight = (t?: SponsorTier) => (t === 'generalni' ? 0 : t === 'prijatelj' ? 2 : 1);
     return visibleShops
       .filter((s) => {
+        if (isManageMode) {
+          if (s.isBuiltin) return false;
+          if (!isAdmin) {
+            const isMine =
+              (currentUserId && s.ownerId === currentUserId) || (!currentUserId && s.ownerId === 'local');
+            if (!isMine) return false;
+          }
+        } else {
+          // Public billboard shows only approved active sponsors so everyone sees the exact public view
+          if (!s.isBuiltin && s.adApprovalStatus !== 'approved') return false;
+        }
         if (onlyMyShops) {
           const isMine =
             !s.isBuiltin &&
             ((currentUserId && s.ownerId === currentUserId) || (!currentUserId && s.ownerId === 'local'));
           if (!isMine) return false;
         }
-        if (countryFilter !== 'ALL') {
+        if (tierFilter !== 'ALL') {
+          const sTier: SponsorTier = s.sponsorTier || 'partner';
+          if (sTier !== tierFilter) return false;
+        }
+        if (categoryFilter !== 'ALL') {
+          const sCat: SponsorCategory = s.sponsorCategory || 'radnje_sopovi';
+          if (sCat !== categoryFilter) return false;
+        }
+        if (isMultiCountry && countryFilter !== 'ALL') {
           const shopCode = (s.countryCode || 'RS').toUpperCase();
           if (shopCode !== countryFilter.toUpperCase()) return false;
         }
+        if (!matchesRegionFilter(s, regionFilter)) return false;
         if (!q) return true;
+        const catText = getSponsorCategoryLabel(s.sponsorCategory || 'radnje_sopovi', lang).toLowerCase();
+        const resolvedReg = resolveItemRegion(s).toLowerCase();
         return (
           s.name.toLowerCase().includes(q) ||
+          catText.includes(q) ||
+          (s.shortDescription && s.shortDescription.toLowerCase().includes(q)) ||
+          (s.memberBenefit && s.memberBenefit.toLowerCase().includes(q)) ||
           (s.taxId && s.taxId.toLowerCase().includes(q)) ||
           (s.river && s.river.toLowerCase().includes(q)) ||
           s.city.toLowerCase().includes(q) ||
+          resolvedReg.includes(q) ||
           (s.address && s.address.toLowerCase().includes(q)) ||
           (s.dailyOffer && s.dailyOffer.toLowerCase().includes(q)) ||
           (s.websiteUrl && s.websiteUrl.toLowerCase().includes(q))
@@ -920,11 +1128,13 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
         const aVip = isShopVipCurrentlyActive(a, nowMs) ? 0 : 1;
         const bVip = isShopVipCurrentlyActive(b, nowMs) ? 0 : 1;
         if (aVip !== bVip) return aVip - bVip;
+        const tw = tierWeight(a.sponsorTier) - tierWeight(b.sponsorTier);
+        if (tw !== 0) return tw;
         const aProm = a.isPromoted ? 0 : 1;
         const bProm = b.isPromoted ? 0 : 1;
         return aProm - bProm;
       });
-  }, [visibleShops, searchQuery, countryFilter, onlyMyShops, currentUserId]);
+  }, [visibleShops, searchQuery, countryFilter, regionFilter, tierFilter, categoryFilter, isMultiCountry, onlyMyShops, isManageMode, isAdmin, currentUserId, lang]);
 
   // Reverse geocoding helper for "Moja lokacija"
   const detectMyLocation = (mode: 'form' | 'filter') => {
@@ -1067,12 +1277,8 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
     setShopFormError(null);
 
     if (!shopName.trim() || !shopCity.trim()) return;
-    if (shopTaxId.trim().length < 4) {
+    if (shopTaxId.trim() && shopTaxId.trim().length < 4) {
       setShopFormError(ui.errTaxIdRequired);
-      return;
-    }
-    if (shopAddress.trim().length < 3) {
-      setShopFormError(ui.errAddressRequired);
       return;
     }
     if (shopPhone.trim().length < 4) {
@@ -1113,15 +1319,24 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
       }
 
       const submittedName = shopName.trim().slice(0, 100);
+      const safeInstagram = shopInstagramUrl.trim() ? normalizeWebsiteUrl(shopInstagramUrl) : undefined;
       await onSaveShop({
         name: submittedName,
-        taxId: shopTaxId.trim().slice(0, 40),
+        sponsorTier: shopSponsorTier,
+        sponsorCategory: shopSponsorCategory,
+        shortDescription: shopShortDescription.trim().slice(0, 240) || undefined,
+        memberBenefit: shopMemberBenefit.trim().slice(0, 140) || undefined,
+        instagramUrl: safeInstagram,
+        taxId: shopTaxId.trim() ? shopTaxId.trim().slice(0, 40) : undefined,
         contactEmail: shopContactEmail.trim().slice(0, 120) || undefined,
         river: shopRiver.trim().slice(0, 80),
         city: shopCity.trim().slice(0, 80),
+        region:
+          (shopRegion.trim() || inferRegionFromCity(shopCity.trim(), shopCountryCode) || '').slice(0, 80) ||
+          undefined,
         countryCode: shopCountryCode,
         countryName: countryObj ? getLocalizedCountryName(countryObj.code, 'en') : shopCountryCode,
-        address: shopAddress.trim().slice(0, 140),
+        address: shopAddress.trim() ? shopAddress.trim().slice(0, 140) : undefined,
         phone: shopPhone.trim().slice(0, 40),
         hasViber: shopHasViber,
         hasWhatsApp: shopHasWhatsApp,
@@ -1141,8 +1356,14 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
       });
       setSubmittedAdNotice(submittedName);
       setShopName('');
+      setShopSponsorTier('partner');
+      setShopSponsorCategory('radnje_sopovi');
+      setShopShortDescription('');
+      setShopMemberBenefit('');
+      setShopInstagramUrl('');
       setShopTaxId('');
       setShopContactEmail('');
+      setShopRegion('');
       setShopCity('');
       setShopAddress('');
       setShopPhone('');
@@ -1170,6 +1391,11 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
   const openInlineEdit = (shop: TackleShop) => {
     setEditingShopId(shop.id);
     setEditOfferText(shop.dailyOffer || '');
+    setEditSponsorTier(shop.sponsorTier || 'partner');
+    setEditSponsorCategory(shop.sponsorCategory || 'radnje_sopovi');
+    setEditShortDescription(shop.shortDescription || '');
+    setEditMemberBenefit(shop.memberBenefit || '');
+    setEditInstagramUrl(shop.instagramUrl || '');
     setEditTaxId(shop.taxId || '');
     setEditContactEmail(shop.contactEmail || '');
     setEditAddress(shop.address || '');
@@ -1189,7 +1415,7 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
   const handleSaveEditedOffer = async (shopId: string) => {
     setShopFormError(null);
 
-    if (containsProhibitedGear(editOfferText)) {
+    if (containsProhibitedGear(`${editOfferText} ${editShortDescription}`)) {
       setShopFormError(ui.errProhibitedGear);
       return;
     }
@@ -1208,6 +1434,10 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
       }
       normalizedWebsite = valid;
     }
+
+    const normalizedInstagram = editInstagramUrl.trim()
+      ? normalizeWebsiteUrl(editInstagramUrl) || null
+      : null;
 
     const normalizedVideo = editVideoUrl.trim()
       ? normalizeVideoInput(editVideoUrl) || null
@@ -1233,8 +1463,13 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
         photoDataUrl: editPhotoDataUrl ? editPhotoDataUrl : null,
         videoUrl: normalizedVideo,
         websiteUrl: normalizedWebsite,
+        instagramUrl: normalizedInstagram,
+        sponsorTier: editSponsorTier,
+        sponsorCategory: editSponsorCategory,
+        shortDescription: editShortDescription.trim() ? editShortDescription.trim().slice(0, 240) : null,
+        memberBenefit: editMemberBenefit.trim() ? editMemberBenefit.trim().slice(0, 140) : null,
         allowMessages: editAllowMessages,
-        taxId: editTaxId.trim().length >= 4 ? editTaxId.trim().slice(0, 40) : undefined,
+        taxId: editTaxId.trim().slice(0, 40),
         contactEmail: editContactEmail.trim() ? editContactEmail.trim().slice(0, 120) : null,
         address: editAddress.trim() ? editAddress.trim().slice(0, 140) : null,
         phone: editPhone.trim() ? editPhone.trim().slice(0, 40) : null,
@@ -1356,59 +1591,135 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-display text-2xl font-bold text-[#141E19]">
-                {c.shops.directoryTitle}
+                {isManageMode
+                  ? lang === 'sr'
+                    ? 'Registracija sponzora i pokrovitelja'
+                    : 'Sponsor & Patron Registration'
+                  : lang === 'sr'
+                    ? 'Sponzori, pokrovitelji i simpatizeri sajta'
+                    : 'Site Sponsors, Patrons & Supporters'}
               </h1>
               <span className="inline-flex items-center rounded-md bg-[#ECFDF5] border border-[#A7F3D0] px-2 py-0.5 text-[11px] font-bold text-[#065F46]">
-                {lang === 'sr' ? 'DEMO · Besplatno testiranje' : 'DEMO · Free Testing'}
+                {isManageMode
+                  ? lang === 'sr'
+                    ? 'Upravljanje sponzorskim profilom'
+                    : 'Sponsor Profile Management'
+                  : lang === 'sr'
+                    ? 'Oglasna tabla sponzora'
+                    : 'Sponsor Billboard'}
               </span>
             </div>
-            <p className="text-sm text-[#47554E]">{c.shops.adBoardSubtitle}</p>
+            <p className="text-sm text-[#47554E]">
+              {isManageMode
+                ? lang === 'sr'
+                  ? 'Postavi i uredi svoju sponzorsku karticu, ponudu, radnju ili zahtev za VIP baner na vrhu stranice.'
+                  : 'Create and manage your sponsor card, daily offer, tackle shop listing, or top VIP banner request.'
+                : lang === 'sr'
+                  ? 'Generalni pokrovitelji, sponzori sajta (radnje, majstori, servisi, reviri, čarde) i prijatelji EuroFishHub-a.'
+                  : 'General patrons, site sponsors (tackle shops, craftsmen, services, lakes) and EuroFishHub supporters.'}
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={onFindNearestShop}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3.5 text-xs font-semibold text-[#134E3A] hover:bg-[#EEF2EC] whitespace-nowrap"
-            >
-              <Navigation className="h-4 w-4" aria-hidden="true" />
-              {c.shops.findNearestBtn}
-            </button>
+            {!isManageMode && (
+              <button
+                type="button"
+                onClick={onFindNearestShop}
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3.5 text-xs font-semibold text-[#134E3A] hover:bg-[#EEF2EC] whitespace-nowrap"
+              >
+                <Navigation className="h-4 w-4" aria-hidden="true" />
+                {c.shops.findNearestBtn}
+              </button>
+            )}
 
-            <button
-              type="button"
-              onClick={() => {
-                setShowCreateForm((v) => !v);
-                setShopFormError(null);
-              }}
-              className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-4 text-xs font-bold text-white transition-colors whitespace-nowrap ${
-                showCreateForm
-                  ? 'bg-[#47554E] hover:bg-[#33413B]'
-                  : 'bg-[#7C3AED] hover:bg-[#6D28D9]'
-              }`}
-            >
-              {showCreateForm ? (
-                <X className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <Plus className="h-4 w-4" aria-hidden="true" />
-              )}
-              {showCreateForm ? ui.closeFormBtn : ui.postShopBtn}
-            </button>
+            {isManageMode && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCreateForm((v) => !v);
+                  setShopFormError(null);
+                }}
+                className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-4 text-xs font-bold text-white transition-colors whitespace-nowrap ${
+                  showCreateForm
+                    ? 'bg-[#47554E] hover:bg-[#33413B]'
+                    : 'bg-[#7C3AED] hover:bg-[#6D28D9]'
+                }`}
+              >
+                {showCreateForm ? (
+                  <X className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                )}
+                {showCreateForm ? ui.closeFormBtn : ui.postShopBtn}
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Demo / Development Free Testing Notice for Companies */}
-        <div className="flex items-start gap-2.5 rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5]/80 px-3.5 py-2.5 text-xs text-[#065F46]">
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#059669]" aria-hidden="true" />
-          <p className="leading-snug">
-            <strong className="font-bold">
-              {lang === 'sr' ? 'Aplikacija je u razvoju (demo verzija): ' : 'App in development (demo version): '}
-            </strong>
-            {lang === 'sr'
-              ? 'Sve firme mogu besplatno da objave oglas i testiraju VIP baner dok ne bude objavljena prva zvanična verzija aplikacije.'
-              : 'All companies can post listings and test the VIP top banner for free until the first official release.'}
-          </p>
+        {/* 3 Support Tiers Overview & Quick Filter (billboard mode only) */}
+        {!isManageMode && (
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          <button
+            type="button"
+            onClick={() => setTierFilter((prev) => (prev === 'generalni' ? 'ALL' : 'generalni'))}
+            className={`rounded-2xl border p-3 text-left transition-colors ${
+              tierFilter === 'generalni'
+                ? 'border-[#D97706] bg-[#FFFBEB] ring-1 ring-[#F59E0B]/40'
+                : 'border-[#FDE68A] bg-[#FFFBEB]/55 hover:bg-[#FFFBEB]'
+            }`}
+          >
+            <div className="flex items-center gap-1.5 text-xs font-bold text-[#92400E]">
+              <Crown className="h-4 w-4 text-[#D97706]" aria-hidden="true" />
+              {getSponsorTierLabel('generalni', lang)}
+            </div>
+            <p className="mt-1 text-[11px] leading-snug text-[#78350F]">
+              {lang === 'sr'
+                ? 'Veliki brendovi i uvoznici opreme · glavni baner na vrhu početne strane i istaknut profil.'
+                : 'Major brands & importers · main top homepage banner and featured profile.'}
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTierFilter((prev) => (prev === 'partner' ? 'ALL' : 'partner'))}
+            className={`rounded-2xl border p-3 text-left transition-colors ${
+              tierFilter === 'partner'
+                ? 'border-[#134E3A] bg-[#ECFDF5] ring-1 ring-[#134E3A]/30'
+                : 'border-[#DDE3DA] bg-[#F7F8F5] hover:bg-[#EEF2EC]'
+            }`}
+          >
+            <div className="flex items-center gap-1.5 text-xs font-bold text-[#134E3A]">
+              <Award className="h-4 w-4 text-[#134E3A]" aria-hidden="true" />
+              {getSponsorTierLabel('partner', lang)}
+            </div>
+            <p className="mt-1 text-[11px] leading-snug text-[#47554E]">
+              {lang === 'sr'
+                ? 'Radnje, domaći majstori, servisi, reviri, čarde · vizit-karta i istaknuti oglasi u kategoriji.'
+                : 'Shops, craftsmen, services, lakes · sponsor card and featured category listings.'}
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTierFilter((prev) => (prev === 'prijatelj' ? 'ALL' : 'prijatelj'))}
+            className={`rounded-2xl border p-3 text-left transition-colors ${
+              tierFilter === 'prijatelj'
+                ? 'border-[#7C3AED] bg-[#F5F3FF] ring-1 ring-[#7C3AED]/30'
+                : 'border-[#DDD6FE] bg-[#F5F3FF]/55 hover:bg-[#F5F3FF]'
+            }`}
+          >
+            <div className="flex items-center gap-1.5 text-xs font-bold text-[#5B21B6]">
+              <HeartHandshake className="h-4 w-4 text-[#7C3AED]" aria-hidden="true" />
+              {lang === 'sr' ? 'Prijatelji i simpatizeri' : 'Friends & Supporters'}
+            </div>
+            <p className="mt-1 text-[11px] leading-snug text-[#4C1D95]">
+              {lang === 'sr'
+                ? 'Ribolovci i udruženja (članarina ili donacija) · značka „Podržavalac EuroFishHub-a“ i popusti kod sponzora.'
+                : 'Anglers & clubs (membership/donation) · "EuroFishHub Supporter" badge & sponsor discounts.'}
+            </p>
+          </button>
         </div>
+        )}
 
         {/* Search & Filter Row */}
         <div className="flex flex-wrap items-center gap-2">
@@ -1427,18 +1738,49 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
           </div>
 
           <select
-            aria-label={ui.countryLabel}
-            value={countryFilter}
-            onChange={(e) => setCountryFilter(e.target.value)}
-            className="min-h-[42px] rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-xs font-semibold text-[#141E19] focus:border-[#134E3A] focus:bg-white focus:outline-none"
+            aria-label={lang === 'sr' ? 'Kategorija sponzora' : 'Sponsor category'}
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value as 'ALL' | SponsorCategory)}
+            className="min-h-[42px] max-w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-xs font-semibold text-[#141E19] focus:border-[#134E3A] focus:bg-white focus:outline-none"
           >
-            <option value="ALL">{ui.allCountries}</option>
-            {EUROPEAN_COUNTRIES.map((co) => (
-              <option key={co.code} value={co.code}>
-                {getLocalizedCountryName(co.code, lang)}
+            <option value="ALL">
+              {lang === 'sr' ? 'Sve kategorije sponzora (8)' : 'All sponsor categories (8)'}
+            </option>
+            {SPONSOR_CATEGORY_ORDER.map((cat) => (
+              <option key={cat} value={cat}>
+                {getSponsorCategoryLabel(cat, lang)}
               </option>
             ))}
           </select>
+
+          {isMultiCountry && (
+            <select
+              aria-label={ui.countryLabel}
+              value={countryFilter}
+              onChange={(e) => {
+                setCountryFilter(e.target.value);
+                setRegionFilter('ALL');
+              }}
+              className="min-h-[42px] rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-xs font-semibold text-[#141E19] focus:border-[#134E3A] focus:bg-white focus:outline-none"
+            >
+              <option value="ALL">{ui.allCountries}</option>
+              {enabledCountries.map((co) => (
+                <option key={co.code} value={co.code}>
+                  {getLocalizedCountryName(co.code, lang)}
+                </option>
+              ))}
+            </select>
+          )}
+
+          <RegionFilterBar
+            countryCode={countryFilter !== 'ALL' ? countryFilter : defaultCountry}
+            enabledCountryCodes={enabledCountries.map((c) => c.code)}
+            regionFilter={regionFilter}
+            onChangeRegionFilter={setRegionFilter}
+            myRegion={myRegion}
+            onChangeMyRegion={onChangeMyRegion}
+            isSr={lang === 'sr'}
+          />
 
           <button
             type="button"
@@ -1487,7 +1829,93 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
           </div>
         )}
 
-        {/* Collapsible Commercial Advertising Legal Rules Bar */}
+        {/* Sponsor Single-Use Code Activation Bar (manage mode only) */}
+        {isManageMode && isSignedIn && onRedeemSponsorCode && myOwnShops.length > 0 && (
+          <div className="rounded-2xl border border-amber-300/80 bg-amber-50/75 p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <KeyRound className="h-4 w-4 text-amber-700 shrink-0" aria-hidden="true" />
+                <div>
+                  <p className="text-xs font-bold text-[#141E19]">
+                    Imate sponzorski kod? (30 / 60 / 180 / 365 dana)
+                  </p>
+                  <p className="text-[11px] text-[#5C6B63]">
+                    Unesite pojedinačni kod od administratora da odmah aktivirate ili produžite svoju sponzorsku karticu ili VIP baner.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              {myOwnShops.length > 1 && (
+                <select
+                  value={sponsorTargetShopId}
+                  onChange={(e) => setSponsorTargetShopId(e.target.value)}
+                  className="min-h-[40px] rounded-xl border border-[#DDE3DA] bg-white px-3 text-xs font-semibold text-[#141E19] focus:border-[#134E3A] focus:outline-none"
+                >
+                  {myOwnShops.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} ({s.city})
+                    </option>
+                  ))}
+                </select>
+              )}
+              <input
+                type="text"
+                value={sponsorCodeInput}
+                onChange={(e) => {
+                  setSponsorCodeInput(e.target.value.toUpperCase());
+                  setSponsorCodeError(null);
+                }}
+                placeholder="EFH-SPON-XXXX-XXXX"
+                className="min-h-[40px] flex-1 rounded-xl border border-[#DDE3DA] bg-white px-3 font-mono text-xs uppercase text-[#141E19] focus:border-[#134E3A] focus:outline-none"
+              />
+              <button
+                type="button"
+                disabled={sponsorCodeBusy || !sponsorCodeInput.trim() || !sponsorTargetShopId}
+                onClick={async () => {
+                  if (!sponsorCodeInput.trim() || !sponsorTargetShopId) return;
+                  setSponsorCodeBusy(true);
+                  setSponsorCodeError(null);
+                  setSponsorCodeSuccess(null);
+                  try {
+                    const msg = await onRedeemSponsorCode(sponsorCodeInput.trim(), sponsorTargetShopId);
+                    setSponsorCodeSuccess(msg);
+                    setSponsorCodeInput('');
+                  } catch (err) {
+                    setSponsorCodeError(
+                      err instanceof Error ? err.message : 'Aktivacija sponzorskog koda nije uspela.'
+                    );
+                  } finally {
+                    setSponsorCodeBusy(false);
+                  }
+                }}
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#134E3A] px-4 text-xs font-bold text-white hover:bg-[#0F3F2F] disabled:opacity-50 whitespace-nowrap"
+              >
+                {sponsorCodeBusy ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                Aktiviraj / Produži sponzorstvo
+              </button>
+            </div>
+
+            {sponsorCodeError && (
+              <p className="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700">
+                {sponsorCodeError}
+              </p>
+            )}
+            {sponsorCodeSuccess && (
+              <p className="rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800">
+                {sponsorCodeSuccess}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* Collapsible Commercial Advertising Legal Rules Bar (manage mode only) */}
+        {isManageMode && (
         <div className="rounded-2xl border border-[#DDE3DA] bg-[#F7F8F5]">
           <button
             type="button"
@@ -1535,6 +1963,7 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
             </div>
           )}
         </div>
+        )}
       </section>
 
       {/* Submission Notice */}
@@ -1590,8 +2019,8 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
         </div>
       )}
 
-      {/* Collapsible Create Company Form (Clean 2-column layout, hidden by default) */}
-      {showCreateForm && (
+      {/* Collapsible Create Company Form (manage mode only) */}
+      {isManageMode && showCreateForm && (
         <section className="rounded-3xl border border-[#7C3AED]/30 bg-white p-5 shadow-sm space-y-4">
           <div className="flex items-center justify-between gap-3 border-b border-[#EEF2EC] pb-3">
             <div className="flex items-center gap-2">
@@ -1633,15 +2062,13 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
                 />
               </div>
 
-              {/* Mandatory PIB / Tax ID (KYBC) */}
+              {/* Optional PIB / Tax ID */}
               <div>
                 <label className="block text-xs font-semibold text-[#47554E]">
                   {ui.taxIdLabel}
                 </label>
                 <input
                   type="text"
-                  required
-                  minLength={4}
                   maxLength={40}
                   value={shopTaxId}
                   onChange={(e) => setShopTaxId(e.target.value)}
@@ -1650,24 +2077,61 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
                 />
               </div>
 
+              {/* Sponsor Tier & Sponsor Category */}
+              <div>
+                <label className="block text-xs font-semibold text-[#47554E]">
+                  {lang === 'sr' ? 'Nivo podrške sajtu *' : 'Support Tier *'}
+                </label>
+                <select
+                  value={shopSponsorTier}
+                  onChange={(e) => setShopSponsorTier(e.target.value as SponsorTier)}
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-2.5 text-sm font-semibold text-[#141E19] focus:border-[#7C3AED] focus:bg-white focus:outline-none"
+                >
+                  {SPONSOR_TIER_ORDER.map((t) => (
+                    <option key={t} value={t}>
+                      {getSponsorTierLabel(t, lang)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#47554E]">
+                  {lang === 'sr' ? 'Kategorija sponzora (8) *' : 'Sponsor Category (8) *'}
+                </label>
+                <select
+                  value={shopSponsorCategory}
+                  onChange={(e) => setShopSponsorCategory(e.target.value as SponsorCategory)}
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-2.5 text-sm font-semibold text-[#141E19] focus:border-[#7C3AED] focus:bg-white focus:outline-none"
+                >
+                  {SPONSOR_CATEGORY_ORDER.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {getSponsorCategoryLabel(cat, lang)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               {/* Country + City + My Location */}
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block text-xs font-semibold text-[#47554E]">
-                    {ui.countryLabel}
-                  </label>
-                  <select
-                    value={shopCountryCode}
-                    onChange={(e) => setShopCountryCode(e.target.value)}
-                    className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-2.5 text-sm text-[#141E19] focus:border-[#7C3AED] focus:bg-white focus:outline-none"
-                  >
-                    {EUROPEAN_COUNTRIES.map((co) => (
-                      <option key={co.code} value={co.code}>
-                        {getLocalizedCountryName(co.code, lang)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              <div className={`grid gap-2.5 ${isMultiCountry ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                {isMultiCountry && (
+                  <div>
+                    <label className="block text-xs font-semibold text-[#47554E]">
+                      {ui.countryLabel}
+                    </label>
+                    <select
+                      value={shopCountryCode}
+                      onChange={(e) => setShopCountryCode(e.target.value)}
+                      className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-2.5 text-sm text-[#141E19] focus:border-[#7C3AED] focus:bg-white focus:outline-none"
+                    >
+                      {enabledCountries.map((co) => (
+                        <option key={co.code} value={co.code}>
+                          {getLocalizedCountryName(co.code, lang)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 <div>
                   <label className="block text-xs font-semibold text-[#47554E]">
                     {ui.cityLabel}
@@ -1682,6 +2146,26 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
                     className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-sm text-[#141E19] focus:border-[#7C3AED] focus:bg-white focus:outline-none"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#47554E]">
+                  {lang === 'sr' ? 'Region (opciono — olakšava pretragu po blizini)' : 'Region (optional)'}
+                </label>
+                <select
+                  value={shopRegion}
+                  onChange={(e) => setShopRegion(e.target.value)}
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-sm text-[#141E19] focus:border-[#7C3AED] focus:bg-white focus:outline-none"
+                >
+                  <option value="">
+                    {lang === 'sr' ? 'Automatski po gradu' : 'Auto by city'}
+                  </option>
+                  {getRegionsForCountry(shopCountryCode).map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               {/* Street Address + Auto-Locate button */}
@@ -1706,7 +2190,6 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
                 </div>
                 <input
                   type="text"
-                  required
                   maxLength={140}
                   value={shopAddress}
                   onChange={(e) => setShopAddress(e.target.value)}
@@ -1824,6 +2307,55 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
                   )}
                 </div>
               </div>
+              {/* Instagram + Member Benefit */}
+              <div>
+                <label className="block text-xs font-semibold text-[#47554E]">
+                  {lang === 'sr' ? 'Instagram link (opciono)' : 'Instagram URL (optional)'}
+                </label>
+                <input
+                  type="text"
+                  maxLength={300}
+                  value={shopInstagramUrl}
+                  onChange={(e) => setShopInstagramUrl(e.target.value)}
+                  placeholder="https://instagram.com/vas_profil"
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-sm text-[#141E19] focus:border-[#7C3AED] focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#47554E]">
+                  {lang === 'sr'
+                    ? 'Pogodnost za članove EuroFishHub-a (opciono)'
+                    : 'Benefit for EuroFishHub members (optional)'}
+                </label>
+                <input
+                  type="text"
+                  maxLength={140}
+                  value={shopMemberBenefit}
+                  onChange={(e) => setShopMemberBenefit(e.target.value)}
+                  placeholder={lang === 'sr' ? 'npr. 5% popusta za članove EuroFishHub-a' : 'e.g. 5% off for EuroFishHub members'}
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-sm text-[#141E19] focus:border-[#7C3AED] focus:bg-white focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Short Description (do 2 rečenice) */}
+            <div>
+              <label className="block text-xs font-semibold text-[#47554E]">
+                {lang === 'sr' ? 'Kratak opis sponzora (do 2 rečenice)' : 'Short sponsor description (up to 2 sentences)'}
+              </label>
+              <textarea
+                rows={2}
+                maxLength={240}
+                value={shopShortDescription}
+                onChange={(e) => setShopShortDescription(e.target.value)}
+                placeholder={
+                  lang === 'sr'
+                    ? 'Ukratko opišite delatnost, asortiman ili uslugu...'
+                    : 'Briefly describe your business, catalog, or service...'
+                }
+                className="mt-1 w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 py-2 text-sm text-[#141E19] focus:border-[#7C3AED] focus:bg-white focus:outline-none"
+              />
             </div>
 
             {/* Daily Offer / Commercial Pitch */}
@@ -1895,13 +2427,13 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
                     <span className="flex items-center gap-1 font-bold text-[#134E3A]">
                       <MapPin className="h-3.5 w-3.5 text-[#134E3A]" aria-hidden="true" />
                       {lang === 'sr'
-                        ? 'Prikaži firmu na mapi i u pretrazi najbližih prodavnica'
-                        : 'Show shop on the map & in nearest-shop search'}
+                        ? 'Prikaži profil na mapi i u pretrazi najbližih lokacija'
+                        : 'Show profile on the map & in nearest search'}
                     </span>
                     <span className="block text-[11px] font-normal text-[#065F46]/85">
                       {lang === 'sr'
-                        ? 'Štikliraj ako firma ima postojeću adresu i želi automatski prikaz na mapi i navigaciju do radnje.'
-                        : 'Check if your business has a physical address and wants automatic map listing & turn-by-turn navigation.'}
+                        ? 'Štikliraj ako pokrovitelj ili sponzor ima fizičku adresu i želi automatski prikaz na mapi i navigaciju.'
+                        : 'Check if this patron or sponsor has a physical address and wants automatic map listing & turn-by-turn navigation.'}
                     </span>
                   </span>
                 </label>
@@ -2007,7 +2539,8 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
         </section>
       )}
 
-      {/* Country-Targeted Rotating VIP Top Banner + Nearest Shops Bar */}
+      {/* Country-Targeted Rotating VIP Top Banner + Nearest Shops Bar (billboard mode only) */}
+      {!isManageMode && (
       <ShopOffersBanner
         shops={approvedPublicShops}
         activeCountryCode={countryFilter !== 'ALL' ? countryFilter : defaultCountry}
@@ -2019,27 +2552,33 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
         onShowShopOnMap={onShowShopOnMap}
         onDismissNearest={onDismissNearestShop}
         onTrackVipClick={onTrackVipClick}
-        onRequestVipSlot={() => {
-          setShowCreateForm(true);
-          setShopVipRequested(true);
-          setShopFormError(null);
-        }}
         isAdmin={isAdmin}
         onOpenAdmin={onOpenAdmin}
       />
+      )}
 
       {/* Full-Width Company Directory Grid */}
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-display text-base font-bold text-[#141E19]">
-            {c.shops.directoryTitle} ({filteredShops.length})
+            {isManageMode
+              ? lang === 'sr'
+                ? 'Moji sponzorski profili'
+                : 'My Sponsor Profiles'
+              : lang === 'sr'
+                ? 'Sponzori sajta'
+                : 'Site Sponsors'}{' '}
+            ({filteredShops.length})
           </h2>
-          {(searchQuery || countryFilter !== 'ALL' || onlyMyShops) && (
+          {(searchQuery || countryFilter !== 'ALL' || regionFilter !== 'ALL' || tierFilter !== 'ALL' || categoryFilter !== 'ALL' || onlyMyShops) && (
             <button
               type="button"
               onClick={() => {
                 setSearchQuery('');
                 setCountryFilter('ALL');
+                setRegionFilter('ALL');
+                setTierFilter('ALL');
+                setCategoryFilter('ALL');
                 setOnlyMyShops(false);
                 setFilterLocNote(null);
               }}
@@ -2109,50 +2648,53 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
                   )}
 
                   <div className="flex flex-1 flex-col p-4 space-y-3">
-                    {/* Top Commercial & Status Badges */}
+                    {/* Top Sponsor Tier & Category Badges */}
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        {isVipActive ? (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-[#F59E0B] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                        {isVipActive || shop.sponsorTier === 'generalni' ? (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-[#D97706] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
                             <Crown className="h-3 w-3" aria-hidden="true" />
-                            {lang === 'sr' ? 'VIP baner' : 'VIP banner'}
+                            {getSponsorTierLabel('generalni', lang)}
+                          </span>
+                        ) : shop.sponsorTier === 'prijatelj' ? (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-[#7C3AED] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                            <HeartHandshake className="h-3 w-3" aria-hidden="true" />
+                            {getSponsorTierLabel('prijatelj', lang)}
                           </span>
                         ) : (
-                          <span
-                            className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
-                              shop.isPromoted
-                                ? 'bg-[#FEF3C7] text-[#92400E]'
-                                : 'bg-[#EEF2EC] text-[#134E3A]'
-                            }`}
-                          >
-                            {shop.isPromoted ? ui.featuredBadge : ui.commercialBadge}
+                          <span className="rounded-md bg-[#EEF2EC] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#134E3A]">
+                            {ui.commercialBadge}
                           </span>
                         )}
-                        {shop.countryCode && (
+                        <span className="rounded-md border border-[#DDE3DA] bg-[#F7F8F5] px-2 py-0.5 text-[10px] font-semibold text-[#47554E]">
+                          {getSponsorCategoryLabel(shop.sponsorCategory || 'radnje_sopovi', lang)}
+                        </span>
+                        {isMultiCountry && shop.countryCode && (
                           <span className="rounded-md bg-[#F7F8F5] border border-[#DDE3DA] px-1.5 py-0.5 text-[10px] font-bold text-[#47554E]">
                             {shop.countryCode}
                           </span>
                         )}
-                        {isPending && (
+                        {isManageMode && isPending && (
                           <span className="rounded-md bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-bold text-[#92400E]">
                             {ui.pendingBadge}
                           </span>
                         )}
-                        {isRejected && (
+                        {isManageMode && isRejected && (
                           <span className="rounded-md bg-[#FEE2E2] px-2 py-0.5 text-[10px] font-bold text-[#991B1B]">
                             {ui.rejectedBadge}
                           </span>
                         )}
                       </div>
 
-                      {shop.adExpiresAtIso && (
+                      {isManageMode && shop.adExpiresAtIso && (
                         <span className="text-[10px] font-medium text-[#5C6B63]">
+                          {lang === 'sr' ? 'Važi do: ' : 'Valid until: '}
                           {new Date(shop.adExpiresAtIso).toLocaleDateString(locale)}
                         </span>
                       )}
                     </div>
 
-                    {/* Company Identity (KYBC) */}
+                    {/* Sponsor Identity */}
                     <div className="space-y-1">
                       <h3 className="font-display text-base font-bold text-[#141E19] leading-snug">
                         {shop.name}
@@ -2164,7 +2706,12 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
                       {shop.address && (
                         <p className="text-xs text-[#5C6B63] pl-4.5">{shop.address}</p>
                       )}
-                      {(shop.taxId || shop.contactEmail) && (
+                      {shop.shortDescription && (
+                        <p className="pt-0.5 text-xs leading-relaxed text-[#3F4D45]">
+                          {shop.shortDescription}
+                        </p>
+                      )}
+                      {isManageMode && (shop.taxId || shop.contactEmail) && (
                         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 pt-0.5 text-[11px] text-[#5C6B63]">
                           {shop.taxId && (
                             <span className="font-mono font-semibold text-[#134E3A]">
@@ -2182,6 +2729,14 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
                         </div>
                       )}
                     </div>
+
+                    {/* Member Benefit Highlight */}
+                    {shop.memberBenefit && (
+                      <div className="flex items-center gap-1.5 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-3 py-1.5 text-xs font-bold text-[#065F46]">
+                        <Gift className="h-3.5 w-3.5 shrink-0 text-[#059669]" aria-hidden="true" />
+                        <span>{shop.memberBenefit}</span>
+                      </div>
+                    )}
 
                     {/* Daily Offer Highlight */}
                     {shop.dailyOffer && (
@@ -2279,6 +2834,27 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
                           {ui.visitWebsiteBtn}
                         </a>
                       )}
+                      {normalizeWebsiteUrl(shop.instagramUrl) && (
+                        <a
+                          href={normalizeWebsiteUrl(shop.instagramUrl)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#FBCFE8] bg-[#FDF2F8] px-2.5 text-xs font-semibold text-[#9D174D] hover:bg-[#FCE7F3]"
+                        >
+                          <Instagram className="h-3.5 w-3.5" aria-hidden="true" />
+                          Instagram
+                        </a>
+                      )}
+                      {onViewSponsorAds && (
+                        <button
+                          type="button"
+                          onClick={() => onViewSponsorAds(shop)}
+                          className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#F59E0B]/45 bg-[#FFFBEB] px-2.5 text-xs font-semibold text-[#92400E] hover:bg-[#FEF3C7]"
+                        >
+                          <Tag className="h-3.5 w-3.5" aria-hidden="true" />
+                          {lang === 'sr' ? 'Svi oglasi sponzora' : 'All sponsor ads'}
+                        </button>
+                      )}
                       {isCustom && (shop.allowMessages !== false || isOwner || isAdmin) && (
                         <button
                           type="button"
@@ -2316,8 +2892,8 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
                       )}
                     </div>
 
-                    {/* Discrete Owner & Admin Management Bar */}
-                    {canManage && (
+                    {/* Owner & Admin Management Bar (sponsor panel only, hidden on public billboard) */}
+                    {isManageMode && canManage && (
                       <div className="flex flex-wrap items-center gap-1.5 border-t border-[#EEF2EC] pt-2.5">
                         <button
                           type="button"
@@ -2441,9 +3017,49 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
                       </div>
                     )}
 
-                    {/* Inline Edit Panel (No 250KB video file upload) */}
-                    {isEditing && (
+                    {/* Inline Edit Panel (sponsor panel only) */}
+                    {isManageMode && isEditing && (
                       <div className="space-y-2.5 rounded-2xl border border-[#7C3AED]/30 bg-[#F7F8F5] p-3">
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          <select
+                            value={editSponsorTier}
+                            onChange={(e) => setEditSponsorTier(e.target.value as SponsorTier)}
+                            className="min-h-[36px] rounded-xl border border-[#DDE3DA] bg-white px-2.5 text-xs font-semibold text-[#141E19]"
+                          >
+                            {SPONSOR_TIER_ORDER.map((t) => (
+                              <option key={t} value={t}>
+                                {getSponsorTierLabel(t, lang)}
+                              </option>
+                            ))}
+                          </select>
+                          <select
+                            value={editSponsorCategory}
+                            onChange={(e) => setEditSponsorCategory(e.target.value as SponsorCategory)}
+                            className="min-h-[36px] rounded-xl border border-[#DDE3DA] bg-white px-2.5 text-xs font-semibold text-[#141E19]"
+                          >
+                            {SPONSOR_CATEGORY_ORDER.map((cat) => (
+                              <option key={cat} value={cat}>
+                                {getSponsorCategoryLabel(cat, lang)}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <textarea
+                          rows={2}
+                          maxLength={240}
+                          value={editShortDescription}
+                          onChange={(e) => setEditShortDescription(e.target.value)}
+                          placeholder={lang === 'sr' ? 'Kratak opis (do 2 rečenice)' : 'Short description (up to 2 sentences)'}
+                          className="w-full rounded-xl border border-[#DDE3DA] bg-white px-2.5 py-2 text-xs text-[#141E19] focus:border-[#7C3AED] focus:outline-none"
+                        />
+                        <input
+                          type="text"
+                          maxLength={140}
+                          value={editMemberBenefit}
+                          onChange={(e) => setEditMemberBenefit(e.target.value)}
+                          placeholder={lang === 'sr' ? 'Pogodnost za članove (npr. 5% popusta)' : 'Member benefit (e.g. 5% off)'}
+                          className="min-h-[36px] w-full rounded-xl border border-[#DDE3DA] bg-white px-2.5 text-xs text-[#141E19]"
+                        />
                         <textarea
                           rows={2}
                           maxLength={280}
@@ -2502,14 +3118,24 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
                             className="min-h-[36px] rounded-xl border border-[#DDE3DA] bg-white px-2.5 text-xs text-[#141E19]"
                           />
                         </div>
-                        <input
-                          type="url"
-                          maxLength={300}
-                          value={editVideoUrl}
-                          onChange={(e) => setEditVideoUrl(e.target.value)}
-                          placeholder={ui.videoLinkPlaceholder}
-                          className="min-h-[36px] w-full rounded-xl border border-[#DDE3DA] bg-white px-2.5 text-xs text-[#141E19]"
-                        />
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          <input
+                            type="text"
+                            maxLength={300}
+                            value={editInstagramUrl}
+                            onChange={(e) => setEditInstagramUrl(e.target.value)}
+                            placeholder="https://instagram.com/..."
+                            className="min-h-[36px] w-full rounded-xl border border-[#DDE3DA] bg-white px-2.5 text-xs text-[#141E19]"
+                          />
+                          <input
+                            type="url"
+                            maxLength={300}
+                            value={editVideoUrl}
+                            onChange={(e) => setEditVideoUrl(e.target.value)}
+                            placeholder={ui.videoLinkPlaceholder}
+                            className="min-h-[36px] w-full rounded-xl border border-[#DDE3DA] bg-white px-2.5 text-xs text-[#141E19]"
+                          />
+                        </div>
 
                         <div className="flex flex-wrap items-center gap-3 text-xs">
                           <label className="inline-flex items-center gap-1.5 font-semibold text-[#5B21B6]">

@@ -26,5 +26,8 @@ export const DEFAULT_COUNTRY_FOR_LANG: Record<LanguageCode, string> = {
   fr: 'FR',
   es: 'ES',
   it: 'IT',
+  pl: 'PL',
+  nl: 'NL',
+  ro: 'RO',
   other: 'EU',
 };

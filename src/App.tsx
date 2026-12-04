@@ -1,17 +1,24 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import ribolovackiDuhLogoImg from './assets/images/ribolovacki_duh_logo_1794861711636.jpg';
 import {
   AlertTriangle,
   CheckCircle2,
   CloudLightning,
   Compass,
+  Crown,
   FileCheck2,
   Fish,
+  Heart,
+  KeyRound,
+  Lock,
   LogIn,
   LogOut,
   Map as MapIcon,
   MessageSquare,
   Moon,
   Plus,
+  QrCode,
+  RotateCcw,
   ShieldAlert,
   ShieldCheck,
   Smartphone,
@@ -22,16 +29,15 @@ import {
   Users,
   Waves,
   WifiOff,
+  X,
 } from 'lucide-react';
 import {
   createUserWithEmailAndPassword,
-  isSignInWithEmailLink,
+  deleteUser,
   onAuthStateChanged,
   sendEmailVerification,
   sendPasswordResetEmail,
-  sendSignInLinkToEmail,
   signInWithEmailAndPassword,
-  signInWithEmailLink,
   signInWithPopup,
   signOut,
   updateProfile,
@@ -59,13 +65,30 @@ import {
 import {
   auth,
   db,
-  facebookProvider,
   googleProvider,
   handleFirestoreError,
   OperationType,
   SUPER_ADMIN_EMAIL,
 } from './firebase';
 import { getLocalizedChecklistLabels } from './data/mapPoisAndKnots';
+import {
+  ALL_PRESENTATION_PERSONAS,
+  buildSeedDemoAllianceMessages,
+  buildSeedDemoAssociations,
+  buildSeedDemoClassifieds,
+  buildSeedDemoCommercialOrgs,
+  buildSeedDemoCommercialWaters,
+  buildSeedDemoCompetition,
+  buildSeedDemoFederations,
+  buildSeedDemoFriendships,
+  buildSeedDemoOrgCodes,
+  buildSeedDemoPoachingReports,
+  buildSeedDemoRestrictedZones,
+  buildSeedDemoWardens,
+  DEMO_ANGLER_PERSONAS,
+  DEMO_REFEREE_PERSONAS,
+  DEMO_WARDEN_PERSONAS,
+} from './data/presentationDemoData';
 import { DEFAULT_RIVER_STATIONS } from './data/riverStations';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { isValidLangCode, useI18n } from './i18n/I18nContext';
@@ -81,12 +104,17 @@ import {
 } from './services/europeanRiversService';
 import { fetchLiveWeather } from './services/weatherService';
 import {
+  AccessCodeDurationDays,
+  AccessCodeKind,
+  AccessCodeRecord,
   ActiveTab,
   AdminRoleEntry,
   AiAssistantSection,
   AiModerationCategory,
   AiModerationLog,
+  ApprovedUserOrgOption,
   AppSiteSettings,
+  AppTierMode,
   ApprovalStatus,
   AssociationInviteCode,
   AssociationMemberCategory,
@@ -95,20 +123,38 @@ import {
   AssociationRosterEntry,
   BoatRampSurface,
   CatchEntry,
+  ChatAnnouncement,
+  ChatAnnouncementAudience,
+  ChatAnnouncementSeverity,
   ChecklistItem,
   ClassifiedAd,
   ClassifiedAdCategory,
   ClassifiedAdReport,
   ClassifiedAdReportReason,
   ClassifiedAdType,
+  ClassifiedCondition,
   ClassifiedCurrency,
+  ClassifiedDeliveryMethod,
   ClassifiedMessage,
+  ClassifiedTechnique,
+  CodeContactRequestKind,
+  CodeContactRequestRecord,
   CommercialFeeStatus,
   CommercialOrganizerKind,
   CommercialOrganizerProfile,
   CommercialTeamRecord,
   CommercialWater,
+  CommercialWaterAmenity,
   CommercialWaterKind,
+  CommercialWaterPrivateFeedback,
+  CommercialWaterRegime,
+  CommercialWaterReport,
+  CommercialWaterReportReason,
+  CommercialWaterReservation,
+  CommercialWaterReservationDuration,
+  CommercialWaterReservationExtra,
+  CommercialWaterReservationStatus,
+  CommercialWaterReview,
   CompetitionDiscipline,
   CompetitionDurationPreset,
   CompetitionEventKind,
@@ -116,6 +162,7 @@ import {
   CompetitionLeague,
   CompetitionListingTier,
   CompetitionLiveStatus,
+  CompetitionLiveStreamLinks,
   CompetitionLiveUpdate,
   CompetitionLiveUpdateKind,
   CompetitionOfficialReport,
@@ -127,6 +174,8 @@ import {
   CompetitionReportPhoto,
   CompetitionReportReason,
   CompetitionScope,
+  CompetitionSponsorsBlock,
+  CountryModeratorEntry,
   DelegatePermission,
   EntityDelegate,
   ExpenseCategory,
@@ -147,14 +196,29 @@ import {
   MapBoatRamp,
   NationalFederation,
   NotificationPrefs,
+  OnWaterDirectMessage,
+  OrgAllianceMessage,
   OrgBookRecord,
+  OrgChatEntityKind,
+  OrgCodeRequestRecord,
+  OrgFriendshipRecord,
+  OrgJoinCodeRecord,
+  PaymentSubmissionRecord,
   PoachingIncidentType,
   PoachingReport,
+  PremiumModuleKey,
+  PrivateCamera,
   PrognozaSubTab,
+  PublicCameraStreamMode,
   PublicPoachingPin,
   RestrictedZone,
   RiverReport,
   RiverStation,
+  SecurityAuditLogEntry,
+  SecurityBanDuration,
+  SecurityBanLock,
+  SecurityBanRecord,
+  SecurityBanTargetType,
   ShopAdReport,
   ShopAdReportReason,
   ShopMessage,
@@ -163,9 +227,18 @@ import {
   SosReason,
   SponsorBanner,
   SponsorBannerPlacement,
+  SponsorCategory,
+  SponsorCodeTier,
+  SponsorTier,
   SpotCategory,
+  StaffInviteEntry,
+  StaffInviteRole,
   TackleShop,
+  UserAccountRole,
+  UserApprovalStatus,
   UserMembership,
+  UserPrivateContact,
+  UserProfileRecord,
   WardenDirectoryEntry,
   WardenMessage,
   WardenPatrolLog,
@@ -174,9 +247,30 @@ import {
   WardenProfile,
   WardenReport,
   WardenViolationType,
+  WaterCamera,
   WaterPresenceEntry,
   WeatherSnapshot,
+  YoutuberAuditLogEntry,
+  YoutuberProfile,
+  YoutuberReport,
+  CameraAppBrand,
+  CameraStreamMode,
+  EuBillingPlanId,
+  EuBillingRequest,
+  EuDonationRecord,
 } from './types/fishing';
+import {
+  buildDirectPolarCheckoutUrl,
+  POLAR_PLANS,
+  PolarPlanId,
+} from './config/polarPlans';
+import {
+  DEFAULT_ENABLED_COUNTRIES,
+  ENABLED_COUNTRIES_STORAGE_KEY,
+  getActiveLanguagesForCountries,
+  normalizeEnabledCountries,
+} from './config/countries';
+import { EnabledCountriesProvider } from './context/EnabledCountriesContext';
 import { DEFAULT_COUNTRY_FOR_LANG, haversineDistanceKm } from './utils/geo';
 import { findNearestShops } from './utils/geoAndSonar';
 import {
@@ -187,15 +281,40 @@ import {
 } from './utils/mediaStore';
 import { calculateMoonPhase, getFishingRecommendations } from './utils/moonAndFishing';
 import {
+  buildBanLockDocId,
+  getOrCreateDeviceId,
+  isBanCurrentlyActive,
+  normalizeBanTarget,
+} from './utils/securityUtils';
+import {
   evaluateRegionalWaterAlerts,
   evaluateWeatherAlerts,
 } from './utils/weatherAndWaterAlerts';
+import { AccountSafetyModal } from './components/AccountSafetyModal';
 import { AddCatchSheet } from './components/AddCatchSheet';
 import { AdminModerationModal } from './components/AdminModerationModal';
 import { AssociationsView } from './components/AssociationsView';
-import { AuthModal, MAGIC_LINK_EMAIL_STORAGE_KEY } from './components/AuthModal';
+import { AllianceOrgSummary } from './components/OrgAlliancePanel';
+import {
+  AuthModal,
+  PENDING_STAFF_CODE_STORAGE_KEY,
+  RegistrationRolePayload,
+} from './components/AuthModal';
+import { PremiumUpgradeModal } from './components/PremiumUpgradeModal';
+import { EuMainPatronBanner } from './components/EuMainPatronBanner';
+import { EuPolarApplicationDraft } from './components/EuPolarBillingPanel';
+import { generateFormattedCode, isValidYoutubeChannelUrl } from './utils/billingUtils';
+import {
+  AlertSettings,
+  isAlertsPaused,
+  loadAlertSettings,
+  playAlertSound,
+  saveAlertSettings,
+  sendSystemNotification,
+} from './utils/alertAudio';
 import { CatchLogView } from './components/CatchLogView';
 import { ClassifiedsView } from './components/ClassifiedsView';
+import { CommercialWaterBottomBar } from './components/CommercialWaterPromoStrip';
 import {
   CompetitionsAndWatersView,
   CompetitionsSubTab,
@@ -207,10 +326,12 @@ import { ForumChatView, ForumPostingOrgOption } from './components/ForumChatView
 import { LicenseView } from './components/LicenseView';
 import { MapsLowerTab, MapsView } from './components/MapsView';
 import { MobileAndPlayModal } from './components/MobileAndPlayModal';
+import { PhoneShowcaseModal } from './components/PhoneShowcaseModal';
 import { MoonSolunarView } from './components/MoonSolunarView';
 import { ManageableOrgOption } from './components/OrgBooksPanel';
 import { OnboardingSetupModal } from './components/OnboardingSetupModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { PwaUpdateBanner } from './components/PwaUpdateBanner';
 import { RiversView } from './components/RiversView';
 import { SectionAiAssistant } from './components/SectionAiAssistant';
 import { ShopsView } from './components/ShopsView';
@@ -221,6 +342,7 @@ import { WeatherStormView } from './components/WeatherStormView';
 import { WhatToFish7dView } from './components/WhatToFish7dView';
 
 const LOCAL_ANGLER_PREFS_KEY = 'evrofishhub_angler_prefs_v1';
+const LOCAL_WATER_PRESENCE_KEY = 'efh_my_water_presence_v1';
 const LOCAL_CATCHES_KEY = 'bistro_local_catches_v1';
 const LOCAL_LICENSES_KEY = 'bistro_local_licenses_v1';
 const LOCAL_SPOTS_KEY = 'bistro_local_spots_v1';
@@ -240,6 +362,118 @@ const LOCAL_EXPENSES_KEY = 'bistro_local_expenses_v1';
 const LOCAL_STATION_ID_KEY = 'bistro_station_id_v1';
 const LOCAL_CUSTOM_STATIONS_KEY = 'bistro_custom_stations_v1';
 const LOCAL_NIGHT_RED_KEY = 'bistro_night_red_v1';
+const LOCAL_PRIVATE_CAMERAS_KEY = 'bistro_private_cameras_v1';
+
+function sanitizeCompetitionSponsors(
+  block?: CompetitionSponsorsBlock
+): CompetitionSponsorsBlock | undefined {
+  if (!block) return undefined;
+  const cleanGeneral = (item?: CompetitionSponsorsBlock['generalSponsor']) => {
+    const name = (item?.name || '').trim().slice(0, 100);
+    if (!name) return undefined;
+    const out: NonNullable<CompetitionSponsorsBlock['generalSponsor']> = { name };
+    if (item?.logoUrl && item.logoUrl.length <= 250000) out.logoUrl = item.logoUrl;
+    if (item?.link && item.link.trim()) out.link = item.link.trim().slice(0, 300);
+    if (item?.note && item.note.trim()) out.note = item.note.trim().slice(0, 160);
+    if (typeof item?.hiddenByAdmin === 'boolean') out.hiddenByAdmin = item.hiddenByAdmin;
+    return out;
+  };
+  const cleanOther = (
+    item?: NonNullable<CompetitionSponsorsBlock['otherSponsors']>[number],
+    fallbackId = 'other'
+  ) => {
+    const name = (item?.name || '').trim().slice(0, 100);
+    if (!name) return undefined;
+    const out: NonNullable<CompetitionSponsorsBlock['otherSponsors']>[number] = {
+      id: (item?.id || fallbackId).slice(0, 64),
+      name,
+    };
+    if (item?.logoUrl && item.logoUrl.length <= 250000) out.logoUrl = item.logoUrl;
+    if (item?.link && item.link.trim()) out.link = item.link.trim().slice(0, 300);
+    if (typeof item?.hiddenByAdmin === 'boolean') out.hiddenByAdmin = item.hiddenByAdmin;
+    return out;
+  };
+  const generalSponsor = cleanGeneral(block.generalSponsor);
+  const otherSponsors = (block.otherSponsors || [])
+    .slice(0, 6)
+    .map((o, idx) => cleanOther(o, `other_${idx + 1}`))
+    .filter((o): o is NonNullable<typeof o> => Boolean(o));
+  if (!generalSponsor && otherSponsors.length === 0) return undefined;
+  const result: CompetitionSponsorsBlock = {};
+  if (generalSponsor) result.generalSponsor = generalSponsor;
+  if (otherSponsors.length > 0) result.otherSponsors = otherSponsors;
+  return result;
+}
+
+function sanitizeCompetitionLiveLinks(
+  links?: CompetitionLiveStreamLinks
+): CompetitionLiveStreamLinks | undefined {
+  if (!links) return undefined;
+  const out: CompetitionLiveStreamLinks = {};
+  if (links.youtube && links.youtube.trim()) {
+    out.youtube = links.youtube.trim().slice(0, 300);
+  }
+  if (links.facebook && links.facebook.trim()) {
+    out.facebook = links.facebook.trim().slice(0, 300);
+  }
+  if (links.tiktok && links.tiktok.trim()) {
+    out.tiktok = links.tiktok.trim().slice(0, 300);
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function parseCompetitionSponsors(raw: unknown): CompetitionSponsorsBlock | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const obj = raw as Record<string, unknown>;
+  const parseGeneral = (x: unknown) => {
+    if (!x || typeof x !== 'object') return undefined;
+    const it = x as Record<string, unknown>;
+    const name = typeof it.name === 'string' ? it.name.trim() : '';
+    if (!name) return undefined;
+    return {
+      name,
+      logoUrl: typeof it.logoUrl === 'string' ? it.logoUrl : undefined,
+      link: typeof it.link === 'string' ? it.link : undefined,
+      note: typeof it.note === 'string' ? it.note : undefined,
+      hiddenByAdmin: Boolean(it.hiddenByAdmin),
+    };
+  };
+  const parseOther = (x: unknown, fallbackId: string) => {
+    if (!x || typeof x !== 'object') return undefined;
+    const it = x as Record<string, unknown>;
+    const name = typeof it.name === 'string' ? it.name.trim() : '';
+    if (!name) return undefined;
+    return {
+      id: typeof it.id === 'string' && it.id ? it.id : fallbackId,
+      name,
+      logoUrl: typeof it.logoUrl === 'string' ? it.logoUrl : undefined,
+      link: typeof it.link === 'string' ? it.link : undefined,
+      hiddenByAdmin: Boolean(it.hiddenByAdmin),
+    };
+  };
+  const generalSponsor = parseGeneral(obj.generalSponsor);
+  const otherSponsors = Array.isArray(obj.otherSponsors)
+    ? obj.otherSponsors
+        .slice(0, 6)
+        .map((item, i) => parseOther(item, `other_${i + 1}`))
+        .filter((item): item is NonNullable<typeof item> => Boolean(item))
+    : undefined;
+  if (!generalSponsor && (!otherSponsors || otherSponsors.length === 0)) return undefined;
+  return {
+    ...(generalSponsor ? { generalSponsor } : {}),
+    ...(otherSponsors && otherSponsors.length > 0 ? { otherSponsors } : {}),
+  };
+}
+
+function parseCompetitionLiveLinks(raw: unknown): CompetitionLiveStreamLinks | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const obj = raw as Record<string, unknown>;
+  const youtube = typeof obj.youtube === 'string' && obj.youtube.trim() ? obj.youtube.trim() : undefined;
+  const facebook = typeof obj.facebook === 'string' && obj.facebook.trim() ? obj.facebook.trim() : undefined;
+  const tiktok = typeof obj.tiktok === 'string' && obj.tiktok.trim() ? obj.tiktok.trim() : undefined;
+  if (!youtube && !facebook && !tiktok) return undefined;
+  return { youtube, facebook, tiktok };
+}
 
 function loadSavedCustomStations(): RiverStation[] {
   try {
@@ -412,17 +646,19 @@ function parseCompetitionLiveFields(data: Record<string, unknown>): {
   const activeRefereeUids = Array.isArray(data.activeRefereeUids)
     ? data.activeRefereeUids
         .filter((u): u is string => typeof u === 'string' && u.length > 0)
-        .slice(0, 2)
+        .slice(0, 6)
     : undefined;
   const activeReferees: CompetitionReferee[] | undefined = Array.isArray(data.activeReferees)
     ? (data.activeReferees as Record<string, unknown>[])
         .filter((r) => r && typeof r.uid === 'string' && r.uid.length > 0)
-        .slice(0, 2)
+        .slice(0, 6)
         .map((r) => ({
           uid: String(r.uid),
           displayName: String(r.displayName || 'Sudija').slice(0, 80),
           roleLabel: r.roleLabel ? String(r.roleLabel).slice(0, 40) : 'Glavni sudija',
           assignedAtIso: r.assignedAtIso ? String(r.assignedAtIso) : undefined,
+          refereeCode: r.refereeCode ? String(r.refereeCode).slice(0, 32) : undefined,
+          claimedByUid: r.claimedByUid ? String(r.claimedByUid) : undefined,
         }))
     : undefined;
   return {
@@ -537,8 +773,106 @@ function buildResultsSummaryFromReport(rep: CompetitionOfficialReport): string {
   return lines.join('\n').slice(0, 600);
 }
 
+const VALID_CLASSIFIED_CATEGORIES: ClassifiedAdCategory[] = [
+  'stapovi',
+  'masinice',
+  'varalice_mamci',
+  'mamci_prihrana',
+  'sitni_pribor',
+  'kamp_oprema',
+  'camci_pente',
+  'odeca_obuca',
+  'servis_3d_rucni',
+  'ostalo',
+  'sonari',
+  'garderoba_kamp',
+];
+
+function parseClassifiedCategory(raw: unknown): ClassifiedAdCategory {
+  const s = String(raw || '');
+  return VALID_CLASSIFIED_CATEGORIES.includes(s as ClassifiedAdCategory)
+    ? (s as ClassifiedAdCategory)
+    : 'ostalo';
+}
+
+function parseClassifiedAdType(raw: unknown): ClassifiedAdType {
+  if (raw === 'kupujem' || raw === 'menjam' || raw === 'sponzor') return raw;
+  return 'prodajem';
+}
+
+function parseClassifiedExtras(data: Record<string, any>): Partial<ClassifiedAd> {
+  const validTech = new Set(['saran', 'fider', 'varalica', 'plovak', 'som', 'musica', 'ostalo']);
+  const validCond = new Set(['novo', 'polovno', 'za_delove']);
+  const validDeliv = new Set(['licno', 'kurir', 'oboje']);
+  return {
+    brand: data.brand ? String(data.brand).trim().slice(0, 60) : undefined,
+    technique: validTech.has(String(data.technique || ''))
+      ? (String(data.technique) as ClassifiedTechnique)
+      : undefined,
+    condition: validCond.has(String(data.condition || ''))
+      ? (String(data.condition) as ClassifiedCondition)
+      : undefined,
+    priceNegotiable: Boolean(data.priceNegotiable),
+    tradePossible: Boolean(data.tradePossible),
+    deliveryMethod: validDeliv.has(String(data.deliveryMethod || ''))
+      ? (String(data.deliveryMethod) as ClassifiedDeliveryMethod)
+      : undefined,
+    rodLength: data.rodLength ? String(data.rodLength) : undefined,
+    castingWeight: data.castingWeight ? String(data.castingWeight) : undefined,
+    reelSize: data.reelSize ? String(data.reelSize) : undefined,
+    sponsorShopId: data.sponsorShopId ? String(data.sponsorShopId) : undefined,
+    verifiedMember: Boolean(data.verifiedMember),
+    sellerRatingSum: typeof data.sellerRatingSum === 'number' ? data.sellerRatingSum : undefined,
+    sellerRatingCount:
+      typeof data.sellerRatingCount === 'number' ? data.sellerRatingCount : undefined,
+    approvalStatus:
+      data.approvalStatus === 'pending' ||
+      data.approvalStatus === 'approved' ||
+      data.approvalStatus === 'rejected'
+        ? (data.approvalStatus as ApprovalStatus)
+        : 'approved',
+    renewedAtIso: data.renewedAtIso ? String(data.renewedAtIso) : undefined,
+  };
+}
+
+function parseShopSponsorExtras(data: Record<string, any>): Partial<TackleShop> {
+  const validTiers = new Set(['generalni', 'partner', 'prijatelj']);
+  const validCats = new Set([
+    'radnje_sopovi',
+    'prihrana_mamci',
+    'domaci_majstori',
+    'servisi_opreme',
+    'nautika_kamp',
+    'komercijalni_reviri',
+    'udruzenja_klubovi',
+    'pratece_delatnosti',
+  ]);
+  return {
+    instagramUrl: data.instagramUrl ? String(data.instagramUrl) : undefined,
+    sponsorTier: validTiers.has(String(data.sponsorTier || ''))
+      ? (String(data.sponsorTier) as SponsorTier)
+      : undefined,
+    sponsorCategory: validCats.has(String(data.sponsorCategory || ''))
+      ? (String(data.sponsorCategory) as SponsorCategory)
+      : undefined,
+    shortDescription: data.shortDescription ? String(data.shortDescription) : undefined,
+    memberBenefit: data.memberBenefit ? String(data.memberBenefit) : undefined,
+  };
+}
+
 export default function App() {
   const { lang, setLang, t, c, m, locale } = useI18n();
+  const isPresentationMode = Boolean(
+    typeof window !== 'undefined' &&
+      ((window as unknown as { __EFH_PRESENTATION_MODE__?: boolean }).__EFH_PRESENTATION_MODE__ ||
+        new URLSearchParams(window.location.search).get('presentation') === '1')
+  );
+  const isPhonePreviewFrame = Boolean(
+    typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('phonePreview') === '1'
+  );
+  const [phoneShowcaseOpen, setPhoneShowcaseOpen] = useState(false);
+  const [phoneShowcaseMode, setPhoneShowcaseMode] = useState<'qr' | 'phone'>('qr');
 
   const [sharedIncomingSpot, setSharedIncomingSpot] = useState<Omit<FishingSpot, 'id'> | null>(() => {
     const params = new URLSearchParams(window.location.search);
@@ -557,12 +891,34 @@ export default function App() {
     return null;
   });
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>(
-    sharedIncomingSpot ? 'mape' : 'prognoza'
-  );
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
+    if (sharedIncomingSpot) return 'mape';
+    if (typeof window !== 'undefined') {
+      const tabParam = new URLSearchParams(window.location.search).get('tab');
+      const allowedTabs: ActiveTab[] = [
+        'prognoza',
+        'vodostaj',
+        'mape',
+        'takmicenja',
+        'udruzenje',
+        'firme',
+        'oglasi',
+        'dnevnik',
+        'dozvola',
+        'ribocuvari',
+        'forum',
+      ];
+      if (tabParam && allowedTabs.includes(tabParam as ActiveTab)) {
+        return tabParam as ActiveTab;
+      }
+    }
+    return 'prognoza';
+  });
   const [assocRegInitialTab, setAssocRegInitialTab] = useState<
     'club' | 'federation' | 'commercial' | 'warden'
   >('club');
+  const [diaryInitialSubTab, setDiaryInitialSubTab] = useState<'ulovi' | 'pakovanje'>('ulovi');
+  const [diarySubTabTrigger, setDiarySubTabTrigger] = useState(0);
   const [assocRegScrollTrigger, setAssocRegScrollTrigger] = useState(0);
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -748,8 +1104,27 @@ export default function App() {
   const [adminClassifiedReports, setAdminClassifiedReports] = useState<ClassifiedAdReport[]>([]);
   const [adminShopReports, setAdminShopReports] = useState<ShopAdReport[]>([]);
   const [adminCompetitionReports, setAdminCompetitionReports] = useState<CompetitionReport[]>([]);
+  const [adminWaterReports, setAdminWaterReports] = useState<CommercialWaterReport[]>([]);
   const [cloudWaters, setCloudWaters] = useState<CommercialWater[]>([]);
   const [myCloudWaters, setMyCloudWaters] = useState<CommercialWater[]>([]);
+  const [mySentWaterReservations, setMySentWaterReservations] = useState<CommercialWaterReservation[]>([]);
+  const [incomingWaterReservations, setIncomingWaterReservations] = useState<CommercialWaterReservation[]>([]);
+  const [localWaterReservations, setLocalWaterReservations] = useState<CommercialWaterReservation[]>([]);
+  const [waterReviewsByWater, setWaterReviewsByWater] = useState<Record<string, CommercialWaterReview[]>>({});
+  const [mySentWaterFeedback, setMySentWaterFeedback] = useState<CommercialWaterPrivateFeedback[]>([]);
+  const [incomingWaterFeedback, setIncomingWaterFeedback] = useState<CommercialWaterPrivateFeedback[]>([]);
+  const [localWaterFeedback, setLocalWaterFeedback] = useState<CommercialWaterPrivateFeedback[]>([]);
+  const [localPrivateCameras, setLocalPrivateCameras] = useState<PrivateCamera[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(LOCAL_PRIVATE_CAMERAS_KEY) || '[]') as PrivateCamera[];
+    } catch {
+      return [];
+    }
+  });
+  const [cloudPrivateCameras, setCloudPrivateCameras] = useState<PrivateCamera[]>([]);
+  const [publicWaterCameras, setPublicWaterCameras] = useState<WaterCamera[]>([]);
+  const [myCloudWaterCameras, setMyCloudWaterCameras] = useState<WaterCamera[]>([]);
+  const [adminCloudWaterCameras, setAdminCloudWaterCameras] = useState<WaterCamera[]>([]);
   const [cloudCompetitions, setCloudCompetitions] = useState<FishingCompetition[]>([]);
   const [myCloudCompetitions, setMyCloudCompetitions] = useState<FishingCompetition[]>([]);
   const [adminCloudCompetitions, setAdminCloudCompetitions] = useState<FishingCompetition[]>([]);
@@ -760,6 +1135,7 @@ export default function App() {
     Record<string, CompetitionRegistration[]>
   >({});
   const [competitionsSubTab, setCompetitionsSubTab] = useState<CompetitionsSubTab>('competitions');
+  const [focusedWaterId, setFocusedWaterId] = useState<string | null>(null);
   const [preselectedClubForComp, setPreselectedClubForComp] = useState<{
     assocId: string;
     assocName: string;
@@ -787,7 +1163,27 @@ export default function App() {
     CommercialOrganizerProfile[]
   >([]);
   const [onlineWaterEntries, setOnlineWaterEntries] = useState<WaterPresenceEntry[]>([]);
-  const [myWaterPresence, setMyWaterPresence] = useState<WaterPresenceEntry | null>(null);
+  const [myWaterPresence, setMyWaterPresence] = useState<WaterPresenceEntry | null>(() => {
+    try {
+      const raw = localStorage.getItem(LOCAL_WATER_PRESENCE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as WaterPresenceEntry;
+      return parsed && parsed.isOnWater ? parsed : null;
+    } catch {
+      return null;
+    }
+  });
+  const [alertSettings, setAlertSettings] = useState<AlertSettings>(() => loadAlertSettings());
+  const [liveAlertToast, setLiveAlertToast] = useState<{
+    id: string;
+    kind: 'classified' | 'chat';
+    title: string;
+    subtitle: string;
+    targetTab: ActiveTab;
+  } | null>(null);
+  const [backExitHintVisible, setBackExitHintVisible] = useState(false);
+  const [onWaterMessages, setOnWaterMessages] = useState<OnWaterDirectMessage[]>([]);
+  const [demoOnWaterMessages, setDemoOnWaterMessages] = useState<OnWaterDirectMessage[]>([]);
   const [memberships, setMemberships] = useState<UserMembership[]>([]);
   const [selectedAssocId, setSelectedAssocId] = useState<string>('');
   const [associationPosts, setAssociationPosts] = useState<AssociationPost[]>([]);
@@ -800,6 +1196,7 @@ export default function App() {
   const [forumInitialRoom, setForumInitialRoom] = useState<ForumRoom | null>(null);
   const [quickPhotoForCatch, setQuickPhotoForCatch] = useState<string | null>(null);
   const [forumPosts, setForumPosts] = useState<ForumPost[]>([]);
+  const [chatAnnouncements, setChatAnnouncements] = useState<ChatAnnouncement[]>([]);
   const [forumRepliesByPost, setForumRepliesByPost] = useState<Record<string, ForumReply[]>>({});
   const forumReplyUnsubsRef = useRef<Record<string, () => void>>({});
   const [reportPhotosByComp, setReportPhotosByComp] = useState<
@@ -827,6 +1224,9 @@ export default function App() {
   const [headerSosOpen, setHeaderSosOpen] = useState(false);
   const [delegatedAdmins, setDelegatedAdmins] = useState<AdminRoleEntry[]>([]);
   const [isDelegatedAdmin, setIsDelegatedAdmin] = useState(false);
+  const [countryModerators, setCountryModerators] = useState<CountryModeratorEntry[]>([]);
+  const [myModeratorProfile, setMyModeratorProfile] = useState<CountryModeratorEntry | null>(null);
+  const [staffInvites, setStaffInvites] = useState<StaffInviteEntry[]>([]);
   const [cloudClassifiedMessagesByAd, setCloudClassifiedMessagesByAd] = useState<
     Record<string, ClassifiedMessage[]>
   >({});
@@ -857,6 +1257,28 @@ export default function App() {
 
   const [isAddCatchOpen, setIsAddCatchOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [authVerifyTick, setAuthVerifyTick] = useState(0);
+  const [userPremiumUntilMs, setUserPremiumUntilMs] = useState<number | null>(null);
+  const [myUserProfile, setMyUserProfile] = useState<UserProfileRecord | null>(null);
+  const [myPrivateContact, setMyPrivateContact] = useState<UserPrivateContact | null>(null);
+  const [allUserProfiles, setAllUserProfiles] = useState<UserProfileRecord[]>([]);
+  const [allPrivateContacts, setAllPrivateContacts] = useState<Record<string, UserPrivateContact>>({});
+  const [paymentSubmissions, setPaymentSubmissions] = useState<PaymentSubmissionRecord[]>([]);
+  const [activeEuBillingRequests, setActiveEuBillingRequests] = useState<EuBillingRequest[]>([]);
+  const [myEuBillingRequests, setMyEuBillingRequests] = useState<EuBillingRequest[]>([]);
+  const [adminEuBillingRequests, setAdminEuBillingRequests] = useState<EuBillingRequest[]>([]);
+  const [adminEuDonations, setAdminEuDonations] = useState<EuDonationRecord[]>([]);
+  const [orgJoinCodes, setOrgJoinCodes] = useState<OrgJoinCodeRecord[]>([]);
+  const [activeYoutubers, setActiveYoutubers] = useState<YoutuberProfile[]>([]);
+  const [myYoutuberProfile, setMyYoutuberProfile] = useState<YoutuberProfile | null>(null);
+  const [adminYoutuberProfiles, setAdminYoutuberProfiles] = useState<YoutuberProfile[]>([]);
+  const [adminYoutuberReports, setAdminYoutuberReports] = useState<YoutuberReport[]>([]);
+  const [adminYoutuberAuditLogs, setAdminYoutuberAuditLogs] = useState<YoutuberAuditLogEntry[]>([]);
+  const [premiumModalOpen, setPremiumModalOpen] = useState(false);
+  const [premiumModalTab, setPremiumModalTab] = useState<'premium' | 'donation' | 'eu_polar'>('premium');
+  const [premiumModalReason, setPremiumModalReason] = useState<string | null>(null);
+  const [accessCodes, setAccessCodes] = useState<AccessCodeRecord[]>([]);
+  const [orgCodeRequests, setOrgCodeRequests] = useState<OrgCodeRequestRecord[]>([]);
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
   const [isMobileModalOpen, setIsMobileModalOpen] = useState(false);
   const [isFieldModeOpen, setIsFieldModeOpen] = useState(false);
@@ -884,14 +1306,169 @@ export default function App() {
   const [prognozaSubTab, setPrognozaSubTab] = useState<PrognozaSubTab>('prognoza');
   const [mapRamps, setMapRamps] = useState<MapBoatRamp[]>([]);
   const [poachingMapPins, setPoachingMapPins] = useState<PublicPoachingPin[]>([]);
-  const [appSettings, setAppSettings] = useState<AppSiteSettings>({
-    registrationCenterVisibility: 'all',
+  const [codeContactRequests, setCodeContactRequests] = useState<CodeContactRequestRecord[]>([]);
+  const [orgFriendships, setOrgFriendships] = useState<OrgFriendshipRecord[]>([]);
+  const [orgAllianceMessages, setOrgAllianceMessages] = useState<
+    Record<string, OrgAllianceMessage[]>
+  >({});
+  const [publicRegisteredMembersCount, setPublicRegisteredMembersCount] = useState<number>(0);
+  const [activeDemoPersonaId, setActiveDemoPersonaId] = useState<string>(
+    ALL_PRESENTATION_PERSONAS.find((p) => p.uid === 'demo-org-assoc-1')?.id ||
+      ALL_PRESENTATION_PERSONAS[0]?.id ||
+      'demo-angler-1'
+  );
+
+  const [myRegion, setMyRegion] = useState<string>(() => {
+    try {
+      return localStorage.getItem('efh_my_region_v1') || '';
+    } catch {
+      return '';
+    }
+  });
+  const handleChangeMyRegion = (nextRegion: string) => {
+    const clean = nextRegion.trim().slice(0, 80);
+    setMyRegion(clean);
+    try {
+      if (clean) localStorage.setItem('efh_my_region_v1', clean);
+      else localStorage.removeItem('efh_my_region_v1');
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  // Isolated local sandbox ONLY for Presentation Mode testers (never writes to Firestore)
+  const PRESENTATION_SANDBOX_KEY = 'efh_presentation_sandbox_v5';
+  const emptyPresentationSandbox = useMemo(() => {
+    const seededWardens = buildSeedDemoWardens();
+    const seededAllianceMessagesByFriendship: Record<string, OrgAllianceMessage[]> = {};
+    for (const msg of buildSeedDemoAllianceMessages()) {
+      seededAllianceMessagesByFriendship[msg.friendshipId] = [
+        ...(seededAllianceMessagesByFriendship[msg.friendshipId] || []),
+        msg,
+      ];
+    }
+    return {
+      associations: buildSeedDemoAssociations(),
+      federations: buildSeedDemoFederations(),
+      commercialOrgs: buildSeedDemoCommercialOrgs(),
+      commercialWaters: buildSeedDemoCommercialWaters(),
+      waterReservations: [] as CommercialWaterReservation[],
+      waterPrivateFeedback: [] as CommercialWaterPrivateFeedback[],
+      waterReviewsByWater: {} as Record<string, CommercialWaterReview[]>,
+      orgBookRecords: [] as OrgBookRecord[],
+      joinedAssocIdsByUid: {} as Record<string, string[]>,
+      rosterByAssoc: {} as Record<string, AssociationRosterEntry[]>,
+      invitesByAssoc: {} as Record<string, AssociationInviteCode[]>,
+      wardenProfile: seededWardens.profiles[0] || (null as WardenProfile | null),
+      wardenProfiles: seededWardens.profiles,
+      wardenDirectory: seededWardens.directory,
+      competitions: [buildSeedDemoCompetition()],
+      orgFriendships: buildSeedDemoFriendships(),
+      orgAllianceMessages: seededAllianceMessagesByFriendship,
+      orgAccessCodes: buildSeedDemoOrgCodes(),
+      codeContactRequests: [] as CodeContactRequestRecord[],
+      restrictedZones: buildSeedDemoRestrictedZones(),
+      mapRamps: [] as MapBoatRamp[],
+      poachingReports: buildSeedDemoPoachingReports(),
+      poachingPins: [] as PublicPoachingPin[],
+      forumPosts: [] as ForumPost[],
+      forumReplies: {} as Record<string, ForumReply[]>,
+    };
+  }, []);
+  type PresentationSandboxState = typeof emptyPresentationSandbox;
+  const [presentationSandbox, setPresentationSandbox] = useState<PresentationSandboxState>(() => {
+    if (!isPresentationMode) return emptyPresentationSandbox;
+    try {
+      const raw = localStorage.getItem(PRESENTATION_SANDBOX_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          return { ...emptyPresentationSandbox, ...parsed } as PresentationSandboxState;
+        }
+      }
+    } catch {
+      // ignore malformed sandbox
+    }
+    return emptyPresentationSandbox;
+  });
+
+  useEffect(() => {
+    if (!isPresentationMode) return;
+    try {
+      localStorage.setItem(PRESENTATION_SANDBOX_KEY, JSON.stringify(presentationSandbox));
+    } catch {
+      // ignore storage quota
+    }
+  }, [isPresentationMode, presentationSandbox]);
+
+  const activeDemoPersona = useMemo(() => {
+    return (
+      ALL_PRESENTATION_PERSONAS.find((p) => p.id === activeDemoPersonaId) ||
+      ALL_PRESENTATION_PERSONAS[0]
+    );
+  }, [activeDemoPersonaId]);
+
+  const effectiveUid = isPresentationMode ? activeDemoPersona.uid : user?.uid;
+  const effectiveDisplayName = isPresentationMode
+    ? activeDemoPersona.displayName
+    : user?.displayName || 'Ribolovac';
+
+  const handleResetPresentationSandbox = useCallback(() => {
+    if (!isPresentationMode) return;
+    setPresentationSandbox(emptyPresentationSandbox);
+    setLocalShops([]);
+    setLocalClassifieds([]);
+    setLocalWaters([]);
+    setLocalCompetitions([]);
+    setLocalWardenReports([]);
+    try {
+      localStorage.removeItem(PRESENTATION_SANDBOX_KEY);
+    } catch {
+      // ignore
+    }
+    setAuthNotice(
+      lang === 'sr'
+        ? 'Demo test podaci su resetovani na početne 4 ribolovca, 8 organizacija, 4 sudije i demo kup. Sve izmene u prezentaciji su lokalne i ne utiču na pravi sajt.'
+        : 'Demo test entries reset. All presentation edits are local and never affect the live site.'
+    );
+  }, [isPresentationMode, emptyPresentationSandbox, lang]);
+  const [appSettings, setAppSettings] = useState<AppSiteSettings>(() => {
+    let savedCountries = DEFAULT_ENABLED_COUNTRIES;
+    try {
+      const raw = localStorage.getItem(ENABLED_COUNTRIES_STORAGE_KEY);
+      if (raw) savedCountries = normalizeEnabledCountries(JSON.parse(raw));
+    } catch {
+      // ignore malformed saved countries
+    }
+    return {
+      registrationCenterVisibility: 'all',
+      enabledCountries: savedCountries,
+      appTierMode: 'demo',
+      premiumLockedModules: ['private_cameras', 'sonar', 'private_spots', 'advanced_diary'],
+    };
   });
   const [editingCatch, setEditingCatch] = useState<CatchEntry | null>(null);
   const [mapInitialLowerTab, setMapInitialLowerTab] = useState<MapsLowerTab | undefined>(undefined);
   const [downloadingSiteMode, setDownloadingSiteMode] = useState<'static' | 'full' | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [isSafetyModalOpen, setIsSafetyModalOpen] = useState(false);
+  const [securityBans, setSecurityBans] = useState<SecurityBanRecord[]>([]);
+  const [securityAuditLogs, setSecurityAuditLogs] = useState<SecurityAuditLogEntry[]>([]);
+  const [activeClientBan, setActiveClientBan] = useState<SecurityBanLock | null>(null);
+  const [classifiedSponsorFilter, setClassifiedSponsorFilter] = useState<{
+    id: string;
+    name: string;
+    ownerId?: string;
+  } | null>(null);
   const migratedForUidRef = useRef<string | null>(null);
+
+  const handleUpdateAlertSettings = useCallback((patch: Partial<AlertSettings>) => {
+    setAlertSettings((prev) => {
+      const next = { ...prev, ...patch };
+      saveAlertSettings(next);
+      return next;
+    });
+  }, []);
 
   const handleDownloadSite = useCallback(async (mode: 'static' | 'full' = 'static') => {
     setDownloadingSiteMode(mode);
@@ -901,22 +1478,23 @@ export default function App() {
       if (!response.ok) {
         throw new Error('Neuspešno pakovanje sajta za preuzimanje.');
       }
+      const dateStamp = new Date().toISOString().slice(0, 10);
       const blob = await response.blob();
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
       link.download =
         mode === 'full'
-          ? 'ribolovacki-duh-kompletan-projekat.zip'
-          : 'ribolovacki-duh-sajt.zip';
+          ? `eurofishhub-arhiva-${dateStamp}.zip`
+          : `eurofishhub-objava-${dateStamp}.zip`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       window.setTimeout(() => URL.revokeObjectURL(url), 4000);
       setAuthNotice(
         mode === 'full'
-          ? 'Kompletan projekat (sajt + server + priprema za .AAB) je preuzet kao ZIP.'
-          : 'Gotov sajt za objavljivanje je preuzet (ribolovacki-duh-sajt.zip).'
+          ? `Kompletna arhiva za USB je preuzeta (eurofishhub-arhiva-${dateStamp}.zip) — sadrži ceo izvorni kod, server, Firebase pravila i gotov sajt.`
+          : `Pun paket za objavu / nadogradnju sajta je preuzet (eurofishhub-objava-${dateStamp}.zip) — sa Admin panelom, bazom i svim funkcijama.`
       );
     } catch {
       setAuthNotice('Greška pri preuzimanju ZIP paketa sajta. Pokušaj ponovo.');
@@ -935,11 +1513,77 @@ export default function App() {
       ),
     [user]
   );
-  const isAdmin = isPrimaryAdmin || isDelegatedAdmin;
+  const isAdmin = !isPresentationMode && (isPrimaryAdmin || isDelegatedAdmin);
+  // In Presentation Mode, simulate the exact permissions of the selected demo persona (never leak Super Admin powers into demo personas)
+  const effectiveIsAdmin = isPresentationMode ? false : isAdmin;
+  const moderatorCountries = useMemo(
+    () =>
+      (myModeratorProfile?.countries || [])
+        .map((c) => c.trim().toUpperCase())
+        .filter((c) => c.length >= 2),
+    [myModeratorProfile]
+  );
+  const isModerator = !isPresentationMode && !isAdmin && moderatorCountries.length > 0;
+  const canModeratePanel = isAdmin || isModerator;
+  const canModerateCountry = useCallback(
+    (countryCode?: string) => {
+      if (isAdmin) return true;
+      if (!isModerator) return false;
+      const code = (countryCode || 'RS').trim().toUpperCase();
+      return moderatorCountries.includes(code);
+    },
+    [isAdmin, isModerator, moderatorCountries]
+  );
+
+  const enabledCountryCodes = useMemo(
+    () => normalizeEnabledCountries(appSettings.enabledCountries),
+    [appSettings.enabledCountries]
+  );
+  const enabledCountrySet = useMemo(() => new Set(enabledCountryCodes), [enabledCountryCodes]);
+  const activeLanguageCodes = useMemo(
+    () => getActiveLanguagesForCountries(enabledCountryCodes),
+    [enabledCountryCodes]
+  );
+  const activeLanguageOptions = useMemo(() => {
+    const allowed = new Set(activeLanguageCodes);
+    return LANGUAGES.filter((l) => allowed.has(l.code));
+  }, [activeLanguageCodes]);
+
+  useEffect(() => {
+    if (activeLanguageCodes.length > 0 && !activeLanguageCodes.includes(lang)) {
+      setLang('sr');
+    }
+  }, [activeLanguageCodes, lang, setLang]);
+
+  useEffect(() => {
+    if (enabledCountryCodes.length <= 1) {
+      if (activeAdCountryCode !== enabledCountryCodes[0]) {
+        setActiveAdCountryCode(enabledCountryCodes[0]);
+      }
+    } else if (
+      activeAdCountryCode !== 'ALL' &&
+      !enabledCountrySet.has(activeAdCountryCode.toUpperCase())
+    ) {
+      setActiveAdCountryCode(enabledCountryCodes[0]);
+    }
+  }, [enabledCountryCodes, enabledCountrySet, activeAdCountryCode]);
+
+  const enabledStations = useMemo(() => {
+    if (isPresentationMode) {
+      return stations;
+    }
+    const filtered = stations.filter(
+      (s) =>
+        s.isCustom ||
+        s.id === 'gps_current' ||
+        enabledCountrySet.has((s.countryCode || 'RS').toUpperCase())
+    );
+    return filtered.length > 0 ? filtered : stations;
+  }, [stations, enabledCountrySet, isPresentationMode]);
 
   const activeStation = useMemo(
-    () => stations.find((s) => s.id === activeStationId) || stations[0],
-    [stations, activeStationId]
+    () => enabledStations.find((s) => s.id === activeStationId) || enabledStations[0],
+    [enabledStations, activeStationId]
   );
 
   useEffect(() => {
@@ -952,24 +1596,6 @@ export default function App() {
       setAuthReady(true);
     });
     return unsub;
-  }, []);
-
-  // Complete Email Magic Link sign-in if returning from link
-  useEffect(() => {
-    if (isSignInWithEmailLink(auth, window.location.href)) {
-      const storedEmail = window.localStorage.getItem(MAGIC_LINK_EMAIL_STORAGE_KEY);
-      if (storedEmail) {
-        signInWithEmailLink(auth, storedEmail, window.location.href)
-          .then(() => {
-            window.localStorage.removeItem(MAGIC_LINK_EMAIL_STORAGE_KEY);
-            window.history.replaceState({}, '', window.location.pathname);
-            setAuthNotice(`Uspešna prijava putem linka (${storedEmail}).`);
-          })
-          .catch(() => {
-            setAuthNotice('Link za prijavu je istekao ili je već iskorišćen.');
-          });
-      }
-    }
   }, []);
 
   // Live RHMZ Srbije & European Hydrometeorological Atlas hydrological data sync
@@ -1147,6 +1773,7 @@ export default function App() {
             contactEmail: data.contactEmail ? String(data.contactEmail) : undefined,
             river: String(data.river || ''),
             city: String(data.city || ''),
+            region: data.region ? String(data.region) : undefined,
             countryCode: data.countryCode ? String(data.countryCode) : undefined,
             countryName: data.countryName ? String(data.countryName) : undefined,
             address: data.address ? String(data.address) : undefined,
@@ -1161,6 +1788,7 @@ export default function App() {
             photoDataUrl: data.photoDataUrl ? String(data.photoDataUrl) : undefined,
             videoUrl: data.videoUrl ? String(data.videoUrl) : undefined,
             websiteUrl: data.websiteUrl ? String(data.websiteUrl) : undefined,
+            ...parseShopSponsorExtras(data),
             allowMessages:
               data.allowMessages !== undefined ? Boolean(data.allowMessages) : true,
             isPromoted: Boolean(data.isPromoted),
@@ -1291,6 +1919,7 @@ export default function App() {
             name: String(data.name || ''),
             river: String(data.river || ''),
             city: String(data.city || ''),
+            region: data.region ? String(data.region) : undefined,
             countryCode: data.countryCode ? String(data.countryCode) : undefined,
             email: data.email ? String(data.email) : undefined,
             phone: data.phone ? String(data.phone) : undefined,
@@ -1323,21 +1952,7 @@ export default function App() {
         const items: ClassifiedAd[] = snapshot.docs.map((d) => {
           const data = d.data();
           const createdTs = data.createdAt?.toDate ? (data.createdAt.toDate() as Date) : null;
-          const validCategories: ClassifiedAdCategory[] = [
-            'stapovi',
-            'masinice',
-            'camci_pente',
-            'sonari',
-            'mamci_prihrana',
-            'garderoba_kamp',
-            'ostalo',
-          ];
-          const rawCategory = String(data.category || '');
-          const category: ClassifiedAdCategory = validCategories.includes(
-            rawCategory as ClassifiedAdCategory
-          )
-            ? (rawCategory as ClassifiedAdCategory)
-            : 'ostalo';
+          const category = parseClassifiedCategory(data.category);
           const rawPhotos: string[] = Array.isArray(data.photos)
             ? data.photos
                 .filter((p: unknown): p is string => typeof p === 'string' && p.length > 0)
@@ -1349,8 +1964,9 @@ export default function App() {
             id: d.id,
             ownerId: String(data.ownerId || ''),
             authorName: String(data.authorName || 'Ribolovac'),
-            adType: data.adType === 'kupujem' ? 'kupujem' : 'prodajem',
+            adType: parseClassifiedAdType(data.adType),
             category,
+            ...parseClassifiedExtras(data),
             title: String(data.title || ''),
             description: String(data.description || ''),
             priceRsd: Number(data.priceRsd || 0),
@@ -1360,6 +1976,7 @@ export default function App() {
             hasWhatsApp: Boolean(data.hasWhatsApp),
             countryCode: data.countryCode ? String(data.countryCode) : undefined,
             countryName: data.countryName ? String(data.countryName) : undefined,
+            region: data.region ? String(data.region) : undefined,
             city: data.city ? String(data.city) : undefined,
             photoDataUrl: rawPhotos[0] || (data.photoDataUrl ? String(data.photoDataUrl) : undefined),
             photos: rawPhotos.length > 0 ? rawPhotos : undefined,
@@ -1412,16 +2029,58 @@ export default function App() {
             name: String(data.name || ''),
             countryCode: data.countryCode ? String(data.countryCode) : undefined,
             countryName: data.countryName ? String(data.countryName) : undefined,
+            region: data.region ? String(data.region) : undefined,
             city: String(data.city || ''),
             fishSpecies: String(data.fishSpecies || ''),
             dailyTicketPrice: Number(data.dailyTicketPrice || 0),
             currency: data.currency === 'EUR' ? 'EUR' : 'RSD',
             rulesAndConditions: String(data.rulesAndConditions || ''),
             facilities: data.facilities ? String(data.facilities) : undefined,
+            amenities: Array.isArray(data.amenities)
+              ? (data.amenities.filter((x): x is CommercialWaterAmenity => typeof x === 'string') as CommercialWaterAmenity[])
+              : undefined,
+            fishingRegime:
+              data.fishingRegime === 'uhvati_i_pusti' ||
+              data.fishingRegime === 'otkup_nosenje' ||
+              data.fishingRegime === 'kombinovano'
+                ? (data.fishingRegime as CommercialWaterRegime)
+                : undefined,
+            hostTips: data.hostTips ? String(data.hostTips) : undefined,
+            pegCount: typeof data.pegCount === 'number' ? data.pegCount : undefined,
+            maxRods: typeof data.maxRods === 'number' ? data.maxRods : undefined,
+            lakeRecord: data.lakeRecord ? String(data.lakeRecord) : undefined,
+            mandatoryGear: data.mandatoryGear ? String(data.mandatoryGear) : undefined,
+            reservationRequired:
+              typeof data.reservationRequired === 'boolean' ? data.reservationRequired : undefined,
             phone: String(data.phone || ''),
             lat: typeof data.lat === 'number' ? data.lat : undefined,
             lng: typeof data.lng === 'number' ? data.lng : undefined,
             photoDataUrl: data.photoDataUrl ? String(data.photoDataUrl) : undefined,
+            rulesAccepted: typeof data.rulesAccepted === 'boolean' ? data.rulesAccepted : undefined,
+            legalDeclarationAccepted:
+              typeof data.legalDeclarationAccepted === 'boolean'
+                ? data.legalDeclarationAccepted
+                : undefined,
+            legalDeclarationAtIso: data.legalDeclarationAt?.toDate
+              ? (data.legalDeclarationAt.toDate() as Date).toISOString()
+              : undefined,
+            legalDisclaimerVersion: data.legalDisclaimerVersion
+              ? String(data.legalDisclaimerVersion)
+              : undefined,
+            promoBannerRequested: Boolean(data.promoBannerRequested),
+            promoBannerActive: Boolean(data.promoBannerActive),
+            promoBannerTagline: data.promoBannerTagline
+              ? String(data.promoBannerTagline)
+              : undefined,
+            promoBannerDurationDays:
+              typeof data.promoBannerDurationDays === 'number'
+                ? data.promoBannerDurationDays
+                : undefined,
+            promoBannerExpiresAtIso: data.promoBannerExpiresAt?.toDate
+              ? (data.promoBannerExpiresAt.toDate() as Date).toISOString()
+              : undefined,
+            promoBannerClicks:
+              typeof data.promoBannerClicks === 'number' ? data.promoBannerClicks : 0,
             isActive: Boolean(data.isActive),
             createdAtIso: createdTs ? createdTs.toISOString() : undefined,
             createdAtLabel: createdTs
@@ -1435,6 +2094,49 @@ export default function App() {
         setCloudWaters(items);
       },
       (error) => handleFirestoreError(error, OperationType.LIST, 'commercial_waters')
+    );
+
+    const waterCamerasQuery = query(
+      collection(db, 'water_cameras'),
+      where('approvalStatus', '==', 'approved'),
+      where('isPublic', '==', true)
+    );
+    const unsubWaterCameras = onSnapshot(
+      waterCamerasQuery,
+      (snapshot) => {
+        const items: WaterCamera[] = snapshot.docs.map((d) => {
+          const data = d.data();
+          const createdTs = data.createdAt?.toDate ? (data.createdAt.toDate() as Date) : null;
+          return {
+            id: d.id,
+            ownerId: String(data.ownerId || ''),
+            authorName: String(data.authorName || 'Revir'),
+            waterId: data.waterId ? String(data.waterId) : undefined,
+            waterName: String(data.waterName || ''),
+            countryCode: data.countryCode ? String(data.countryCode) : 'RS',
+            city: data.city ? String(data.city) : undefined,
+            cameraLabel: String(data.cameraLabel || ''),
+            streamMode: (data.streamMode as PublicCameraStreamMode) || 'youtube_live',
+            streamUrl: String(data.streamUrl || ''),
+            refreshSec: typeof data.refreshSec === 'number' ? data.refreshSec : undefined,
+            notes: data.notes ? String(data.notes) : undefined,
+            lat: typeof data.lat === 'number' ? data.lat : undefined,
+            lng: typeof data.lng === 'number' ? data.lng : undefined,
+            showOnMap: data.showOnMap !== false,
+            approvalStatus:
+              data.approvalStatus === 'rejected'
+                ? 'rejected'
+                : data.approvalStatus === 'pending'
+                  ? 'pending'
+                  : 'approved',
+            isPublic: data.isPublic !== false,
+            publicViewDeclarationAccepted: data.publicViewDeclarationAccepted === true,
+            createdAtIso: createdTs ? createdTs.toISOString() : undefined,
+          };
+        });
+        setPublicWaterCameras(items);
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, 'water_cameras')
     );
 
     const parseCompEventKind = (raw: unknown): CompetitionEventKind =>
@@ -1475,11 +2177,13 @@ export default function App() {
             waterName: String(data.waterName || ''),
             countryCode: data.countryCode ? String(data.countryCode) : undefined,
             countryName: data.countryName ? String(data.countryName) : undefined,
+            region: data.region ? String(data.region) : undefined,
             city: String(data.city || ''),
             ...(typeof data.lat === 'number' ? { lat: data.lat } : {}),
             ...(typeof data.lng === 'number' ? { lng: data.lng } : {}),
             showOnMap: typeof data.showOnMap === 'boolean' ? data.showOnMap : true,
             eventDate: String(data.eventDate || ''),
+            gatheringTime: data.gatheringTime ? String(data.gatheringTime) : undefined,
             startTime: data.startTime ? String(data.startTime) : undefined,
             durationPreset:
               data.durationPreset === 'jednodnevno' ||
@@ -1513,6 +2217,8 @@ export default function App() {
               ? String(data.eventSponsorLogoUrl)
               : undefined,
             eventSponsorUrl: data.eventSponsorUrl ? String(data.eventSponsorUrl) : undefined,
+            competitionSponsors: parseCompetitionSponsors(data.competitionSponsors),
+            liveStreamLinks: parseCompetitionLiveLinks(data.liveStreamLinks),
             listingTier: parseCompTier(data.listingTier),
             phone: String(data.phone || ''),
             photoDataUrl: data.photoDataUrl ? String(data.photoDataUrl) : undefined,
@@ -1530,6 +2236,7 @@ export default function App() {
               : undefined,
             legalDeclarationAccepted: Boolean(data.legalDeclarationAccepted),
             legalDeclarationAtIso: legalTs ? legalTs.toISOString() : undefined,
+            supporterBadge: data.supporterBadge === true,
             approvalStatus: (data.approvalStatus as ApprovalStatus) || 'approved',
             isActive: Boolean(data.isActive),
             createdAtIso: createdTs ? createdTs.toISOString() : undefined,
@@ -1662,6 +2369,7 @@ export default function App() {
             name: String(data.name || ''),
             acronym: data.acronym ? String(data.acronym) : undefined,
             countryCode: String(data.countryCode || 'RS'),
+            region: data.region ? String(data.region) : undefined,
             city: String(data.city || ''),
             address: String(data.address || ''),
             representativeName: String(data.representativeName || ''),
@@ -1705,6 +2413,7 @@ export default function App() {
             contactPerson: String(data.contactPerson || ''),
             waterName: String(data.waterName || ''),
             countryCode: String(data.countryCode || 'RS'),
+            region: data.region ? String(data.region) : undefined,
             city: String(data.city || ''),
             address: String(data.address || ''),
             registrationNumber: data.registrationNumber
@@ -1745,6 +2454,8 @@ export default function App() {
             countryCode: data.countryCode ? String(data.countryCode) : undefined,
             assocName: data.assocName ? String(data.assocName) : undefined,
             note: data.note ? String(data.note) : undefined,
+            lat: typeof data.lat === 'number' && Number.isFinite(data.lat) ? data.lat : undefined,
+            lng: typeof data.lng === 'number' && Number.isFinite(data.lng) ? data.lng : undefined,
             updatedAtIso: updTs ? updTs.toISOString() : undefined,
             expiresAtIso: expTs ? expTs.toISOString() : undefined,
           };
@@ -1824,6 +2535,7 @@ export default function App() {
       unsubAssoc();
       unsubAds();
       unsubWaters();
+      unsubWaterCameras();
       unsubCompetitions();
       unsubCompInvitations();
       unsubSos();
@@ -1834,6 +2546,54 @@ export default function App() {
       unsubForumPosts();
     };
   }, [locale]);
+
+  // Targeted official announcements bar in Forum & Chat
+  useEffect(() => {
+    const annQuery = isAdmin
+      ? collection(db, 'chat_announcements')
+      : query(collection(db, 'chat_announcements'), where('isActive', '==', true));
+    const validAudiences = new Set<ChatAnnouncementAudience>([
+      'all',
+      'members',
+      'associations',
+      'organizers',
+      'sponsors',
+      'wardens',
+    ]);
+    const unsub = onSnapshot(
+      annQuery,
+      (snap) => {
+        const items: ChatAnnouncement[] = snap.docs.map((d) => {
+          const data = d.data();
+          const createdTs = data.createdAt?.toDate ? (data.createdAt.toDate() as Date) : null;
+          const updatedTs = data.updatedAt?.toDate ? (data.updatedAt.toDate() as Date) : null;
+          const rawAudiences: ChatAnnouncementAudience[] = Array.isArray(data.audiences)
+            ? data.audiences.filter((a: unknown): a is ChatAnnouncementAudience =>
+                typeof a === 'string' && validAudiences.has(a as ChatAnnouncementAudience)
+              )
+            : [];
+          const sev: ChatAnnouncementSeverity =
+            data.severity === 'urgent' || data.severity === 'important' ? data.severity : 'info';
+          return {
+            id: d.id,
+            title: String(data.title || ''),
+            body: String(data.body || ''),
+            countryCode: String(data.countryCode || 'ALL').toUpperCase(),
+            audiences: rawAudiences.length > 0 ? rawAudiences : ['all'],
+            severity: sev,
+            isActive: Boolean(data.isActive),
+            authorEmail: String(data.authorEmail || ''),
+            createdAtIso: createdTs ? createdTs.toISOString() : undefined,
+            updatedAtIso: updatedTs ? updatedTs.toISOString() : undefined,
+          };
+        });
+        items.sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
+        setChatAnnouncements(items);
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, 'chat_announcements')
+    );
+    return () => unsub();
+  }, [isAdmin]);
 
   // Foreign partner banners & Google AdSense slots listener
   useEffect(() => {
@@ -1847,6 +2607,7 @@ export default function App() {
           const data = d.data();
           const placement: SponsorBannerPlacement =
             data.placement === 'commercial_waters' ? 'commercial_waters' : 'global';
+          const expTs = data.expiresAt as Timestamp | undefined;
           return {
             id: d.id,
             brandName: String(data.brandName || ''),
@@ -1866,6 +2627,13 @@ export default function App() {
             lng: typeof data.lng === 'number' ? data.lng : undefined,
             showOnMap: typeof data.showOnMap === 'boolean' ? data.showOnMap : undefined,
             isActive: Boolean(data.isActive),
+            expiresAtIso:
+              (data.expiresAtIso ? String(data.expiresAtIso) : undefined) ||
+              (expTs?.toDate ? expTs.toDate().toISOString() : undefined),
+            expiresAtMs: expTs?.toMillis ? expTs.toMillis() : undefined,
+            impressionsCount: typeof data.impressionsCount === 'number' ? data.impressionsCount : 0,
+            clicksCount: typeof data.clicksCount === 'number' ? data.clicksCount : 0,
+            sourceCollection: 'sponsor_banners',
             createdBy: String(data.createdBy || ''),
           };
         });
@@ -1876,24 +2644,31 @@ export default function App() {
     return unsubBanners;
   }, [isAdmin]);
 
-  // Primary vs Delegated Admin Role Listener (admin_roles/{email})
+  // Primary vs Delegated Admin, Country Moderator & Staff Invites Listeners
   useEffect(() => {
     if (!authReady || !user || !user.email) {
       setDelegatedAdmins([]);
       setIsDelegatedAdmin(false);
+      setCountryModerators([]);
+      setMyModeratorProfile(null);
+      setStaffInvites([]);
       return;
     }
     const emailLower = user.email.trim().toLowerCase();
     const isVerified = Boolean(
-      user.emailVerified || user.providerData.some((p) => p.providerId === 'facebook.com')
+      isAdmin || user.emailVerified
     );
     if (!isVerified) {
       setDelegatedAdmins([]);
       setIsDelegatedAdmin(false);
+      setCountryModerators([]);
+      setMyModeratorProfile(null);
+      setStaffInvites([]);
       return;
     }
     if (isPrimaryAdmin) {
       setIsDelegatedAdmin(false);
+      setMyModeratorProfile(null);
       const unsubRoles = onSnapshot(
         collection(db, 'admin_roles'),
         (snapshot) => {
@@ -1904,6 +2679,7 @@ export default function App() {
               email: String(data.email || d.id),
               grantedBy: String(data.grantedBy || ''),
               note: data.note ? String(data.note) : undefined,
+              inviteCode: data.inviteCode ? String(data.inviteCode) : undefined,
               createdAtIso: createdTs ? createdTs.toISOString() : undefined,
             };
           });
@@ -1911,10 +2687,69 @@ export default function App() {
         },
         (error) => handleFirestoreError(error, OperationType.LIST, 'admin_roles')
       );
-      return unsubRoles;
+      const unsubMods = onSnapshot(
+        collection(db, 'moderator_roles'),
+        (snapshot) => {
+          const items: CountryModeratorEntry[] = snapshot.docs.map((d) => {
+            const data = d.data();
+            const createdTs = data.createdAt?.toDate ? (data.createdAt.toDate() as Date) : null;
+            return {
+              email: String(data.email || d.id),
+              countries: Array.isArray(data.countries)
+                ? data.countries.map((c: unknown) => String(c).toUpperCase())
+                : [],
+              grantedBy: String(data.grantedBy || ''),
+              note: data.note ? String(data.note) : undefined,
+              inviteCode: data.inviteCode ? String(data.inviteCode) : undefined,
+              createdAtIso: createdTs ? createdTs.toISOString() : undefined,
+            };
+          });
+          setCountryModerators(items);
+        },
+        (error) => handleFirestoreError(error, OperationType.LIST, 'moderator_roles')
+      );
+      const unsubInvites = onSnapshot(
+        collection(db, 'staff_invites'),
+        (snapshot) => {
+          const items: StaffInviteEntry[] = snapshot.docs.map((d) => {
+            const data = d.data();
+            const createdTs = data.createdAt?.toDate ? (data.createdAt.toDate() as Date) : null;
+            const usedTs = data.usedAt?.toDate ? (data.usedAt.toDate() as Date) : null;
+            return {
+              code: String(data.code || d.id),
+              email: String(data.email || ''),
+              role: data.role === 'admin' ? 'admin' : 'moderator',
+              countries: Array.isArray(data.countries)
+                ? data.countries.map((c: unknown) => String(c).toUpperCase())
+                : [],
+              status:
+                data.status === 'used'
+                  ? 'used'
+                  : data.status === 'revoked'
+                    ? 'revoked'
+                    : 'pending',
+              grantedBy: String(data.grantedBy || ''),
+              note: data.note ? String(data.note) : undefined,
+              createdAtIso: createdTs ? createdTs.toISOString() : undefined,
+              usedAtIso: usedTs ? usedTs.toISOString() : undefined,
+              usedByUid: data.usedByUid ? String(data.usedByUid) : undefined,
+            };
+          });
+          items.sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
+          setStaffInvites(items);
+        },
+        (error) => handleFirestoreError(error, OperationType.LIST, 'staff_invites')
+      );
+      return () => {
+        unsubRoles();
+        unsubMods();
+        unsubInvites();
+      };
     }
 
     setDelegatedAdmins([]);
+    setCountryModerators([]);
+    setStaffInvites([]);
     const unsubMyRole = onSnapshot(
       doc(db, 'admin_roles', emailLower),
       (snap) => {
@@ -1924,20 +2759,49 @@ export default function App() {
         setIsDelegatedAdmin(false);
       }
     );
-    return unsubMyRole;
+    const unsubMyMod = onSnapshot(
+      doc(db, 'moderator_roles', emailLower),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data();
+          setMyModeratorProfile({
+            email: String(data.email || snap.id),
+            countries: Array.isArray(data.countries)
+              ? data.countries.map((c: unknown) => String(c).toUpperCase())
+              : [],
+            grantedBy: String(data.grantedBy || ''),
+            note: data.note ? String(data.note) : undefined,
+            inviteCode: data.inviteCode ? String(data.inviteCode) : undefined,
+          });
+        } else {
+          setMyModeratorProfile(null);
+        }
+      },
+      () => {
+        setMyModeratorProfile(null);
+      }
+    );
+    return () => {
+      unsubMyRole();
+      unsubMyMod();
+    };
   }, [authReady, user, isPrimaryAdmin]);
 
-  // Super Admin listeners for all competitions, tackle shops and fish warden / association president registrations
+  // Admin & Country Moderator listeners for competitions, sponsors, wardens, reports & organizations
   useEffect(() => {
-    if (!authReady || !isAdmin) {
+    if (!authReady || !canModeratePanel) {
       setAdminCloudCompetitions([]);
       setAdminCloudShops([]);
       setAdminWardenProfiles([]);
       setAdminClassifiedReports([]);
       setAdminShopReports([]);
       setAdminCompetitionReports([]);
+      setAdminWaterReports([]);
       setAdminArchivedClassifieds([]);
+      setAdminCloudWaterCameras([]);
       setAdminAiModerationLogs([]);
+      setSecurityBans([]);
+      setSecurityAuditLogs([]);
       return;
     }
 
@@ -1968,6 +2832,7 @@ export default function App() {
             photoDataUrl: data.photoDataUrl ? String(data.photoDataUrl) : undefined,
             videoUrl: data.videoUrl ? String(data.videoUrl) : undefined,
             websiteUrl: data.websiteUrl ? String(data.websiteUrl) : undefined,
+            ...parseShopSponsorExtras(data),
             allowMessages:
               data.allowMessages !== undefined ? Boolean(data.allowMessages) : true,
             isPromoted: Boolean(data.isPromoted),
@@ -2042,6 +2907,7 @@ export default function App() {
             ...(typeof data.lng === 'number' ? { lng: data.lng } : {}),
             showOnMap: typeof data.showOnMap === 'boolean' ? data.showOnMap : true,
             eventDate: String(data.eventDate || ''),
+            gatheringTime: data.gatheringTime ? String(data.gatheringTime) : undefined,
             startTime: data.startTime ? String(data.startTime) : undefined,
             durationPreset:
               data.durationPreset === 'jednodnevno' ||
@@ -2075,6 +2941,8 @@ export default function App() {
               ? String(data.eventSponsorLogoUrl)
               : undefined,
             eventSponsorUrl: data.eventSponsorUrl ? String(data.eventSponsorUrl) : undefined,
+            competitionSponsors: parseCompetitionSponsors(data.competitionSponsors),
+            liveStreamLinks: parseCompetitionLiveLinks(data.liveStreamLinks),
             listingTier:
               data.listingTier === 'paid_featured' ||
               data.listingTier === 'paid_standard' ||
@@ -2097,6 +2965,7 @@ export default function App() {
               : undefined,
             legalDeclarationAccepted: Boolean(data.legalDeclarationAccepted),
             legalDeclarationAtIso: legalTs ? legalTs.toISOString() : undefined,
+            supporterBadge: data.supporterBadge === true,
             approvalStatus: data.approvalStatus
               ? (data.approvalStatus as ApprovalStatus)
               : 'pending',
@@ -2188,21 +3057,7 @@ export default function App() {
         const items: ClassifiedAd[] = snapshot.docs.map((d) => {
           const data = d.data();
           const createdTs = data.createdAt?.toDate ? (data.createdAt.toDate() as Date) : null;
-          const validCategories: ClassifiedAdCategory[] = [
-            'stapovi',
-            'masinice',
-            'camci_pente',
-            'sonari',
-            'mamci_prihrana',
-            'garderoba_kamp',
-            'ostalo',
-          ];
-          const rawCategory = String(data.category || '');
-          const category: ClassifiedAdCategory = validCategories.includes(
-            rawCategory as ClassifiedAdCategory
-          )
-            ? (rawCategory as ClassifiedAdCategory)
-            : 'ostalo';
+          const category = parseClassifiedCategory(data.category);
           const rawPhotos: string[] = Array.isArray(data.photos)
             ? data.photos
                 .filter((p: unknown): p is string => typeof p === 'string' && p.length > 0)
@@ -2214,8 +3069,9 @@ export default function App() {
             id: d.id,
             ownerId: String(data.ownerId || ''),
             authorName: String(data.authorName || 'Ribolovac'),
-            adType: data.adType === 'kupujem' ? 'kupujem' : 'prodajem',
+            adType: parseClassifiedAdType(data.adType),
             category,
+            ...parseClassifiedExtras(data),
             title: String(data.title || ''),
             description: String(data.description || ''),
             priceRsd: Number(data.priceRsd || 0),
@@ -2315,6 +3171,35 @@ export default function App() {
       (error) => handleFirestoreError(error, OperationType.LIST, 'competition_reports')
     );
 
+    const unsubAdminWaterReports = onSnapshot(
+      collection(db, 'commercial_water_reports'),
+      (snapshot) => {
+        const items: CommercialWaterReport[] = snapshot.docs.map((d) => {
+          const data = d.data();
+          const createdTs = data.createdAt?.toDate ? (data.createdAt.toDate() as Date) : null;
+          return {
+            id: d.id,
+            waterId: String(data.waterId || ''),
+            waterName: String(data.waterName || ''),
+            waterOwnerId: String(data.waterOwnerId || ''),
+            reporterId: String(data.reporterId || ''),
+            reporterName: String(data.reporterName || 'Ribolovac'),
+            reason: (data.reason as CommercialWaterReportReason) || 'netacni_podaci',
+            details: data.details ? String(data.details) : undefined,
+            status:
+              data.status === 'resolved'
+                ? 'resolved'
+                : data.status === 'dismissed'
+                  ? 'dismissed'
+                  : 'open',
+            createdAtIso: createdTs ? createdTs.toISOString() : undefined,
+          };
+        });
+        setAdminWaterReports(items);
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, 'commercial_water_reports')
+    );
+
     const unsubAdminFederations = onSnapshot(
       collection(db, 'national_federations'),
       (snapshot) => {
@@ -2330,6 +3215,7 @@ export default function App() {
             name: String(data.name || ''),
             acronym: data.acronym ? String(data.acronym) : undefined,
             countryCode: String(data.countryCode || 'RS'),
+            region: data.region ? String(data.region) : undefined,
             city: String(data.city || ''),
             address: String(data.address || ''),
             representativeName: String(data.representativeName || ''),
@@ -2372,6 +3258,7 @@ export default function App() {
             contactPerson: String(data.contactPerson || ''),
             waterName: String(data.waterName || ''),
             countryCode: String(data.countryCode || 'RS'),
+            region: data.region ? String(data.region) : undefined,
             city: String(data.city || ''),
             address: String(data.address || ''),
             registrationNumber: data.registrationNumber
@@ -2397,27 +3284,126 @@ export default function App() {
       (error) => handleFirestoreError(error, OperationType.LIST, 'commercial_organizers')
     );
 
-    const unsubAdminAiLogs = onSnapshot(
-      collection(db, 'ai_moderation_logs'),
+    const unsubAdminAiLogs = isAdmin
+      ? onSnapshot(
+          collection(db, 'ai_moderation_logs'),
+          (snapshot) => {
+            const items: AiModerationLog[] = snapshot.docs.map((d) => {
+              const data = d.data();
+              const createdTs = data.createdAt?.toDate ? (data.createdAt.toDate() as Date) : null;
+              return {
+                id: d.id,
+                userId: String(data.userId || ''),
+                userName: String(data.userName || 'Ribolovac'),
+                room: (data.room as AiModerationLog['room']) || 'opsta_soba',
+                category: (data.category as Exclude<AiModerationCategory, 'ok'>) || 'spam',
+                reason: String(data.reason || ''),
+                excerpt: String(data.excerpt || ''),
+                createdAtIso: createdTs ? createdTs.toISOString() : undefined,
+              };
+            });
+            items.sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
+            setAdminAiModerationLogs(items);
+          },
+          (error) => handleFirestoreError(error, OperationType.LIST, 'ai_moderation_logs')
+        )
+      : () => {
+          setAdminAiModerationLogs([]);
+        };
+
+    const unsubSecurityBans = isAdmin
+      ? onSnapshot(
+          collection(db, 'security_bans'),
+          (snapshot) => {
+            const items: SecurityBanRecord[] = snapshot.docs.map((d) => {
+              const data = d.data();
+              const createdTs = data.createdAt?.toDate ? (data.createdAt.toDate() as Date) : null;
+              const updatedTs = data.updatedAt?.toDate ? (data.updatedAt.toDate() as Date) : null;
+              return {
+                id: d.id,
+                targetType: (data.targetType as SecurityBanTargetType) || 'email',
+                targetValue: String(data.targetValue || ''),
+                targetHash: String(data.targetHash || ''),
+                durationMode: (data.durationMode as SecurityBanDuration) || '7d',
+                expiresAtIso: data.expiresAtIso ? String(data.expiresAtIso) : undefined,
+                reason: String(data.reason || ''),
+                active: Boolean(data.active),
+                createdBy: String(data.createdBy || ''),
+                createdAtIso: createdTs ? createdTs.toISOString() : undefined,
+                updatedAtIso: updatedTs ? updatedTs.toISOString() : undefined,
+              };
+            });
+            items.sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
+            setSecurityBans(items);
+          },
+          (error) => handleFirestoreError(error, OperationType.LIST, 'security_bans')
+        )
+      : () => {
+          setSecurityBans([]);
+        };
+
+    const unsubSecurityAuditLogs = isAdmin
+      ? onSnapshot(
+          collection(db, 'security_audit_logs'),
+          (snapshot) => {
+            const items: SecurityAuditLogEntry[] = snapshot.docs.map((d) => {
+              const data = d.data();
+              const createdTs = data.createdAt?.toDate ? (data.createdAt.toDate() as Date) : null;
+              return {
+                id: d.id,
+                action: String(data.action || ''),
+                target: String(data.target || ''),
+                details: data.details ? String(data.details) : '',
+                actorEmail: String(data.actorEmail || ''),
+                actorUid: String(data.actorUid || ''),
+                createdAtIso: createdTs ? createdTs.toISOString() : undefined,
+              };
+            });
+            items.sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
+            setSecurityAuditLogs(items.slice(0, 120));
+          },
+          (error) => handleFirestoreError(error, OperationType.LIST, 'security_audit_logs')
+        )
+      : () => {
+          setSecurityAuditLogs([]);
+        };
+
+    const unsubAdminWaterCameras = onSnapshot(
+      collection(db, 'water_cameras'),
       (snapshot) => {
-        const items: AiModerationLog[] = snapshot.docs.map((d) => {
+        const items: WaterCamera[] = snapshot.docs.map((d) => {
           const data = d.data();
           const createdTs = data.createdAt?.toDate ? (data.createdAt.toDate() as Date) : null;
           return {
             id: d.id,
-            userId: String(data.userId || ''),
-            userName: String(data.userName || 'Ribolovac'),
-            room: (data.room as AiModerationLog['room']) || 'opsta_soba',
-            category: (data.category as Exclude<AiModerationCategory, 'ok'>) || 'spam',
-            reason: String(data.reason || ''),
-            excerpt: String(data.excerpt || ''),
+            ownerId: String(data.ownerId || ''),
+            authorName: String(data.authorName || 'Revir'),
+            waterId: data.waterId ? String(data.waterId) : undefined,
+            waterName: String(data.waterName || ''),
+            countryCode: data.countryCode ? String(data.countryCode) : 'RS',
+            city: data.city ? String(data.city) : undefined,
+            cameraLabel: String(data.cameraLabel || ''),
+            streamMode: (data.streamMode as PublicCameraStreamMode) || 'youtube_live',
+            streamUrl: String(data.streamUrl || ''),
+            refreshSec: typeof data.refreshSec === 'number' ? data.refreshSec : undefined,
+            notes: data.notes ? String(data.notes) : undefined,
+            lat: typeof data.lat === 'number' ? data.lat : undefined,
+            lng: typeof data.lng === 'number' ? data.lng : undefined,
+            showOnMap: data.showOnMap !== false,
+            approvalStatus:
+              data.approvalStatus === 'approved'
+                ? 'approved'
+                : data.approvalStatus === 'rejected'
+                  ? 'rejected'
+                  : 'pending',
+            isPublic: data.isPublic !== false,
+            publicViewDeclarationAccepted: data.publicViewDeclarationAccepted === true,
             createdAtIso: createdTs ? createdTs.toISOString() : undefined,
           };
         });
-        items.sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
-        setAdminAiModerationLogs(items);
+        setAdminCloudWaterCameras(items);
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, 'ai_moderation_logs')
+      (error) => handleFirestoreError(error, OperationType.LIST, 'water_cameras')
     );
 
     return () => {
@@ -2427,12 +3413,62 @@ export default function App() {
       unsubAdminReports();
       unsubAdminShopReports();
       unsubAdminCompReports();
+      unsubAdminWaterReports();
       unsubAdminArchivedAds();
       unsubAdminFederations();
       unsubAdminOrganizers();
       unsubAdminAiLogs();
+      unsubSecurityBans();
+      unsubSecurityAuditLogs();
+      unsubAdminWaterCameras();
     };
-  }, [authReady, isAdmin, locale]);
+  }, [authReady, canModeratePanel, isAdmin, locale]);
+
+  // Zero-PII Ban Lock check (Device ID for guests + UID/Email for signed-in users; admin is always immune)
+  useEffect(() => {
+    if (!authReady) return;
+    if (isAdmin) {
+      setActiveClientBan(null);
+      return;
+    }
+    let cancelled = false;
+    const verifyLocks = async () => {
+      try {
+        const deviceId = getOrCreateDeviceId();
+        const candidatePromises: Promise<string>[] = [buildBanLockDocId('device', deviceId)];
+        if (user?.uid) candidatePromises.push(buildBanLockDocId('uid', user.uid));
+        if (user?.email) candidatePromises.push(buildBanLockDocId('email', user.email));
+        const lockIds = await Promise.all(candidatePromises);
+        const snaps = await Promise.all(
+          lockIds.map((id) => getDoc(doc(db, 'security_ban_locks', id)).catch(() => null))
+        );
+        if (cancelled) return;
+        for (const snap of snaps) {
+          if (snap && snap.exists()) {
+            const data = snap.data();
+            const lock: SecurityBanLock = {
+              id: snap.id,
+              targetType: (data.targetType as SecurityBanTargetType) || 'device',
+              durationMode: (data.durationMode as SecurityBanDuration) || '7d',
+              expiresAtIso: data.expiresAtIso ? String(data.expiresAtIso) : undefined,
+              active: Boolean(data.active),
+            };
+            if (isBanCurrentlyActive(lock)) {
+              setActiveClientBan(lock);
+              return;
+            }
+          }
+        }
+        setActiveClientBan(null);
+      } catch {
+        // Fail open on transient offline reads
+      }
+    };
+    void verifyLocks();
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, isAdmin, user?.uid, user?.email]);
 
   // Firestore real-time listeners + profile sync + guest-to-cloud migration
   useEffect(() => {
@@ -2449,6 +3485,10 @@ export default function App() {
       setMyCloudShops([]);
       setMyCloudClassifieds([]);
       setMyCloudWaters([]);
+      setMySentWaterReservations([]);
+      setIncomingWaterReservations([]);
+      setMySentWaterFeedback([]);
+      setIncomingWaterFeedback([]);
       setMyCloudCompetitions([]);
       setMyTargetCompInvitations([]);
       setCloudRegistrationsByComp({});
@@ -2468,6 +3508,8 @@ export default function App() {
       setWardenPatrolLogs([]);
       setCommercialTeamRecords([]);
       setMyAiModerationLogs([]);
+      setCloudPrivateCameras([]);
+      setMyCloudWaterCameras([]);
       return;
     }
 
@@ -2529,8 +3571,13 @@ export default function App() {
           await setDoc(userRef, {
             ownerId: user.uid,
             displayName: (user.displayName || 'Ribolovac').slice(0, 80),
+            email: (user.email || '').trim().toLowerCase().slice(0, 128),
+            accountRole: 'angler',
+            approvalStatus: 'active',
+            trialEndsAt: Timestamp.fromMillis(Date.now() + 30 * 24 * 60 * 60 * 1000),
             defaultStationId: activeStationId.slice(0, 64),
             preferredLanguage: lang,
+            preferredCountryCode: activeAdCountryCode,
             muteShopOffers: notificationPrefs.muteShopOffers,
             muteWardenAlerts: notificationPrefs.muteWardenAlerts,
             muteAssocAlerts: notificationPrefs.muteAssocAlerts,
@@ -2538,6 +3585,15 @@ export default function App() {
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
+          // Increment public registered members counter (non-blocking)
+          setDoc(
+            doc(db, 'app_settings', 'public_stats'),
+            {
+              registeredMembersCount: increment(1),
+              updatedAt: serverTimestamp(),
+            },
+            { merge: true }
+          ).catch(() => {});
         }
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}`);
@@ -2666,12 +3722,13 @@ export default function App() {
           title: ses.title.slice(0, 120),
           river: ses.river.slice(0, 80),
           startedAt: ses.startedAt,
-          durationHours: ses.durationHours,
+          durationHours: Math.min(720, Math.max(0, Number(ses.durationHours || 0))),
           catchesCount: ses.catchesCount,
           totalWeightKg: ses.totalWeightKg,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         };
+        if (ses.endedAt) payload.endedAt = ses.endedAt.slice(0, 40);
         if (ses.baitUsed) payload.baitUsed = ses.baitUsed.slice(0, 120);
         if (ses.gearUsed) payload.gearUsed = ses.gearUsed.slice(0, 120);
         if (ses.species) payload.species = ses.species.slice(0, 80);
@@ -2761,20 +3818,20 @@ export default function App() {
       }
 
       const canWritePublic = Boolean(
-        user.emailVerified || user.providerData.some((p) => p.providerId === 'facebook.com')
+        isAdmin || user.emailVerified
       );
 
       const guestShops = localShops.filter((s) => s.ownerId === 'local');
       if (canWritePublic && guestShops.length > 0) {
         for (const sh of guestShops) {
-          if (!sh.taxId || sh.taxId.trim().length < 4 || !sh.rulesAccepted || !sh.legalDeclarationAccepted) {
+          if (!sh.rulesAccepted || !sh.legalDeclarationAccepted) {
             continue;
           }
           const id = safeId(sh.id, 'shop');
+          const cleanGuestTaxId = (sh.taxId || '').trim().slice(0, 40);
           const payload: Record<string, unknown> = {
             ownerId: user.uid,
             name: sh.name.slice(0, 100),
-            taxId: sh.taxId.trim().slice(0, 40),
             river: (sh.river || '').slice(0, 80),
             city: sh.city.slice(0, 80),
             lat: sh.lat,
@@ -2791,6 +3848,7 @@ export default function App() {
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           };
+          if (cleanGuestTaxId) payload.taxId = cleanGuestTaxId;
           if (sh.contactEmail) payload.contactEmail = sh.contactEmail.slice(0, 120);
           if (sh.countryCode) payload.countryCode = sh.countryCode.slice(0, 8);
           if (sh.countryName) payload.countryName = sh.countryName.slice(0, 80);
@@ -2855,10 +3913,13 @@ export default function App() {
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           };
+          if (ad.brand) payload.brand = ad.brand.trim().slice(0, 60);
+          if (ad.tradePossible) payload.tradePossible = true;
           if (ad.hasViber) payload.hasViber = true;
           if (ad.hasWhatsApp) payload.hasWhatsApp = true;
           if (ad.countryCode) payload.countryCode = ad.countryCode.slice(0, 8);
           if (ad.countryName) payload.countryName = ad.countryName.slice(0, 80);
+          if (ad.region) payload.region = ad.region.trim().slice(0, 80);
           if (ad.city) payload.city = ad.city.slice(0, 80);
           if (normalizedPhotos.length > 0) {
             payload.photos = normalizedPhotos;
@@ -2892,6 +3953,10 @@ export default function App() {
             currency: w.currency === 'EUR' ? 'EUR' : 'RSD',
             rulesAndConditions: w.rulesAndConditions.slice(0, 600),
             phone: w.phone.slice(0, 40),
+            rulesAccepted: true,
+            legalDeclarationAccepted: true,
+            legalDeclarationAt: serverTimestamp(),
+            legalDisclaimerVersion: 'v1',
             isActive: w.isActive,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
@@ -3047,6 +4112,7 @@ export default function App() {
               typeof data.moonIlluminationPct === 'number' ? data.moonIlluminationPct : undefined,
             caughtAt: String(data.caughtAt || new Date().toISOString()),
             sessionId: data.sessionId ? String(data.sessionId) : undefined,
+            hideExactGps: typeof data.hideExactGps === 'boolean' ? data.hideExactGps : undefined,
           };
         });
         setCloudCatches(items);
@@ -3134,12 +4200,14 @@ export default function App() {
             notes: data.notes ? String(data.notes) : undefined,
             setupDate: data.setupDate ? String(data.setupDate) : undefined,
             river: data.river ? String(data.river) : undefined,
+            waterCategory: data.waterCategory ? (String(data.waterCategory) as GearItem['waterCategory']) : undefined,
             rod: data.rod ? String(data.rod) : undefined,
             reel: data.reel ? String(data.reel) : undefined,
             mainLine: data.mainLine ? String(data.mainLine) : undefined,
             leader: data.leader ? String(data.leader) : undefined,
             hook: data.hook ? String(data.hook) : undefined,
             rigSystem: data.rigSystem ? String(data.rigSystem) : undefined,
+            bait: data.bait ? String(data.bait) : undefined,
             changeLog: data.changeLog ? String(data.changeLog) : undefined,
           };
         });
@@ -3166,6 +4234,7 @@ export default function App() {
             title: String(data.title || ''),
             river: String(data.river || ''),
             startedAt: String(data.startedAt || new Date().toISOString()),
+            endedAt: data.endedAt ? String(data.endedAt) : undefined,
             durationHours: Number(data.durationHours || 0),
             baitUsed: data.baitUsed ? String(data.baitUsed) : undefined,
             gearUsed: data.gearUsed ? String(data.gearUsed) : undefined,
@@ -3297,21 +4366,7 @@ export default function App() {
         const items: ClassifiedAd[] = snapshot.docs.map((d) => {
           const data = d.data();
           const createdTs = data.createdAt?.toDate ? (data.createdAt.toDate() as Date) : null;
-          const validCategories: ClassifiedAdCategory[] = [
-            'stapovi',
-            'masinice',
-            'camci_pente',
-            'sonari',
-            'mamci_prihrana',
-            'garderoba_kamp',
-            'ostalo',
-          ];
-          const rawCategory = String(data.category || '');
-          const category: ClassifiedAdCategory = validCategories.includes(
-            rawCategory as ClassifiedAdCategory
-          )
-            ? (rawCategory as ClassifiedAdCategory)
-            : 'ostalo';
+          const category = parseClassifiedCategory(data.category);
           const rawPhotos: string[] = Array.isArray(data.photos)
             ? data.photos
                 .filter((p: unknown): p is string => typeof p === 'string' && p.length > 0)
@@ -3323,8 +4378,9 @@ export default function App() {
             id: d.id,
             ownerId: String(data.ownerId || user.uid),
             authorName: String(data.authorName || 'Ribolovac'),
-            adType: data.adType === 'kupujem' ? 'kupujem' : 'prodajem',
+            adType: parseClassifiedAdType(data.adType),
             category,
+            ...parseClassifiedExtras(data),
             title: String(data.title || ''),
             description: String(data.description || ''),
             priceRsd: Number(data.priceRsd || 0),
@@ -3334,6 +4390,7 @@ export default function App() {
             hasWhatsApp: Boolean(data.hasWhatsApp),
             countryCode: data.countryCode ? String(data.countryCode) : undefined,
             countryName: data.countryName ? String(data.countryName) : undefined,
+            region: data.region ? String(data.region) : undefined,
             city: data.city ? String(data.city) : undefined,
             photoDataUrl: rawPhotos[0] || (data.photoDataUrl ? String(data.photoDataUrl) : undefined),
             photos: rawPhotos.length > 0 ? rawPhotos : undefined,
@@ -3389,16 +4446,58 @@ export default function App() {
             name: String(data.name || ''),
             countryCode: data.countryCode ? String(data.countryCode) : undefined,
             countryName: data.countryName ? String(data.countryName) : undefined,
+            region: data.region ? String(data.region) : undefined,
             city: String(data.city || ''),
             fishSpecies: String(data.fishSpecies || ''),
             dailyTicketPrice: Number(data.dailyTicketPrice || 0),
             currency: data.currency === 'EUR' ? 'EUR' : 'RSD',
             rulesAndConditions: String(data.rulesAndConditions || ''),
             facilities: data.facilities ? String(data.facilities) : undefined,
+            amenities: Array.isArray(data.amenities)
+              ? (data.amenities.filter((x): x is CommercialWaterAmenity => typeof x === 'string') as CommercialWaterAmenity[])
+              : undefined,
+            fishingRegime:
+              data.fishingRegime === 'uhvati_i_pusti' ||
+              data.fishingRegime === 'otkup_nosenje' ||
+              data.fishingRegime === 'kombinovano'
+                ? (data.fishingRegime as CommercialWaterRegime)
+                : undefined,
+            hostTips: data.hostTips ? String(data.hostTips) : undefined,
+            pegCount: typeof data.pegCount === 'number' ? data.pegCount : undefined,
+            maxRods: typeof data.maxRods === 'number' ? data.maxRods : undefined,
+            lakeRecord: data.lakeRecord ? String(data.lakeRecord) : undefined,
+            mandatoryGear: data.mandatoryGear ? String(data.mandatoryGear) : undefined,
+            reservationRequired:
+              typeof data.reservationRequired === 'boolean' ? data.reservationRequired : undefined,
             phone: String(data.phone || ''),
             lat: typeof data.lat === 'number' ? data.lat : undefined,
             lng: typeof data.lng === 'number' ? data.lng : undefined,
             photoDataUrl: data.photoDataUrl ? String(data.photoDataUrl) : undefined,
+            rulesAccepted: typeof data.rulesAccepted === 'boolean' ? data.rulesAccepted : undefined,
+            legalDeclarationAccepted:
+              typeof data.legalDeclarationAccepted === 'boolean'
+                ? data.legalDeclarationAccepted
+                : undefined,
+            legalDeclarationAtIso: data.legalDeclarationAt?.toDate
+              ? (data.legalDeclarationAt.toDate() as Date).toISOString()
+              : undefined,
+            legalDisclaimerVersion: data.legalDisclaimerVersion
+              ? String(data.legalDisclaimerVersion)
+              : undefined,
+            promoBannerRequested: Boolean(data.promoBannerRequested),
+            promoBannerActive: Boolean(data.promoBannerActive),
+            promoBannerTagline: data.promoBannerTagline
+              ? String(data.promoBannerTagline)
+              : undefined,
+            promoBannerDurationDays:
+              typeof data.promoBannerDurationDays === 'number'
+                ? data.promoBannerDurationDays
+                : undefined,
+            promoBannerExpiresAtIso: data.promoBannerExpiresAt?.toDate
+              ? (data.promoBannerExpiresAt.toDate() as Date).toISOString()
+              : undefined,
+            promoBannerClicks:
+              typeof data.promoBannerClicks === 'number' ? data.promoBannerClicks : 0,
             isActive: Boolean(data.isActive),
             createdAtIso: createdTs ? createdTs.toISOString() : undefined,
             createdAtLabel: createdTs
@@ -3412,6 +4511,169 @@ export default function App() {
         setMyCloudWaters(items);
       },
       (error) => handleFirestoreError(error, OperationType.LIST, 'commercial_waters')
+    );
+
+    const mapReservationDoc = (d: { id: string; data: () => Record<string, any> }): CommercialWaterReservation => {
+      const data = d.data();
+      const createdTs = data.createdAt?.toDate ? (data.createdAt.toDate() as Date) : null;
+      return {
+        id: d.id,
+        waterId: String(data.waterId || ''),
+        waterName: String(data.waterName || ''),
+        waterOwnerId: String(data.waterOwnerId || ''),
+        organizerEntityId: data.organizerEntityId ? String(data.organizerEntityId) : undefined,
+        anglerId: String(data.anglerId || ''),
+        anglerName: String(data.anglerName || 'Ribolovac'),
+        anglerPhone: String(data.anglerPhone || ''),
+        arrivalDate: String(data.arrivalDate || ''),
+        duration: (data.duration as CommercialWaterReservationDuration) || 'dnevno',
+        anglersCount: Number(data.anglersCount || 1),
+        preferredPeg: data.preferredPeg ? String(data.preferredPeg) : undefined,
+        requestedExtras: Array.isArray(data.requestedExtras)
+          ? (data.requestedExtras.filter((x: unknown): x is CommercialWaterReservationExtra => typeof x === 'string') as CommercialWaterReservationExtra[])
+          : undefined,
+        note: data.note ? String(data.note) : undefined,
+        legalAccepted: Boolean(data.legalAccepted),
+        status:
+          data.status === 'confirmed' || data.status === 'rejected' || data.status === 'cancelled'
+            ? (data.status as CommercialWaterReservationStatus)
+            : 'pending',
+        hostReply: data.hostReply ? String(data.hostReply) : undefined,
+        createdAtIso: createdTs ? createdTs.toISOString() : undefined,
+        createdAtLabel: createdTs
+          ? createdTs.toLocaleDateString(locale, { day: 'numeric', month: 'short' })
+          : undefined,
+      };
+    };
+
+    const unsubMySentWaterReservations = onSnapshot(
+      query(collection(db, 'commercial_water_reservations'), where('anglerId', '==', user.uid)),
+      (snapshot) => {
+        setMySentWaterReservations(snapshot.docs.map(mapReservationDoc));
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, 'commercial_water_reservations')
+    );
+
+    const unsubIncomingWaterReservations = onSnapshot(
+      query(collection(db, 'commercial_water_reservations'), where('waterOwnerId', '==', user.uid)),
+      (snapshot) => {
+        setIncomingWaterReservations(snapshot.docs.map(mapReservationDoc));
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, 'commercial_water_reservations')
+    );
+
+    const mapFeedbackDoc = (d: { id: string; data: () => Record<string, any> }): CommercialWaterPrivateFeedback => {
+      const data = d.data();
+      const createdTs = data.createdAt?.toDate ? (data.createdAt.toDate() as Date) : null;
+      return {
+        id: d.id,
+        waterId: String(data.waterId || ''),
+        waterName: String(data.waterName || ''),
+        waterOwnerId: String(data.waterOwnerId || ''),
+        senderId: String(data.senderId || ''),
+        senderName: String(data.senderName || 'Ribolovac'),
+        senderPhone: data.senderPhone ? String(data.senderPhone) : undefined,
+        rating: typeof data.rating === 'number' ? data.rating : undefined,
+        message: String(data.message || ''),
+        legalAccepted: Boolean(data.legalAccepted),
+        isReadByOwner: Boolean(data.isReadByOwner),
+        createdAtIso: createdTs ? createdTs.toISOString() : undefined,
+        createdAtLabel: createdTs
+          ? createdTs.toLocaleDateString(locale, { day: 'numeric', month: 'short' })
+          : undefined,
+      };
+    };
+
+    const unsubMySentWaterFeedback = onSnapshot(
+      query(collection(db, 'commercial_water_feedback'), where('senderId', '==', user.uid)),
+      (snapshot) => {
+        setMySentWaterFeedback(snapshot.docs.map(mapFeedbackDoc));
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, 'commercial_water_feedback')
+    );
+
+    const unsubIncomingWaterFeedback = onSnapshot(
+      query(collection(db, 'commercial_water_feedback'), where('waterOwnerId', '==', user.uid)),
+      (snapshot) => {
+        setIncomingWaterFeedback(snapshot.docs.map(mapFeedbackDoc));
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, 'commercial_water_feedback')
+    );
+
+    const myPrivateCamerasPath = `users/${user.uid}/private_cameras`;
+    const unsubPrivateCameras = onSnapshot(
+      collection(db, myPrivateCamerasPath),
+      (snapshot) => {
+        const items: PrivateCamera[] = snapshot.docs.map((d) => {
+          const data = d.data();
+          const createdTs = data.createdAt?.toDate ? (data.createdAt.toDate() as Date) : null;
+          return {
+            id: d.id,
+            ownerId: String(data.ownerId || user.uid),
+            name: String(data.name || ''),
+            locationLabel: data.locationLabel ? String(data.locationLabel) : undefined,
+            appBrand: (data.appBrand as CameraAppBrand) || 'icsee',
+            streamMode: (data.streamMode as CameraStreamMode) || 'app_launch',
+            streamUrl: data.streamUrl ? String(data.streamUrl) : undefined,
+            refreshSec: typeof data.refreshSec === 'number' ? data.refreshSec : undefined,
+            lat: typeof data.lat === 'number' ? data.lat : undefined,
+            lng: typeof data.lng === 'number' ? data.lng : undefined,
+            showOnPrivateMap: Boolean(data.showOnPrivateMap),
+            notes: data.notes ? String(data.notes) : undefined,
+            createdAtIso: createdTs ? createdTs.toISOString() : undefined,
+          };
+        });
+        setCloudPrivateCameras(items);
+        setLocalPrivateCameras(items);
+        try {
+          localStorage.setItem(LOCAL_PRIVATE_CAMERAS_KEY, JSON.stringify(items));
+        } catch {
+          // Ignore quota
+        }
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, myPrivateCamerasPath)
+    );
+
+    const myWaterCamerasQuery = query(
+      collection(db, 'water_cameras'),
+      where('ownerId', '==', user.uid)
+    );
+    const unsubMyWaterCameras = onSnapshot(
+      myWaterCamerasQuery,
+      (snapshot) => {
+        const items: WaterCamera[] = snapshot.docs.map((d) => {
+          const data = d.data();
+          const createdTs = data.createdAt?.toDate ? (data.createdAt.toDate() as Date) : null;
+          return {
+            id: d.id,
+            ownerId: String(data.ownerId || user.uid),
+            authorName: String(data.authorName || 'Revir'),
+            waterId: data.waterId ? String(data.waterId) : undefined,
+            waterName: String(data.waterName || ''),
+            countryCode: data.countryCode ? String(data.countryCode) : 'RS',
+            city: data.city ? String(data.city) : undefined,
+            cameraLabel: String(data.cameraLabel || ''),
+            streamMode: (data.streamMode as PublicCameraStreamMode) || 'youtube_live',
+            streamUrl: String(data.streamUrl || ''),
+            refreshSec: typeof data.refreshSec === 'number' ? data.refreshSec : undefined,
+            notes: data.notes ? String(data.notes) : undefined,
+            lat: typeof data.lat === 'number' ? data.lat : undefined,
+            lng: typeof data.lng === 'number' ? data.lng : undefined,
+            showOnMap: data.showOnMap !== false,
+            approvalStatus:
+              data.approvalStatus === 'approved'
+                ? 'approved'
+                : data.approvalStatus === 'rejected'
+                  ? 'rejected'
+                  : 'pending',
+            isPublic: data.isPublic !== false,
+            publicViewDeclarationAccepted: data.publicViewDeclarationAccepted === true,
+            createdAtIso: createdTs ? createdTs.toISOString() : undefined,
+          };
+        });
+        setMyCloudWaterCameras(items);
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, 'water_cameras')
     );
 
     const myCompetitionsQuery = query(
@@ -3454,11 +4716,13 @@ export default function App() {
             waterName: String(data.waterName || ''),
             countryCode: data.countryCode ? String(data.countryCode) : undefined,
             countryName: data.countryName ? String(data.countryName) : undefined,
+            region: data.region ? String(data.region) : undefined,
             city: String(data.city || ''),
             ...(typeof data.lat === 'number' ? { lat: data.lat } : {}),
             ...(typeof data.lng === 'number' ? { lng: data.lng } : {}),
             showOnMap: typeof data.showOnMap === 'boolean' ? data.showOnMap : true,
             eventDate: String(data.eventDate || ''),
+            gatheringTime: data.gatheringTime ? String(data.gatheringTime) : undefined,
             startTime: data.startTime ? String(data.startTime) : undefined,
             durationPreset:
               data.durationPreset === 'jednodnevno' ||
@@ -3492,6 +4756,8 @@ export default function App() {
               ? String(data.eventSponsorLogoUrl)
               : undefined,
             eventSponsorUrl: data.eventSponsorUrl ? String(data.eventSponsorUrl) : undefined,
+            competitionSponsors: parseCompetitionSponsors(data.competitionSponsors),
+            liveStreamLinks: parseCompetitionLiveLinks(data.liveStreamLinks),
             listingTier:
               data.listingTier === 'paid_featured' ||
               data.listingTier === 'paid_standard' ||
@@ -3514,6 +4780,7 @@ export default function App() {
               : undefined,
             legalDeclarationAccepted: Boolean(data.legalDeclarationAccepted),
             legalDeclarationAtIso: legalTs ? legalTs.toISOString() : undefined,
+            supporterBadge: data.supporterBadge === true,
             approvalStatus: data.approvalStatus
               ? (data.approvalStatus as ApprovalStatus)
               : 'pending',
@@ -3711,6 +4978,7 @@ export default function App() {
             photoDataUrl: data.photoDataUrl ? String(data.photoDataUrl) : undefined,
             videoUrl: data.videoUrl ? String(data.videoUrl) : undefined,
             websiteUrl: data.websiteUrl ? String(data.websiteUrl) : undefined,
+            ...parseShopSponsorExtras(data),
             allowMessages:
               data.allowMessages !== undefined ? Boolean(data.allowMessages) : true,
             isPromoted: Boolean(data.isPromoted),
@@ -3763,6 +5031,7 @@ export default function App() {
             name: String(data.name || ''),
             acronym: data.acronym ? String(data.acronym) : undefined,
             countryCode: String(data.countryCode || 'RS'),
+            region: data.region ? String(data.region) : undefined,
             city: String(data.city || ''),
             address: String(data.address || ''),
             representativeName: String(data.representativeName || ''),
@@ -3809,6 +5078,7 @@ export default function App() {
             contactPerson: String(data.contactPerson || ''),
             waterName: String(data.waterName || ''),
             countryCode: String(data.countryCode || 'RS'),
+            region: data.region ? String(data.region) : undefined,
             city: String(data.city || ''),
             address: String(data.address || ''),
             registrationNumber: data.registrationNumber
@@ -3840,12 +5110,16 @@ export default function App() {
       (snap) => {
         if (!snap.exists()) {
           setMyWaterPresence(null);
+          try {
+            localStorage.removeItem(LOCAL_WATER_PRESENCE_KEY);
+          } catch {
+            // ignore
+          }
           return;
         }
         const data = snap.data();
         const updTs = data.updatedAt?.toDate ? (data.updatedAt.toDate() as Date) : null;
-        const expTs = data.expiresAt?.toDate ? (data.expiresAt.toDate() as Date) : null;
-        setMyWaterPresence({
+        const entry: WaterPresenceEntry = {
           id: snap.id,
           ownerId: String(data.ownerId || user.uid),
           displayName: String(data.displayName || user.displayName || 'Ribolovac'),
@@ -3855,11 +5129,52 @@ export default function App() {
           countryCode: data.countryCode ? String(data.countryCode) : undefined,
           assocName: data.assocName ? String(data.assocName) : undefined,
           note: data.note ? String(data.note) : undefined,
+          lat: typeof data.lat === 'number' && Number.isFinite(data.lat) ? data.lat : undefined,
+          lng: typeof data.lng === 'number' && Number.isFinite(data.lng) ? data.lng : undefined,
           updatedAtIso: updTs ? updTs.toISOString() : undefined,
-          expiresAtIso: expTs ? expTs.toISOString() : undefined,
-        });
+        };
+        setMyWaterPresence(entry);
+        try {
+          if (entry.isOnWater) {
+            localStorage.setItem(LOCAL_WATER_PRESENCE_KEY, JSON.stringify(entry));
+          } else {
+            localStorage.removeItem(LOCAL_WATER_PRESENCE_KEY);
+          }
+        } catch {
+          // ignore
+        }
       },
       (error) => handleFirestoreError(error, OperationType.GET, myPresencePath)
+    );
+
+    const onWaterChatsQuery = query(
+      collection(db, 'on_water_chats'),
+      where('participants', 'array-contains', user.uid)
+    );
+    const unsubOnWaterChats = onSnapshot(
+      onWaterChatsQuery,
+      (snapshot) => {
+        const items: OnWaterDirectMessage[] = snapshot.docs.map((d) => {
+          const data = d.data();
+          const createdTs = data.createdAt?.toDate ? (data.createdAt.toDate() as Date) : null;
+          return {
+            id: d.id,
+            participants: Array.isArray(data.participants)
+              ? data.participants.map((p: unknown) => String(p))
+              : [],
+            senderId: String(data.senderId || ''),
+            senderName: String(data.senderName || 'Ribolovac'),
+            recipientId: String(data.recipientId || ''),
+            recipientName: String(data.recipientName || 'Ribolovac'),
+            text: String(data.text || ''),
+            waterName: data.waterName ? String(data.waterName) : undefined,
+            createdAtIso: createdTs ? createdTs.toISOString() : new Date().toISOString(),
+          };
+        });
+        items.sort((a, b) => a.createdAtIso.localeCompare(b.createdAtIso));
+        setOnWaterMessages(items);
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, 'on_water_chats')
     );
 
     return () => {
@@ -3875,6 +5190,12 @@ export default function App() {
       unsubMyShops();
       unsubMyAds();
       unsubMyWaters();
+      unsubMySentWaterReservations();
+      unsubIncomingWaterReservations();
+      unsubMySentWaterFeedback();
+      unsubIncomingWaterFeedback();
+      unsubPrivateCameras();
+      unsubMyWaterCameras();
       unsubMyCompetitions();
       unsubMyTargetInvites();
       unsubMyWardenProfile();
@@ -3883,6 +5204,7 @@ export default function App() {
       unsubMyFederations();
       unsubMyOrganizers();
       unsubMyWaterPresence();
+      unsubOnWaterChats();
     };
   }, [authReady, user, locale]);
 
@@ -4332,7 +5654,10 @@ export default function App() {
       doc(db, 'app_settings', 'global'),
       (snap) => {
         if (!snap.exists()) {
-          setAppSettings({ registrationCenterVisibility: 'all' });
+          setAppSettings({
+            registrationCenterVisibility: 'all',
+            enabledCountries: DEFAULT_ENABLED_COUNTRIES,
+          });
           return;
         }
         const data = snap.data();
@@ -4341,9 +5666,60 @@ export default function App() {
           data.registrationCenterVisibility === 'unregistered_only'
             ? data.registrationCenterVisibility
             : 'all';
+        const enabledCountries = normalizeEnabledCountries(data.enabledCountries);
+        try {
+          localStorage.setItem(ENABLED_COUNTRIES_STORAGE_KEY, JSON.stringify(enabledCountries));
+        } catch {
+          // ignore quota
+        }
         const ts = data.updatedAt as Timestamp | undefined;
+        const tierMode: AppTierMode = data.appTierMode === 'premium' ? 'premium' : 'demo';
+        const allowedKeys: PremiumModuleKey[] = [
+          'private_cameras',
+          'sonar',
+          'private_spots',
+          'advanced_diary',
+        ];
+        const parsedLocked: PremiumModuleKey[] = Array.isArray(data.premiumLockedModules)
+          ? (data.premiumLockedModules.filter((k: unknown) =>
+              allowedKeys.includes(k as PremiumModuleKey)
+            ) as PremiumModuleKey[])
+          : allowedKeys;
         setAppSettings({
           registrationCenterVisibility: vis,
+          enabledCountries,
+          publicAppUrl:
+            typeof data.publicAppUrl === 'string' && data.publicAppUrl.trim()
+              ? data.publicAppUrl.trim()
+              : undefined,
+          killSwitchAi: Boolean(data.killSwitchAi),
+          killSwitchClassifieds: Boolean(data.killSwitchClassifieds),
+          killSwitchRegistrations: Boolean(data.killSwitchRegistrations),
+          maintenanceBanner:
+            typeof data.maintenanceBanner === 'string' && data.maintenanceBanner.trim()
+              ? data.maintenanceBanner.trim()
+              : undefined,
+          appTierMode: tierMode,
+          premiumLockedModules: parsedLocked,
+          serbiaBankRecipient:
+            typeof data.serbiaBankRecipient === 'string' && data.serbiaBankRecipient.trim()
+              ? data.serbiaBankRecipient.trim()
+              : undefined,
+          serbiaBankAccount:
+            typeof data.serbiaBankAccount === 'string' && data.serbiaBankAccount.trim()
+              ? data.serbiaBankAccount.trim()
+              : undefined,
+          serbiaPaymentPurpose:
+            typeof data.serbiaPaymentPurpose === 'string' && data.serbiaPaymentPurpose.trim()
+              ? data.serbiaPaymentPurpose.trim()
+              : undefined,
+          serbiaDonationPurpose:
+            typeof data.serbiaDonationPurpose === 'string' && data.serbiaDonationPurpose.trim()
+              ? data.serbiaDonationPurpose.trim()
+              : undefined,
+          donationsEnabled:
+            typeof data.donationsEnabled === 'boolean' ? data.donationsEnabled : true,
+          aiAutoApprovePayments: Boolean(data.aiAutoApprovePayments),
           updatedBy: data.updatedBy ? String(data.updatedBy) : undefined,
           updatedAtIso: ts ? ts.toDate().toISOString() : undefined,
         });
@@ -4353,12 +5729,895 @@ export default function App() {
       }
     );
 
+    const unsubPublicStats = onSnapshot(
+      doc(db, 'app_settings', 'public_stats'),
+      (snap) => {
+        if (!snap.exists()) {
+          setPublicRegisteredMembersCount(0);
+          return;
+        }
+        const data = snap.data();
+        const cnt = Number(data.registeredMembersCount);
+        setPublicRegisteredMembersCount(Number.isFinite(cnt) && cnt >= 0 ? Math.floor(cnt) : 0);
+      },
+      () => {
+        // ignore if stats doc doesn't exist yet
+      }
+    );
+
+    // Public active fishing YouTubers (strictly public card fields — never contains phone)
+    const unsubActiveYoutubers = onSnapshot(
+      query(collection(db, 'youtuber_profiles'), where('status', '==', 'active')),
+      (snap) => {
+        const list: YoutuberProfile[] = snap.docs.map((d) => {
+          const data = d.data();
+          const expTs = data.expiresAt as Timestamp | undefined;
+          const createdTs = data.createdAt as Timestamp | undefined;
+          return {
+            id: d.id,
+            ownerId: String(data.ownerId || d.id),
+            displayName: String(data.displayName || ''),
+            channelName: String(data.channelName || ''),
+            channelUrl: String(data.channelUrl || ''),
+            shortDescription: String(data.shortDescription || ''),
+            logoDataUrl: data.logoDataUrl ? String(data.logoDataUrl) : undefined,
+            countryCode: String(data.countryCode || 'RS'),
+            status: 'active',
+            rulesAccepted: Boolean(data.rulesAccepted),
+            expiresAtMs: expTs && typeof expTs.toMillis === 'function' ? expTs.toMillis() : undefined,
+            warningsCount: Number(data.warningsCount) || 0,
+            createdAtIso: createdTs?.toDate ? createdTs.toDate().toISOString() : undefined,
+          };
+        });
+        setActiveYoutubers(list);
+      },
+      () => {
+        setActiveYoutubers([]);
+      }
+    );
+
     return () => {
       unsubRamps();
       unsubPins();
       unsubSettings();
+      unsubPublicStats();
+      unsubActiveYoutubers();
     };
   }, []);
+
+  // User Profile, Trial, Premium, Private Contact & Own YouTuber listeners
+  useEffect(() => {
+    if (!authReady || !user) {
+      setUserPremiumUntilMs(null);
+      setMyUserProfile(null);
+      setMyPrivateContact(null);
+      setMyYoutuberProfile(null);
+      setOrgJoinCodes([]);
+      return;
+    }
+    const unsubProfile = onSnapshot(
+      doc(db, 'users', user.uid),
+      (snap) => {
+        if (!snap.exists()) {
+          setUserPremiumUntilMs(null);
+          setMyUserProfile(null);
+          return;
+        }
+        const data = snap.data();
+        const ts = data.premiumUntil as Timestamp | undefined;
+        const premMs = ts && typeof ts.toMillis === 'function' ? ts.toMillis() : undefined;
+        const trialTs = data.trialEndsAt as Timestamp | undefined;
+        const trialMs = trialTs && typeof trialTs.toMillis === 'function' ? trialTs.toMillis() : undefined;
+        const createdTs = data.createdAt as Timestamp | undefined;
+        setUserPremiumUntilMs(premMs ?? null);
+        const parsedRole: UserAccountRole =
+          data.accountRole === 'association' ||
+          data.accountRole === 'federation' ||
+          data.accountRole === 'commercial' ||
+          data.accountRole === 'sponsor' ||
+          data.accountRole === 'youtuber'
+            ? data.accountRole
+            : 'angler';
+        const parsedApproval: UserApprovalStatus =
+          data.approvalStatus === 'pending_approval' ||
+          data.approvalStatus === 'rejected'
+            ? data.approvalStatus
+            : 'active';
+        const warnTs = data.lastWarningAt as Timestamp | undefined;
+        setMyUserProfile({
+          id: user.uid,
+          ownerId: String(data.ownerId || user.uid),
+          displayName: String(data.displayName || user.displayName || 'Ribolovac'),
+          email: data.email ? String(data.email) : user.email || undefined,
+          accountRole: parsedRole,
+          approvalStatus: parsedApproval,
+          pendingOrgName: data.pendingOrgName ? String(data.pendingOrgName) : undefined,
+          preferredCountryCode: data.preferredCountryCode ? String(data.preferredCountryCode) : undefined,
+          trialEndsAtMs: trialMs,
+          premiumUntilMs: premMs,
+          premiumPermanent: Boolean(data.premiumPermanent),
+          premiumSource: data.premiumSource ? String(data.premiumSource) : undefined,
+          joinedOrgId: data.joinedOrgId ? String(data.joinedOrgId) : undefined,
+          joinedOrgKind:
+            data.joinedOrgKind === 'association' ||
+            data.joinedOrgKind === 'federation' ||
+            data.joinedOrgKind === 'commercial'
+              ? data.joinedOrgKind
+              : undefined,
+          joinedOrgName: data.joinedOrgName ? String(data.joinedOrgName) : undefined,
+          joinedOrgCode: data.joinedOrgCode ? String(data.joinedOrgCode) : undefined,
+          youtuberWarningsCount: Number(data.youtuberWarningsCount) || 0,
+          lastWarningReason: data.lastWarningReason ? String(data.lastWarningReason) : undefined,
+          lastWarningAtIso: warnTs?.toDate ? warnTs.toDate().toISOString() : undefined,
+          createdAtIso: createdTs?.toDate ? createdTs.toDate().toISOString() : undefined,
+        });
+      },
+      () => {
+        setUserPremiumUntilMs(null);
+        setMyUserProfile(null);
+      }
+    );
+
+    const unsubPrivateContact = onSnapshot(
+      doc(db, 'user_private_contacts', user.uid),
+      (snap) => {
+        if (!snap.exists()) {
+          setMyPrivateContact(null);
+          return;
+        }
+        const data = snap.data();
+        setMyPrivateContact({
+          ownerId: String(data.ownerId || user.uid),
+          phone: String(data.phone || ''),
+          contactChannel: data.contactChannel === 'phone' ? 'phone' : 'viber_whatsapp',
+          email: data.email ? String(data.email) : undefined,
+          accountRole: (data.accountRole as UserAccountRole) || undefined,
+          organizationName: data.organizationName ? String(data.organizationName) : undefined,
+        });
+      },
+      () => setMyPrivateContact(null)
+    );
+
+    const unsubMyYoutuber = onSnapshot(
+      doc(db, 'youtuber_profiles', user.uid),
+      (snap) => {
+        if (!snap.exists()) {
+          setMyYoutuberProfile(null);
+          return;
+        }
+        const data = snap.data();
+        const expTs = data.expiresAt as Timestamp | undefined;
+        const archTs = data.archiveExpiresAt as Timestamp | undefined;
+        const archivedAtTs = data.archivedAt as Timestamp | undefined;
+        const approvedAtTs = data.approvedAt as Timestamp | undefined;
+        const warnAtTs = data.lastWarningAt as Timestamp | undefined;
+        const createdTs = data.createdAt as Timestamp | undefined;
+        setMyYoutuberProfile({
+          id: snap.id,
+          ownerId: String(data.ownerId || snap.id),
+          displayName: String(data.displayName || ''),
+          channelName: String(data.channelName || ''),
+          channelUrl: String(data.channelUrl || ''),
+          pendingChannelUrl: data.pendingChannelUrl ? String(data.pendingChannelUrl) : undefined,
+          shortDescription: String(data.shortDescription || ''),
+          logoDataUrl: data.logoDataUrl ? String(data.logoDataUrl) : undefined,
+          countryCode: String(data.countryCode || 'RS'),
+          status:
+            data.status === 'active' ||
+            data.status === 'archived' ||
+            data.status === 'rejected'
+              ? data.status
+              : 'pending',
+          rulesAccepted: Boolean(data.rulesAccepted),
+          approvedBy: data.approvedBy ? String(data.approvedBy) : undefined,
+          approvedAtIso: approvedAtTs?.toDate ? approvedAtTs.toDate().toISOString() : undefined,
+          expiresAtMs: expTs?.toMillis ? expTs.toMillis() : undefined,
+          archivedAtIso: archivedAtTs?.toDate ? archivedAtTs.toDate().toISOString() : undefined,
+          archiveExpiresAtMs: archTs?.toMillis ? archTs.toMillis() : undefined,
+          archivedBy: data.archivedBy ? String(data.archivedBy) : undefined,
+          archivedByRole:
+            data.archivedByRole === 'agent'
+              ? 'agent'
+              : data.archivedByRole === 'admin'
+                ? 'admin'
+                : undefined,
+          archiveReason: data.archiveReason ? String(data.archiveReason) : undefined,
+          warningsCount: Number(data.warningsCount) || 0,
+          lastWarningReason: data.lastWarningReason ? String(data.lastWarningReason) : undefined,
+          lastWarningBy: data.lastWarningBy ? String(data.lastWarningBy) : undefined,
+          lastWarningAtIso: warnAtTs?.toDate ? warnAtTs.toDate().toISOString() : undefined,
+          createdAtIso: createdTs?.toDate ? createdTs.toDate().toISOString() : undefined,
+        });
+      },
+      () => setMyYoutuberProfile(null)
+    );
+
+    const unsubOrgJoinCodes = onSnapshot(
+      query(collection(db, 'org_join_codes'), where('ownerId', '==', user.uid)),
+      (snap) => {
+        const list: OrgJoinCodeRecord[] = snap.docs.map((d) => {
+          const data = d.data();
+          const createdTs = data.createdAt as Timestamp | undefined;
+          return {
+            id: d.id,
+            code: String(data.code || d.id),
+            orgKind:
+              data.orgKind === 'federation'
+                ? 'federation'
+                : data.orgKind === 'commercial'
+                  ? 'commercial'
+                  : 'association',
+            orgId: String(data.orgId || ''),
+            orgName: String(data.orgName || ''),
+            ownerId: String(data.ownerId || ''),
+            countryCode: data.countryCode ? String(data.countryCode) : undefined,
+            isActive: Boolean(data.isActive),
+            createdAtIso: createdTs?.toDate ? createdTs.toDate().toISOString() : undefined,
+          };
+        });
+        setOrgJoinCodes(list);
+      },
+      () => setOrgJoinCodes([])
+    );
+
+    return () => {
+      unsubProfile();
+      unsubPrivateContact();
+      unsubMyYoutuber();
+      unsubOrgJoinCodes();
+    };
+  }, [authReady, user]);
+
+  // Admin & Agent Operations Hub listeners (Partner Accounts, Private Contacts [Admin ONLY], Payments, YouTubers, Reports, Audit Logs)
+  useEffect(() => {
+    if (!authReady || !user || !canModeratePanel) {
+      setAllUserProfiles([]);
+      setAllPrivateContacts({});
+      setPaymentSubmissions([]);
+      setAdminYoutuberProfiles([]);
+      setAdminYoutuberReports([]);
+      setAdminYoutuberAuditLogs([]);
+      return;
+    }
+
+    const unsubs: Array<() => void> = [];
+
+    if (isAdmin) {
+      unsubs.push(
+        onSnapshot(
+          collection(db, 'users'),
+          (snap) => {
+            const list: UserProfileRecord[] = snap.docs.map((d) => {
+              const data = d.data();
+              const ts = data.premiumUntil as Timestamp | undefined;
+              const trialTs = data.trialEndsAt as Timestamp | undefined;
+              const warnTs = data.lastWarningAt as Timestamp | undefined;
+              const createdTs = data.createdAt as Timestamp | undefined;
+              return {
+                id: d.id,
+                ownerId: String(data.ownerId || d.id),
+                displayName: String(data.displayName || 'Ribolovac'),
+                email: data.email ? String(data.email) : undefined,
+                accountRole:
+                  data.accountRole === 'association' ||
+                  data.accountRole === 'federation' ||
+                  data.accountRole === 'commercial' ||
+                  data.accountRole === 'sponsor' ||
+                  data.accountRole === 'youtuber'
+                    ? data.accountRole
+                    : 'angler',
+                approvalStatus:
+                  data.approvalStatus === 'pending_approval' ||
+                  data.approvalStatus === 'rejected'
+                    ? data.approvalStatus
+                    : 'active',
+                pendingOrgName: data.pendingOrgName ? String(data.pendingOrgName) : undefined,
+                preferredCountryCode: data.preferredCountryCode ? String(data.preferredCountryCode) : undefined,
+                trialEndsAtMs: trialTs?.toMillis ? trialTs.toMillis() : undefined,
+                premiumUntilMs: ts?.toMillis ? ts.toMillis() : undefined,
+                premiumPermanent: Boolean(data.premiumPermanent),
+                subscriptionStatus: data.subscriptionStatus ? String(data.subscriptionStatus) : undefined,
+                premiumSource: data.premiumSource ? String(data.premiumSource) : undefined,
+                joinedOrgId: data.joinedOrgId ? String(data.joinedOrgId) : undefined,
+                joinedOrgName: data.joinedOrgName ? String(data.joinedOrgName) : undefined,
+                joinedOrgCode: data.joinedOrgCode ? String(data.joinedOrgCode) : undefined,
+                youtuberWarningsCount: Number(data.youtuberWarningsCount) || 0,
+                lastWarningReason: data.lastWarningReason ? String(data.lastWarningReason) : undefined,
+                lastWarningAtIso: warnTs?.toDate ? warnTs.toDate().toISOString() : undefined,
+                createdAtIso: createdTs?.toDate ? createdTs.toDate().toISOString() : undefined,
+              };
+            });
+            setAllUserProfiles(list);
+          },
+          () => setAllUserProfiles([])
+        )
+      );
+
+      // Strictly Admin-only private phone numbers
+      unsubs.push(
+        onSnapshot(
+          collection(db, 'user_private_contacts'),
+          (snap) => {
+            const map: Record<string, UserPrivateContact> = {};
+            snap.docs.forEach((d) => {
+              const data = d.data();
+              map[d.id] = {
+                ownerId: String(data.ownerId || d.id),
+                phone: String(data.phone || ''),
+                contactChannel: data.contactChannel === 'phone' ? 'phone' : 'viber_whatsapp',
+                email: data.email ? String(data.email) : undefined,
+                accountRole: (data.accountRole as UserAccountRole) || undefined,
+                organizationName: data.organizationName ? String(data.organizationName) : undefined,
+              };
+            });
+            setAllPrivateContacts(map);
+          },
+          () => setAllPrivateContacts({})
+        )
+      );
+    }
+
+    unsubs.push(
+      onSnapshot(
+        collection(db, 'payment_submissions'),
+        (snap) => {
+          const list: PaymentSubmissionRecord[] = snap.docs.map((d) => {
+            const data = d.data();
+            const createdTs = data.createdAt as Timestamp | undefined;
+            const revTs = data.reviewedAt as Timestamp | undefined;
+            return {
+              id: d.id,
+              ownerId: String(data.ownerId || ''),
+              userEmail: String(data.userEmail || ''),
+              userName: String(data.userName || ''),
+              accountRole:
+                data.accountRole === 'association' ||
+                data.accountRole === 'federation' ||
+                data.accountRole === 'commercial' ||
+                data.accountRole === 'sponsor' ||
+                data.accountRole === 'youtuber'
+                  ? data.accountRole
+                  : 'angler',
+              countryCode: String(data.countryCode || 'RS'),
+              kind: data.kind === 'donation' ? 'donation' : 'premium',
+              method: data.method === 'polar' ? 'polar' : 'serbia_bank',
+              amount: Number(data.amount) || 0,
+              currency: data.currency === 'EUR' ? 'EUR' : 'RSD',
+              referenceCode: String(data.referenceCode || ''),
+              payerNote: data.payerNote ? String(data.payerNote) : undefined,
+              receiptImageDataUrl: data.receiptImageDataUrl ? String(data.receiptImageDataUrl) : undefined,
+              aiCheckStatus:
+                data.aiCheckStatus === 'matched' ||
+                data.aiCheckStatus === 'mismatch' ||
+                data.aiCheckStatus === 'unclear'
+                  ? data.aiCheckStatus
+                  : 'unverified',
+              aiCheckSummary: data.aiCheckSummary ? String(data.aiCheckSummary) : undefined,
+              status:
+                data.status === 'approved'
+                  ? 'approved'
+                  : data.status === 'rejected'
+                    ? 'rejected'
+                    : 'pending',
+              reviewedBy: data.reviewedBy ? String(data.reviewedBy) : undefined,
+              reviewNote: data.reviewNote ? String(data.reviewNote) : undefined,
+              reviewedAtIso: revTs?.toDate ? revTs.toDate().toISOString() : undefined,
+              createdAtIso: createdTs?.toDate ? createdTs.toDate().toISOString() : undefined,
+            };
+          });
+          list.sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
+          setPaymentSubmissions(list);
+        },
+        () => setPaymentSubmissions([])
+      )
+    );
+
+    if (isAdmin) {
+      const mapEuDoc = (d: { id: string; data: () => Record<string, unknown> }): EuBillingRequest => {
+        const data = d.data();
+        const createdTs = data.createdAt as Timestamp | undefined;
+        const reviewedTs = data.reviewedAt as Timestamp | undefined;
+        const expTs = data.expiresAt as Timestamp | undefined;
+        return {
+          id: d.id,
+          ownerId: String(data.ownerId || ''),
+          ownerEmail: data.ownerEmail ? String(data.ownerEmail) : undefined,
+          ownerName: data.ownerName ? String(data.ownerName) : undefined,
+          planId: (data.planId as EuBillingPlanId) || 'eu_organization',
+          countryCode: String(data.countryCode || 'EU'),
+          countryName: String(data.countryName || 'Evropa (EU)'),
+          title: String(data.title || ''),
+          description: String(data.description || ''),
+          websiteUrl: data.websiteUrl ? String(data.websiteUrl) : undefined,
+          contactInfo: data.contactInfo ? String(data.contactInfo) : undefined,
+          city: data.city ? String(data.city) : undefined,
+          address: data.address ? String(data.address) : undefined,
+          gpsLat: typeof data.gpsLat === 'number' ? data.gpsLat : undefined,
+          gpsLng: typeof data.gpsLng === 'number' ? data.gpsLng : undefined,
+          fishSpecies: data.fishSpecies ? String(data.fishSpecies) : undefined,
+          lakeRules: data.lakeRules ? String(data.lakeRules) : undefined,
+          permitPrices: data.permitPrices ? String(data.permitPrices) : undefined,
+          bannerImageDataUrl: data.bannerImageDataUrl ? String(data.bannerImageDataUrl) : undefined,
+          monthsCount: typeof data.monthsCount === 'number' ? data.monthsCount : undefined,
+          totalEurExclVat: typeof data.totalEurExclVat === 'number' ? data.totalEurExclVat : undefined,
+          status:
+            data.status === 'approved_for_payment' ||
+            data.status === 'active' ||
+            data.status === 'published' ||
+            data.status === 'rejected' ||
+            data.status === 'expired' ||
+            data.status === 'canceled'
+              ? data.status
+              : 'pending_review',
+          aiReviewNote: data.aiReviewNote ? String(data.aiReviewNote) : undefined,
+          aiReviewVerdict:
+            data.aiReviewVerdict === 'recommended' ||
+            data.aiReviewVerdict === 'needs_attention' ||
+            data.aiReviewVerdict === 'flagged'
+              ? data.aiReviewVerdict
+              : 'pending',
+          aiReviewScore: typeof data.aiReviewScore === 'number' ? data.aiReviewScore : undefined,
+          adminNote: data.adminNote ? String(data.adminNote) : undefined,
+          reviewedBy: data.reviewedBy ? String(data.reviewedBy) : undefined,
+          reviewedAtIso: reviewedTs?.toDate ? reviewedTs.toDate().toISOString() : undefined,
+          polarOrderId: data.polarOrderId ? String(data.polarOrderId) : undefined,
+          polarSubscriptionId: data.polarSubscriptionId ? String(data.polarSubscriptionId) : undefined,
+          activatedAtIso: data.activatedAtIso ? String(data.activatedAtIso) : undefined,
+          expiresAtIso:
+            (data.expiresAtIso ? String(data.expiresAtIso) : undefined) ||
+            (expTs?.toDate ? expTs.toDate().toISOString() : undefined),
+          expiresAtMs: expTs?.toMillis ? expTs.toMillis() : undefined,
+          impressionsCount: typeof data.impressionsCount === 'number' ? data.impressionsCount : 0,
+          clicksCount: typeof data.clicksCount === 'number' ? data.clicksCount : 0,
+          createdAtIso: createdTs?.toDate ? createdTs.toDate().toISOString() : undefined,
+        };
+      };
+
+      unsubs.push(
+        onSnapshot(
+          collection(db, 'eu_billing_requests'),
+          (snap) => {
+            const list = snap.docs.map((d) => mapEuDoc(d));
+            list.sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
+            setAdminEuBillingRequests(list);
+          },
+          () => setAdminEuBillingRequests([])
+        )
+      );
+
+      unsubs.push(
+        onSnapshot(
+          collection(db, 'donations'),
+          (snap) => {
+            const list: EuDonationRecord[] = snap.docs.map((d) => {
+              const data = d.data();
+              const createdTs = data.createdAt as Timestamp | undefined;
+              return {
+                id: d.id,
+                ownerId: String(data.ownerId || ''),
+                donorName: String(data.donorName || 'Podržavalac'),
+                donorEmail: data.donorEmail ? String(data.donorEmail) : undefined,
+                countryCode: data.countryCode ? String(data.countryCode) : undefined,
+                amountEur: Number(data.amountEur || 0),
+                currency: 'EUR',
+                competitionId: data.competitionId ? String(data.competitionId) : undefined,
+                competitionTitle: data.competitionTitle ? String(data.competitionTitle) : undefined,
+                polarOrderId: data.polarOrderId ? String(data.polarOrderId) : undefined,
+                note: data.note ? String(data.note) : undefined,
+                status: data.status === 'paid' ? 'paid' : 'pending',
+                createdAtIso: createdTs?.toDate ? createdTs.toDate().toISOString() : undefined,
+              };
+            });
+            list.sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
+            setAdminEuDonations(list);
+          },
+          () => setAdminEuDonations([])
+        )
+      );
+    }
+
+    unsubs.push(
+      onSnapshot(
+        collection(db, 'youtuber_profiles'),
+        (snap) => {
+          const list: YoutuberProfile[] = snap.docs.map((d) => {
+            const data = d.data();
+            const expTs = data.expiresAt as Timestamp | undefined;
+            const archTs = data.archiveExpiresAt as Timestamp | undefined;
+            const archivedAtTs = data.archivedAt as Timestamp | undefined;
+            const approvedAtTs = data.approvedAt as Timestamp | undefined;
+            const warnAtTs = data.lastWarningAt as Timestamp | undefined;
+            const createdTs = data.createdAt as Timestamp | undefined;
+            return {
+              id: d.id,
+              ownerId: String(data.ownerId || d.id),
+              displayName: String(data.displayName || ''),
+              channelName: String(data.channelName || ''),
+              channelUrl: String(data.channelUrl || ''),
+              pendingChannelUrl: data.pendingChannelUrl ? String(data.pendingChannelUrl) : undefined,
+              shortDescription: String(data.shortDescription || ''),
+              logoDataUrl: data.logoDataUrl ? String(data.logoDataUrl) : undefined,
+              countryCode: String(data.countryCode || 'RS'),
+              status:
+                data.status === 'active' ||
+                data.status === 'archived' ||
+                data.status === 'rejected'
+                  ? data.status
+                  : 'pending',
+              rulesAccepted: Boolean(data.rulesAccepted),
+              approvedBy: data.approvedBy ? String(data.approvedBy) : undefined,
+              approvedAtIso: approvedAtTs?.toDate ? approvedAtTs.toDate().toISOString() : undefined,
+              expiresAtMs: expTs?.toMillis ? expTs.toMillis() : undefined,
+              archivedAtIso: archivedAtTs?.toDate ? archivedAtTs.toDate().toISOString() : undefined,
+              archiveExpiresAtMs: archTs?.toMillis ? archTs.toMillis() : undefined,
+              archivedBy: data.archivedBy ? String(data.archivedBy) : undefined,
+              archivedByRole:
+                data.archivedByRole === 'agent'
+                  ? 'agent'
+                  : data.archivedByRole === 'admin'
+                    ? 'admin'
+                    : undefined,
+              archiveReason: data.archiveReason ? String(data.archiveReason) : undefined,
+              warningsCount: Number(data.warningsCount) || 0,
+              lastWarningReason: data.lastWarningReason ? String(data.lastWarningReason) : undefined,
+              lastWarningBy: data.lastWarningBy ? String(data.lastWarningBy) : undefined,
+              lastWarningAtIso: warnAtTs?.toDate ? warnAtTs.toDate().toISOString() : undefined,
+              createdAtIso: createdTs?.toDate ? createdTs.toDate().toISOString() : undefined,
+            };
+          });
+          list.sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
+          setAdminYoutuberProfiles(list);
+        },
+        () => setAdminYoutuberProfiles([])
+      )
+    );
+
+    unsubs.push(
+      onSnapshot(
+        collection(db, 'youtuber_reports'),
+        (snap) => {
+          const list: YoutuberReport[] = snap.docs.map((d) => {
+            const data = d.data();
+            const createdTs = data.createdAt as Timestamp | undefined;
+            return {
+              id: d.id,
+              youtuberUid: String(data.youtuberUid || ''),
+              channelName: String(data.channelName || ''),
+              countryCode: String(data.countryCode || 'RS'),
+              reporterUid: String(data.reporterUid || ''),
+              reporterName: String(data.reporterName || ''),
+              reason: String(data.reason || ''),
+              status:
+                data.status === 'reviewed'
+                  ? 'reviewed'
+                  : data.status === 'dismissed'
+                    ? 'dismissed'
+                    : 'open',
+              reviewedBy: data.reviewedBy ? String(data.reviewedBy) : undefined,
+              createdAtIso: createdTs?.toDate ? createdTs.toDate().toISOString() : undefined,
+            };
+          });
+          list.sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
+          setAdminYoutuberReports(list);
+        },
+        () => setAdminYoutuberReports([])
+      )
+    );
+
+    unsubs.push(
+      onSnapshot(
+        collection(db, 'youtuber_audit_logs'),
+        (snap) => {
+          const list: YoutuberAuditLogEntry[] = snap.docs.map((d) => {
+            const data = d.data();
+            const createdTs = data.createdAt as Timestamp | undefined;
+            return {
+              id: d.id,
+              actorUid: String(data.actorUid || ''),
+              actorEmail: String(data.actorEmail || ''),
+              actorRole: data.actorRole === 'agent' ? 'agent' : 'admin',
+              action: String(data.action || 'warning') as YoutuberAuditLogEntry['action'],
+              targetUid: String(data.targetUid || ''),
+              channelName: String(data.channelName || ''),
+              countryCode: String(data.countryCode || 'RS'),
+              reason: data.reason ? String(data.reason) : undefined,
+              durationDays: typeof data.durationDays === 'number' ? data.durationDays : undefined,
+              createdAtIso: createdTs?.toDate ? createdTs.toDate().toISOString() : undefined,
+            };
+          });
+          list.sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
+          setAdminYoutuberAuditLogs(list);
+        },
+        () => setAdminYoutuberAuditLogs([])
+      )
+    );
+
+    return () => {
+      unsubs.forEach((fn) => fn());
+    };
+  }, [authReady, user, isAdmin, canModeratePanel]);
+
+  // Unified Single-Use Access Codes & Organization Batch Requests listeners
+  useEffect(() => {
+    if (!authReady || !user) {
+      setAccessCodes([]);
+      setOrgCodeRequests([]);
+      return;
+    }
+    const codesQuery = isAdmin
+      ? collection(db, 'access_codes')
+      : query(collection(db, 'access_codes'), where('orgOwnerId', '==', user.uid));
+    const reqsQuery = isAdmin
+      ? collection(db, 'org_code_requests')
+      : query(collection(db, 'org_code_requests'), where('ownerId', '==', user.uid));
+
+    const unsubCodes = onSnapshot(
+      codesQuery,
+      (snap) => {
+        const list: AccessCodeRecord[] = snap.docs.map((d) => {
+          const data = d.data();
+          const createdTs = data.createdAt as Timestamp | undefined;
+          const usedTs = data.usedAt as Timestamp | undefined;
+          const dur = Number(data.durationDays);
+          const safeDur: AccessCodeDurationDays =
+            dur === 60 || dur === 90 || dur === 180 || dur === 365 || dur === 36500 ? dur : 30;
+          const parsedKind: AccessCodeKind =
+            data.kind === 'sponsor_ad' ||
+            data.kind === 'org_association' ||
+            data.kind === 'org_federation' ||
+            data.kind === 'org_commercial' ||
+            data.kind === 'org_warden'
+              ? data.kind
+              : 'premium_user';
+          const parsedSponsorTier: SponsorCodeTier | undefined =
+            data.sponsorTier === 'vip'
+              ? 'vip'
+              : data.sponsorTier === 'shop'
+                ? 'shop'
+                : data.sponsorTier === 'standard'
+                  ? 'standard'
+                  : undefined;
+          return {
+            id: d.id,
+            code: String(data.code || d.id),
+            kind: parsedKind,
+            durationDays: safeDur,
+            sponsorTier: parsedSponsorTier,
+            status:
+              data.status === 'used'
+                ? 'used'
+                : data.status === 'revoked'
+                  ? 'revoked'
+                  : 'active',
+            label: data.label ? String(data.label) : undefined,
+            orgKind:
+              data.orgKind === 'association' ||
+              data.orgKind === 'federation' ||
+              data.orgKind === 'commercial'
+                ? data.orgKind
+                : undefined,
+            orgId: data.orgId ? String(data.orgId) : undefined,
+            orgName: data.orgName ? String(data.orgName) : undefined,
+            orgOwnerId: data.orgOwnerId ? String(data.orgOwnerId) : undefined,
+            requestId: data.requestId ? String(data.requestId) : undefined,
+            issuedByEmail: String(data.issuedByEmail || ''),
+            permanent: Boolean(data.permanent),
+            maxUses: Number(data.maxUses) > 0 ? Number(data.maxUses) : 1,
+            useCount: Number(data.useCount) || 0,
+            usedByUids: Array.isArray(data.usedByUids)
+              ? data.usedByUids.map((x: unknown) => String(x))
+              : undefined,
+            usedByUid: data.usedByUid ? String(data.usedByUid) : undefined,
+            usedByEmail: data.usedByEmail ? String(data.usedByEmail) : undefined,
+            usedTargetId: data.usedTargetId ? String(data.usedTargetId) : undefined,
+            usedAtIso: usedTs?.toDate ? usedTs.toDate().toISOString() : undefined,
+            createdAtIso: createdTs?.toDate ? createdTs.toDate().toISOString() : undefined,
+          };
+        });
+        list.sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
+        setAccessCodes(list);
+      },
+      () => {
+        setAccessCodes([]);
+      }
+    );
+
+    const unsubReqs = onSnapshot(
+      reqsQuery,
+      (snap) => {
+        const list: OrgCodeRequestRecord[] = snap.docs.map((d) => {
+          const data = d.data();
+          const createdTs = data.createdAt as Timestamp | undefined;
+          const dur = Number(data.durationDays);
+          const safeDur: AccessCodeDurationDays =
+            dur === 60 || dur === 180 || dur === 365 ? dur : 30;
+          return {
+            id: d.id,
+            orgKind:
+              data.orgKind === 'federation'
+                ? 'federation'
+                : data.orgKind === 'commercial'
+                  ? 'commercial'
+                  : 'association',
+            orgId: String(data.orgId || ''),
+            orgName: String(data.orgName || ''),
+            ownerId: String(data.ownerId || ''),
+            ownerName: String(data.ownerName || ''),
+            quantity: Math.max(1, Math.min(100, Number(data.quantity) || 1)),
+            durationDays: safeDur,
+            note: data.note ? String(data.note) : undefined,
+            status:
+              data.status === 'approved'
+                ? 'approved'
+                : data.status === 'rejected'
+                  ? 'rejected'
+                  : 'pending',
+            reviewedBy: data.reviewedBy ? String(data.reviewedBy) : undefined,
+            reviewNote: data.reviewNote ? String(data.reviewNote) : undefined,
+            createdAtIso: createdTs?.toDate ? createdTs.toDate().toISOString() : undefined,
+          };
+        });
+        list.sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
+        setOrgCodeRequests(list);
+      },
+      () => {
+        setOrgCodeRequests([]);
+      }
+    );
+
+    const contactReqsQuery = isAdmin
+      ? collection(db, 'code_contact_requests')
+      : query(collection(db, 'code_contact_requests'), where('requesterUid', '==', user.uid));
+
+    const unsubContactReqs = onSnapshot(
+      contactReqsQuery,
+      (snap) => {
+        const list: CodeContactRequestRecord[] = snap.docs.map((d) => {
+          const data = d.data();
+          const createdTs = data.createdAt as Timestamp | undefined;
+          return {
+            id: d.id,
+            requesterUid: data.requesterUid ? String(data.requesterUid) : undefined,
+            requesterName: String(data.requesterName || 'Korisnik'),
+            requesterEmail: String(data.requesterEmail || ''),
+            requesterPhone: data.requesterPhone ? String(data.requesterPhone) : undefined,
+            organizationName: data.organizationName ? String(data.organizationName) : undefined,
+            requestKind: (data.requestKind as CodeContactRequestKind) || 'member_account',
+            message: data.message ? String(data.message) : undefined,
+            status:
+              data.status === 'approved'
+                ? 'approved'
+                : data.status === 'rejected'
+                  ? 'rejected'
+                  : 'pending',
+            generatedCode: data.generatedCode ? String(data.generatedCode) : undefined,
+            reviewedBy: data.reviewedBy ? String(data.reviewedBy) : undefined,
+            createdAtIso: createdTs?.toDate ? createdTs.toDate().toISOString() : undefined,
+          };
+        });
+        list.sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
+        setCodeContactRequests(list);
+      },
+      () => {
+        setCodeContactRequests([]);
+      }
+    );
+
+    const unsubFriendships = onSnapshot(
+      collection(db, 'org_friendships'),
+      (snap) => {
+        const list: OrgFriendshipRecord[] = snap.docs.map((d) => {
+          const data = d.data();
+          const createdTs = data.createdAt as Timestamp | undefined;
+          const updatedTs = data.updatedAt as Timestamp | undefined;
+          return {
+            id: d.id,
+            fromOrgKind: data.fromOrgKind || 'association',
+            fromOrgId: String(data.fromOrgId || ''),
+            fromOrgName: String(data.fromOrgName || ''),
+            fromOwnerId: String(data.fromOwnerId || ''),
+            fromDelegateUids: Array.isArray(data.fromDelegateUids)
+              ? data.fromDelegateUids.map(String)
+              : [],
+            toOrgKind: data.toOrgKind || 'association',
+            toOrgId: String(data.toOrgId || ''),
+            toOrgName: String(data.toOrgName || ''),
+            toOwnerId: String(data.toOwnerId || ''),
+            toDelegateUids: Array.isArray(data.toDelegateUids)
+              ? data.toDelegateUids.map(String)
+              : [],
+            status:
+              data.status === 'accepted'
+                ? 'accepted'
+                : data.status === 'rejected'
+                  ? 'rejected'
+                  : 'pending',
+            createdByUid: String(data.createdByUid || ''),
+            createdAtIso: createdTs?.toDate ? createdTs.toDate().toISOString() : undefined,
+            updatedAtIso: updatedTs?.toDate ? updatedTs.toDate().toISOString() : undefined,
+          };
+        });
+        list.sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
+        setOrgFriendships(list);
+      },
+      () => {
+        setOrgFriendships([]);
+      }
+    );
+
+    return () => {
+      unsubCodes();
+      unsubReqs();
+      unsubContactReqs();
+      unsubFriendships();
+    };
+  }, [authReady, user, isAdmin]);
+
+  // Subscribe to dual chat room messages for accepted organization friendships
+  useEffect(() => {
+    if (!authReady || !user || isPresentationMode) {
+      setOrgAllianceMessages({});
+      return;
+    }
+    const accepted = orgFriendships.filter((f) => f.status === 'accepted').slice(0, 20);
+    if (accepted.length === 0) {
+      setOrgAllianceMessages({});
+      return;
+    }
+    const unsubs: Array<() => void> = [];
+    for (const f of accepted) {
+      const isLeader =
+        isAdmin ||
+        f.fromOwnerId === user.uid ||
+        f.toOwnerId === user.uid ||
+        (f.fromDelegateUids || []).includes(user.uid) ||
+        (f.toDelegateUids || []).includes(user.uid);
+      // Leaders & Admin read both 'leadership' and 'public'; members query strictly 'public' so Firestore rules pass cleanly
+      const msgQuery = isLeader
+        ? query(collection(db, 'org_friendships', f.id, 'messages'), orderBy('createdAt', 'asc'))
+        : query(
+            collection(db, 'org_friendships', f.id, 'messages'),
+            where('roomType', '==', 'public')
+          );
+      const unsub = onSnapshot(
+        msgQuery,
+        (snap) => {
+          const list: OrgAllianceMessage[] = snap.docs
+            .map((d) => {
+              const data = d.data();
+              const ts = data.createdAt as Timestamp | undefined;
+              return {
+                id: d.id,
+                friendshipId: f.id,
+                roomType: (data.roomType === 'leadership' ? 'leadership' : 'public') as
+                  | 'leadership'
+                  | 'public',
+                senderId: String(data.senderUid || data.senderId || ''),
+                senderName: String(data.senderName || 'Član'),
+                senderOrgId: String(data.senderOrgId || ''),
+                senderOrgName: String(data.senderOrgName || ''),
+                senderRole: (data.senderRole || 'member') as
+                  | 'president'
+                  | 'deputy'
+                  | 'member'
+                  | 'admin',
+                text: String(data.text || ''),
+                createdAtIso: ts?.toDate ? ts.toDate().toISOString() : new Date().toISOString(),
+              };
+            })
+            .sort((a, b) => a.createdAtIso.localeCompare(b.createdAtIso));
+          setOrgAllianceMessages((prev) => ({ ...prev, [f.id]: list }));
+        },
+        () => {
+          // ignore permission errors if user isn't part of this friendship
+        }
+      );
+      unsubs.push(unsub);
+    }
+    return () => {
+      unsubs.forEach((u) => u());
+    };
+  }, [authReady, user, isAdmin, isPresentationMode, orgFriendships]);
 
   // Confidential Poaching / Pollution Reports listener (wardens/admins see all; anglers see own)
   useEffect(() => {
@@ -4495,6 +6754,7 @@ export default function App() {
         localStorage.setItem(LOCAL_SESSIONS_KEY, JSON.stringify(localSessions));
         localStorage.setItem(LOCAL_CHECKLIST_KEY, JSON.stringify(localChecklist));
         localStorage.setItem(LOCAL_EXPENSES_KEY, JSON.stringify(localExpenses));
+        localStorage.setItem(LOCAL_PRIVATE_CAMERAS_KEY, JSON.stringify(localPrivateCameras));
       } catch {
         // Ignore quota
       }
@@ -4515,6 +6775,7 @@ export default function App() {
     localSessions,
     localChecklist,
     localExpenses,
+    localPrivateCameras,
   ]);
 
   const loadWeather = useCallback(async () => {
@@ -4661,8 +6922,10 @@ export default function App() {
     for (const s of localShops) {
       if (!byId.has(s.id)) byId.set(s.id, s);
     }
-    return Array.from(byId.values());
-  }, [isAdmin, adminCloudShops, myCloudShops, cloudShops, localShops]);
+    return Array.from(byId.values()).filter((s) =>
+      enabledCountrySet.has((s.countryCode || 'RS').toUpperCase())
+    );
+  }, [isAdmin, adminCloudShops, myCloudShops, cloudShops, localShops, enabledCountrySet]);
 
   // Automatic deletion of expired shop ads when admin is signed in
   useEffect(() => {
@@ -4716,7 +6979,7 @@ export default function App() {
 
     if (!user) return;
     const canWrite = Boolean(
-      user.emailVerified || user.providerData.some((p) => p.providerId === 'facebook.com')
+      isAdmin || user.emailVerified
     );
     if (!canWrite) return;
 
@@ -4970,7 +7233,9 @@ export default function App() {
     () => [...cloudWardenReports, ...localWardenReports],
     [cloudWardenReports, localWardenReports]
   );
-  const displayedClassifieds = useMemo(() => {
+  const demoSeedClassifieds = useMemo(() => buildSeedDemoClassifieds(), []);
+
+  const allClassifiedsPool = useMemo(() => {
     const nowMs = Date.now();
     const isExpired = (ad: ClassifiedAd): boolean => {
       if (ad.isDeleted) return true;
@@ -4982,22 +7247,74 @@ export default function App() {
       }
       return false;
     };
+    const isOwner = (ad: ClassifiedAd): boolean =>
+      Boolean((user && ad.ownerId === user.uid) || (!user && ad.ownerId === 'local'));
     const byId = new Map<string, ClassifiedAd>();
+    if (isPresentationMode) {
+      for (const ad of localClassifieds) {
+        if (!ad.isDeleted) byId.set(ad.id, ad);
+      }
+      for (const ad of demoSeedClassifieds) {
+        if (!byId.has(ad.id)) byId.set(ad.id, ad);
+      }
+      return Array.from(byId.values()).sort((a, b) =>
+        (b.createdAtIso || '').localeCompare(a.createdAtIso || '')
+      );
+    }
     for (const ad of myCloudClassifieds) {
-      if (!isExpired(ad)) byId.set(ad.id, ad);
+      if (!ad.isDeleted) byId.set(ad.id, ad);
     }
     for (const ad of cloudClassifieds) {
-      if (!byId.has(ad.id) && !isExpired(ad)) byId.set(ad.id, ad);
+      if (ad.isDeleted || byId.has(ad.id)) continue;
+      const canSeeHidden = isAdmin || isOwner(ad);
+      const status = ad.approvalStatus || 'approved';
+      if (!canSeeHidden && (isExpired(ad) || status !== 'approved')) continue;
+      byId.set(ad.id, ad);
     }
     for (const ad of localClassifieds) {
-      if (!byId.has(ad.id) && !isExpired(ad)) byId.set(ad.id, ad);
+      if (ad.isDeleted || byId.has(ad.id)) continue;
+      const canSeeHidden = isAdmin || isOwner(ad);
+      const status = ad.approvalStatus || 'approved';
+      if (!canSeeHidden && (isExpired(ad) || status !== 'approved')) continue;
+      byId.set(ad.id, ad);
     }
     return Array.from(byId.values()).sort((a, b) =>
       (b.createdAtIso || '').localeCompare(a.createdAtIso || '')
     );
-  }, [myCloudClassifieds, cloudClassifieds, localClassifieds]);
+  }, [
+    isPresentationMode,
+    demoSeedClassifieds,
+    myCloudClassifieds,
+    cloudClassifieds,
+    localClassifieds,
+    isAdmin,
+    user,
+  ]);
+
+  const displayedClassifieds = useMemo(() => {
+    return allClassifiedsPool.filter((ad) =>
+      enabledCountrySet.has((ad.countryCode || 'RS').toUpperCase())
+    );
+  }, [allClassifiedsPool, enabledCountrySet]);
+
+  const pendingClassifieds = useMemo(() => {
+    const byId = new Map<string, ClassifiedAd>();
+    for (const ad of [...cloudClassifieds, ...myCloudClassifieds, ...localClassifieds]) {
+      if (!ad.isDeleted && ad.approvalStatus === 'pending' && !byId.has(ad.id)) {
+        byId.set(ad.id, ad);
+      }
+    }
+    return Array.from(byId.values()).sort((a, b) =>
+      (b.createdAtIso || '').localeCompare(a.createdAtIso || '')
+    );
+  }, [cloudClassifieds, myCloudClassifieds, localClassifieds]);
 
   const displayedWaters = useMemo(() => {
+    if (isPresentationMode) {
+      return [...(presentationSandbox.commercialWaters || [])].sort((a, b) =>
+        (b.createdAtIso || '').localeCompare(a.createdAtIso || '')
+      );
+    }
     const byId = new Map<string, CommercialWater>();
     for (const w of myCloudWaters) byId.set(w.id, w);
     for (const w of cloudWaters) {
@@ -5006,12 +7323,123 @@ export default function App() {
     for (const w of localWaters) {
       if (!byId.has(w.id)) byId.set(w.id, w);
     }
+    return Array.from(byId.values())
+      .filter((w) => enabledCountrySet.has((w.countryCode || 'RS').toUpperCase()))
+      .sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
+  }, [isPresentationMode, presentationSandbox.commercialWaters, myCloudWaters, cloudWaters, localWaters, enabledCountrySet]);
+
+  const displayedWaterReservations = useMemo(() => {
+    if (isPresentationMode) {
+      const uid = effectiveUid;
+      const myManagedOrgIds = new Set<string>();
+      for (const o of presentationSandbox.commercialOrgs || []) {
+        if (uid && (o.ownerId === uid || o.delegateUids?.includes(uid))) myManagedOrgIds.add(o.id);
+      }
+      for (const a of presentationSandbox.associations || []) {
+        if (uid && (a.ownerId === uid || a.delegateUids?.includes(uid))) myManagedOrgIds.add(a.id);
+      }
+      for (const f of presentationSandbox.federations || []) {
+        if (uid && (f.ownerId === uid || f.delegateUids?.includes(uid))) myManagedOrgIds.add(f.id);
+      }
+      return (presentationSandbox.waterReservations || [])
+        .filter(
+          (r) =>
+            Boolean(uid) &&
+            (r.anglerId === uid ||
+              r.waterOwnerId === uid ||
+              (r.organizerEntityId && myManagedOrgIds.has(r.organizerEntityId)))
+        )
+        .sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
+    }
+    const byId = new Map<string, CommercialWaterReservation>();
+    for (const r of incomingWaterReservations) byId.set(r.id, r);
+    for (const r of mySentWaterReservations) {
+      if (!byId.has(r.id)) byId.set(r.id, r);
+    }
+    for (const r of localWaterReservations) {
+      if (!byId.has(r.id)) byId.set(r.id, r);
+    }
     return Array.from(byId.values()).sort((a, b) =>
       (b.createdAtIso || '').localeCompare(a.createdAtIso || '')
     );
-  }, [myCloudWaters, cloudWaters, localWaters]);
+  }, [
+    isPresentationMode,
+    effectiveUid,
+    presentationSandbox.waterReservations,
+    presentationSandbox.commercialOrgs,
+    presentationSandbox.associations,
+    presentationSandbox.federations,
+    incomingWaterReservations,
+    mySentWaterReservations,
+    localWaterReservations,
+  ]);
+
+  const displayedWaterPrivateFeedback = useMemo(() => {
+    if (isPresentationMode) {
+      const uid = effectiveUid;
+      return (presentationSandbox.waterPrivateFeedback || [])
+        .filter((f) => Boolean(uid) && (f.senderId === uid || f.waterOwnerId === uid))
+        .sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
+    }
+    const byId = new Map<string, CommercialWaterPrivateFeedback>();
+    for (const f of incomingWaterFeedback) byId.set(f.id, f);
+    for (const f of mySentWaterFeedback) {
+      if (!byId.has(f.id)) byId.set(f.id, f);
+    }
+    for (const f of localWaterFeedback) {
+      if (!byId.has(f.id)) byId.set(f.id, f);
+    }
+    return Array.from(byId.values()).sort((a, b) =>
+      (b.createdAtIso || '').localeCompare(a.createdAtIso || '')
+    );
+  }, [
+    isPresentationMode,
+    effectiveUid,
+    presentationSandbox.waterPrivateFeedback,
+    incomingWaterFeedback,
+    mySentWaterFeedback,
+    localWaterFeedback,
+  ]);
+
+  const displayedWaterReviewsByWater = useMemo(
+    () =>
+      isPresentationMode ? presentationSandbox.waterReviewsByWater || {} : waterReviewsByWater,
+    [isPresentationMode, presentationSandbox.waterReviewsByWater, waterReviewsByWater]
+  );
+
+  const displayedPrivateCameras = useMemo(() => {
+    const src = user ? cloudPrivateCameras : localPrivateCameras;
+    return [...src].sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
+  }, [user, cloudPrivateCameras, localPrivateCameras]);
+
+  const displayedWaterCameras = useMemo(() => {
+    const byId = new Map<string, WaterCamera>();
+    if (canModeratePanel) {
+      for (const cam of adminCloudWaterCameras) byId.set(cam.id, cam);
+    }
+    for (const cam of myCloudWaterCameras) {
+      if (!byId.has(cam.id)) byId.set(cam.id, cam);
+    }
+    for (const cam of publicWaterCameras) {
+      if (!byId.has(cam.id)) byId.set(cam.id, cam);
+    }
+    return Array.from(byId.values())
+      .filter((cam) => enabledCountrySet.has((cam.countryCode || 'RS').toUpperCase()))
+      .sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
+  }, [
+    canModeratePanel,
+    adminCloudWaterCameras,
+    myCloudWaterCameras,
+    publicWaterCameras,
+    enabledCountrySet,
+  ]);
 
   const displayedCompetitions = useMemo(() => {
+    if (isPresentationMode) {
+      return [...(presentationSandbox.competitions || [])].sort((a, b) =>
+        (b.createdAtIso || '').localeCompare(a.createdAtIso || '')
+      );
+    }
     const byId = new Map<string, FishingCompetition>();
     if (isAdmin) {
       for (const comp of adminCloudCompetitions) byId.set(comp.id, comp);
@@ -5025,10 +7453,19 @@ export default function App() {
     for (const comp of localCompetitions) {
       if (!byId.has(comp.id)) byId.set(comp.id, comp);
     }
-    return Array.from(byId.values()).sort((a, b) =>
-      (b.createdAtIso || '').localeCompare(a.createdAtIso || '')
-    );
-  }, [isAdmin, adminCloudCompetitions, myCloudCompetitions, cloudCompetitions, localCompetitions]);
+    return Array.from(byId.values())
+      .filter((comp) => enabledCountrySet.has((comp.countryCode || 'RS').toUpperCase()))
+      .sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
+  }, [
+    isPresentationMode,
+    presentationSandbox.competitions,
+    isAdmin,
+    adminCloudCompetitions,
+    myCloudCompetitions,
+    cloudCompetitions,
+    localCompetitions,
+    enabledCountrySet,
+  ]);
 
   const displayedRegistrationsByComp = useMemo(() => {
     return {
@@ -5061,9 +7498,24 @@ export default function App() {
     ).length;
   }, [user, memberships, displayedCompInvitations]);
 
+  const openPremiumModal = (reason?: string, initialTab: 'premium' | 'donation' = 'premium') => {
+    setPremiumModalReason(reason || null);
+    setPremiumModalTab(initialTab);
+    setPremiumModalOpen(true);
+  };
+
   const handleSignIn = () => {
     setAuthNotice(null);
     setIsAuthModalOpen(true);
+  };
+
+  const handleOpenCodeModal = () => {
+    setAuthNotice(null);
+    if (user) {
+      openPremiumModal();
+    } else {
+      setIsAuthModalOpen(true);
+    }
   };
 
   const handleGoogleLogin = async () => {
@@ -5071,40 +7523,171 @@ export default function App() {
     await signInWithPopup(auth, googleProvider);
   };
 
-  const handleFacebookLogin = async () => {
-    setAuthNotice(null);
-    await signInWithPopup(auth, facebookProvider);
-  };
-
   const handleEmailLogin = async (email: string, password: string) => {
     setAuthNotice(null);
     await signInWithEmailAndPassword(auth, email, password);
   };
 
-  const handleEmailRegister = async (displayName: string, email: string, password: string) => {
-    setAuthNotice(null);
-    const cred = await createUserWithEmailAndPassword(auth, email, password);
-    if (displayName.trim()) {
-      await updateProfile(cred.user, { displayName: displayName.trim().slice(0, 80) });
+  const notifyAdminAboutApplication = async (payload: {
+    applicantName: string;
+    applicantEmail: string;
+    role: string;
+    organizationName?: string;
+    phone?: string;
+    youtubeUrl?: string;
+    countryCode?: string;
+    note?: string;
+  }) => {
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      if (!token) return;
+      await fetch('/api/notify/admin-application', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload),
+      });
+    } catch {
+      // Non-blocking notification
     }
+  };
+
+  const handleEmailRegister = async (
+    displayName: string,
+    email: string,
+    password: string,
+    roleMeta?: RegistrationRolePayload
+  ) => {
+    setAuthNotice(null);
+    if (appSettings.killSwitchRegistrations && !isAdmin) {
+      throw new Error('Registracija novih naloga je privremeno pauzirana radi održavanja sistema.');
+    }
+    const accountRole: UserAccountRole = roleMeta?.accountRole || 'angler';
+    if (accountRole === 'youtuber') {
+      if (!roleMeta?.youtubeChannelUrl || !isValidYoutubeChannelUrl(roleMeta.youtubeChannelUrl)) {
+        throw new Error('Unesi ispravan zvanični link YouTube kanala (youtube.com ili youtu.be).');
+      }
+      if (!roleMeta?.youtubeRulesAccepted) {
+        throw new Error('Potvrdi pravila YouTuber programa pre slanja prijave.');
+      }
+    }
+
+    const cred = await createUserWithEmailAndPassword(auth, email, password);
+    const cleanName = (displayName.trim() || email.split('@')[0] || 'Ribolovac').slice(0, 80);
+    if (cleanName) {
+      await updateProfile(cred.user, { displayName: cleanName });
+    }
+
+    const approvalStatus: UserApprovalStatus =
+      accountRole === 'angler' ? 'active' : 'pending_approval';
+    const regCountry = roleMeta?.countryCode || activeAdCountryCode || 'RS';
+    const trialUntilTs = Timestamp.fromMillis(Date.now() + 30 * 24 * 60 * 60 * 1000);
+
+    try {
+      const userPayload: Record<string, unknown> = {
+        ownerId: cred.user.uid,
+        displayName: cleanName,
+        email: email.trim().toLowerCase().slice(0, 128),
+        accountRole,
+        approvalStatus,
+        trialEndsAt: trialUntilTs,
+        defaultStationId: activeStationId.slice(0, 64),
+        preferredLanguage: lang,
+        preferredCountryCode: regCountry,
+        muteShopOffers: notificationPrefs.muteShopOffers,
+        muteWardenAlerts: notificationPrefs.muteWardenAlerts,
+        muteAssocAlerts: notificationPrefs.muteAssocAlerts,
+        muteCommunityAlerts: notificationPrefs.muteCommunityAlerts,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (roleMeta?.organizationName?.trim()) {
+        userPayload.pendingOrgName = roleMeta.organizationName.trim().slice(0, 120);
+      }
+      await setDoc(doc(db, 'users', cred.user.uid), userPayload, { merge: true });
+
+      // Store Viber/WhatsApp contact phone strictly in isolated private collection (owner + Admin ONLY)
+      if (roleMeta?.contactPhone?.trim()) {
+        const contactPayload: Record<string, unknown> = {
+          ownerId: cred.user.uid,
+          phone: roleMeta.contactPhone.trim().slice(0, 40),
+          contactChannel: 'viber_whatsapp',
+          email: email.trim().toLowerCase().slice(0, 128),
+          accountRole,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        };
+        if (roleMeta.organizationName?.trim()) {
+          contactPayload.organizationName = roleMeta.organizationName.trim().slice(0, 120);
+        }
+        await setDoc(doc(db, 'user_private_contacts', cred.user.uid), contactPayload, { merge: true });
+      }
+
+      // If registering as YouTuber, create pending profile in youtuber_profiles (no phone stored here!)
+      if (accountRole === 'youtuber' && roleMeta?.youtubeChannelUrl) {
+        await setDoc(doc(db, 'youtuber_profiles', cred.user.uid), {
+          ownerId: cred.user.uid,
+          displayName: cleanName.slice(0, 80),
+          channelName: (roleMeta.organizationName?.trim() || cleanName).slice(0, 100),
+          channelUrl: roleMeta.youtubeChannelUrl.trim().slice(0, 300),
+          shortDescription: (roleMeta.youtubeShortDesc || '').trim().slice(0, 140),
+          countryCode: regCountry,
+          status: 'pending',
+          warningsCount: 0,
+          rulesAccepted: true,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      if (accountRole !== 'angler') {
+        void notifyAdminAboutApplication({
+          applicantName: cleanName,
+          applicantEmail: email.trim().toLowerCase(),
+          role: accountRole,
+          organizationName: roleMeta?.organizationName?.trim(),
+          phone: roleMeta?.contactPhone?.trim(),
+          youtubeUrl: roleMeta?.youtubeChannelUrl?.trim(),
+          countryCode: regCountry,
+        });
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `users/${cred.user.uid}`);
+    }
+
     try {
       await sendEmailVerification(cred.user);
-      setAuthNotice(`Nalog je kreiran. Poslali smo verifikacioni email na ${email}.`);
+      setAuthNotice(
+        accountRole === 'angler'
+          ? `Nalog je kreiran sa 30 dana besplatnog Premium pristupa! Poslali smo link za potvrdu na ${email}.`
+          : `Prijava je poslata Adminu na odobrenje (uključeno 30 dana probnog perioda). Poslali smo link za potvrdu na ${email}.`
+      );
     } catch {
       // Verification email best effort
     }
   };
 
-  const handlePasswordReset = async (email: string) => {
-    await sendPasswordResetEmail(auth, email);
+  const handleResendVerificationEmail = async () => {
+    const current = auth.currentUser;
+    if (!current) {
+      throw new Error('Niste prijavljeni.');
+    }
+    await sendEmailVerification(current);
   };
 
-  const handleSendMagicLink = async (email: string) => {
-    await sendSignInLinkToEmail(auth, email, {
-      url: window.location.origin,
-      handleCodeInApp: true,
-    });
-    window.localStorage.setItem(MAGIC_LINK_EMAIL_STORAGE_KEY, email);
+  const handleCheckEmailVerified = async (): Promise<boolean> => {
+    const current = auth.currentUser;
+    if (!current) return false;
+    await current.reload();
+    await current.getIdToken(true);
+    setAuthVerifyTick((n) => n + 1);
+    return Boolean(current.emailVerified);
+  };
+
+  const handlePasswordReset = async (email: string) => {
+    await sendPasswordResetEmail(auth, email);
   };
 
   const handleSignOut = async () => {
@@ -5181,6 +7764,7 @@ export default function App() {
       if (entry.locationName?.trim()) payload.locationName = entry.locationName.trim().slice(0, 120);
       if (entry.lat !== undefined) payload.lat = entry.lat;
       if (entry.lng !== undefined) payload.lng = entry.lng;
+      if (typeof entry.hideExactGps === 'boolean') payload.hideExactGps = entry.hideExactGps;
       if (entry.photoDataUrl) payload.photoDataUrl = entry.photoDataUrl;
       if (entry.extraPhotosCount !== undefined) payload.extraPhotosCount = entry.extraPhotosCount;
       if (entry.hasVideo !== undefined) payload.hasVideo = entry.hasVideo;
@@ -5365,6 +7949,7 @@ export default function App() {
           : deleteField();
       }
       if (typeof patch.released === 'boolean') updatePayload.released = patch.released;
+      if (typeof patch.hideExactGps === 'boolean') updatePayload.hideExactGps = patch.hideExactGps;
       if (patch.caughtAt) updatePayload.caughtAt = patch.caughtAt.slice(0, 40);
       if (patch.photoDataUrl) updatePayload.photoDataUrl = patch.photoDataUrl;
       try {
@@ -5527,12 +8112,14 @@ export default function App() {
       if (item.notes) payload.notes = item.notes.slice(0, 300);
       if (item.setupDate) payload.setupDate = item.setupDate.slice(0, 40);
       if (item.river) payload.river = item.river.slice(0, 80);
+      if (item.waterCategory) payload.waterCategory = item.waterCategory.slice(0, 40);
       if (item.rod) payload.rod = item.rod.slice(0, 100);
       if (item.reel) payload.reel = item.reel.slice(0, 100);
       if (item.mainLine) payload.mainLine = item.mainLine.slice(0, 100);
       if (item.leader) payload.leader = item.leader.slice(0, 100);
       if (item.hook) payload.hook = item.hook.slice(0, 80);
       if (item.rigSystem) payload.rigSystem = item.rigSystem.slice(0, 80);
+      if (item.bait) payload.bait = item.bait.slice(0, 140);
       if (item.changeLog) payload.changeLog = item.changeLog.slice(0, 1200);
       try {
         await setDoc(doc(db, path, id), payload);
@@ -5557,6 +8144,9 @@ export default function App() {
       if (patch.notes !== undefined) {
         updatePayload.notes = patch.notes.trim() ? patch.notes.trim().slice(0, 300) : deleteField();
       }
+      if (patch.waterCategory !== undefined) {
+        updatePayload.waterCategory = patch.waterCategory ? patch.waterCategory.slice(0, 40) : deleteField();
+      }
       if (patch.rod !== undefined) {
         updatePayload.rod = patch.rod.trim() ? patch.rod.trim().slice(0, 100) : deleteField();
       }
@@ -5580,6 +8170,9 @@ export default function App() {
         updatePayload.rigSystem = patch.rigSystem.trim()
           ? patch.rigSystem.trim().slice(0, 80)
           : deleteField();
+      }
+      if (patch.bait !== undefined) {
+        updatePayload.bait = patch.bait.trim() ? patch.bait.trim().slice(0, 140) : deleteField();
       }
       if (patch.changeLog !== undefined) {
         updatePayload.changeLog = patch.changeLog.trim()
@@ -5650,13 +8243,14 @@ export default function App() {
         ownerId: user.uid,
         title: session.title,
         river: session.river,
-        startedAt: session.startedAt,
-        durationHours: session.durationHours,
+        startedAt: session.startedAt.slice(0, 40),
+        durationHours: Math.min(720, Math.max(0, Number(session.durationHours || 0))),
         catchesCount: session.catchesCount,
         totalWeightKg: session.totalWeightKg,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
+      if (session.endedAt) payload.endedAt = session.endedAt.slice(0, 40);
       if (session.baitUsed) payload.baitUsed = session.baitUsed;
       if (session.gearUsed) payload.gearUsed = session.gearUsed;
       if (session.species) payload.species = session.species.slice(0, 80);
@@ -5711,6 +8305,56 @@ export default function App() {
         };
         setLocalCatches((prev) => [autoCatch, ...prev]);
       }
+    }
+  };
+
+  const handleUpdateSession = async (
+    id: string,
+    patch: Partial<Omit<FishingSession, 'id'>>
+  ) => {
+    const cleanDuration =
+      typeof patch.durationHours === 'number'
+        ? Math.min(720, Math.max(0, Number(patch.durationHours.toFixed(1))))
+        : undefined;
+
+    if (user) {
+      const path = `users/${user.uid}/sessions`;
+      const updatePayload: Record<string, unknown> = {
+        updatedAt: serverTimestamp(),
+      };
+      if (patch.endedAt !== undefined && patch.endedAt) {
+        updatePayload.endedAt = patch.endedAt.slice(0, 40);
+      }
+      if (cleanDuration !== undefined) updatePayload.durationHours = cleanDuration;
+      if (typeof patch.catchesCount === 'number') {
+        updatePayload.catchesCount = Math.min(5000, Math.max(0, Math.round(patch.catchesCount)));
+      }
+      if (typeof patch.totalWeightKg === 'number') {
+        updatePayload.totalWeightKg = Math.min(
+          5000,
+          Math.max(0, Number(patch.totalWeightKg.toFixed(2)))
+        );
+      }
+      if (patch.notes !== undefined && patch.notes.trim()) {
+        updatePayload.notes = patch.notes.trim().slice(0, 500);
+      }
+      try {
+        await updateDoc(doc(db, path, id), updatePayload);
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `${path}/${id}`);
+      }
+    } else {
+      setLocalSessions((prev) =>
+        prev.map((s) =>
+          s.id === id
+            ? {
+                ...s,
+                ...patch,
+                durationHours: cleanDuration !== undefined ? cleanDuration : s.durationHours,
+              }
+            : s
+        )
+      );
     }
   };
 
@@ -5819,8 +8463,8 @@ export default function App() {
       try {
         await setDoc(doc(db, path, id), {
           ownerId: user.uid,
-          title: expense.title,
-          category: expense.category,
+          title: expense.title.slice(0, 120),
+          category: String(expense.category || 'ostalo').trim().slice(0, 60) || 'ostalo',
           amountRsd: expense.amountRsd,
           spentAt: expense.spentAt,
           createdAt: serverTimestamp(),
@@ -5919,31 +8563,45 @@ export default function App() {
     }
   };
 
-  // Manual Tackle Shops & Seller Promo Offers CRUD
+  // Manual Sponsors, Patrons & Supporters CRUD
   const handleSaveShop = async (shop: Omit<TackleShop, 'id' | 'ownerId' | 'isPublic'>) => {
     const cleanTaxId = (shop.taxId || '').trim().slice(0, 40);
-    if (cleanTaxId.length < 4) {
-      throw new Error('Unesi ispravan PIB, Matični broj ili EU VAT broj firme (najmanje 4 znaka).');
-    }
     if (!shop.rulesAccepted || !shop.legalDeclarationAccepted) {
       throw new Error(
-        'Moraš pročitati pravila komercijalnog oglašavanja i potvrditi zakonsku izjavu firme pre objave.'
+        'Moraš pročitati pravila za pokrovitelje, sponzore i simpatizere i potvrditi izjavu pre objave.'
       );
     }
     const id = makeSafeId('shop');
+    if (isPresentationMode) {
+      setLocalShops((prev) => [
+        {
+          id,
+          ownerId: 'local',
+          adApprovalStatus: 'approved',
+          isPublic: true,
+          allowMessages: shop.allowMessages !== false,
+          rulesAccepted: true,
+          legalDeclarationAccepted: true,
+          legalDeclarationAtIso: new Date().toISOString(),
+          ...shop,
+          taxId: cleanTaxId || undefined,
+        },
+        ...prev,
+      ]);
+      return;
+    }
     if (user) {
       const canWritePublic = Boolean(
-        user.emailVerified || user.providerData.some((p) => p.providerId === 'facebook.com')
+        isAdmin || user.emailVerified
       );
       if (!canWritePublic) {
         throw new Error(
-          'Potvrdi svoju email adresu ili se prijavi putem Google/Facebook naloga da bi objavio prodavnicu opreme.'
+          'Potvrdi svoju email adresu ili se prijavi putem Google (Gmail) naloga da bi objavio profil pokrovitelja ili sponzora.'
         );
       }
       const payload: Record<string, unknown> = {
         ownerId: user.uid,
         name: shop.name.slice(0, 100),
-        taxId: cleanTaxId,
         river: (shop.river || '').trim().slice(0, 80),
         city: shop.city.slice(0, 80),
         lat: shop.lat,
@@ -5964,9 +8622,11 @@ export default function App() {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
+      if (cleanTaxId) payload.taxId = cleanTaxId;
       if (shop.contactEmail) payload.contactEmail = shop.contactEmail.trim().slice(0, 120);
       if (shop.countryCode) payload.countryCode = shop.countryCode.trim().slice(0, 8);
       if (shop.countryName) payload.countryName = shop.countryName.trim().slice(0, 80);
+      if (shop.region) payload.region = shop.region.trim().slice(0, 80);
       if (shop.address) payload.address = shop.address.slice(0, 140);
       if (shop.phone) payload.phone = shop.phone.slice(0, 40);
       if (shop.dailyOffer) payload.dailyOffer = shop.dailyOffer.slice(0, 280);
@@ -5980,6 +8640,13 @@ export default function App() {
       if (shop.websiteUrl && shop.websiteUrl.length <= 300) {
         payload.websiteUrl = shop.websiteUrl;
       }
+      if (shop.instagramUrl && shop.instagramUrl.length <= 300) {
+        payload.instagramUrl = shop.instagramUrl;
+      }
+      if (shop.sponsorTier) payload.sponsorTier = shop.sponsorTier;
+      if (shop.sponsorCategory) payload.sponsorCategory = shop.sponsorCategory;
+      if (shop.shortDescription) payload.shortDescription = shop.shortDescription.trim().slice(0, 260);
+      if (shop.memberBenefit) payload.memberBenefit = shop.memberBenefit.trim().slice(0, 160);
       try {
         await setDoc(doc(db, 'tackle_shops', id), payload);
       } catch (error) {
@@ -5997,7 +8664,7 @@ export default function App() {
           legalDeclarationAccepted: true,
           legalDeclarationAtIso: new Date().toISOString(),
           ...shop,
-          taxId: cleanTaxId,
+          taxId: cleanTaxId || undefined,
         },
         ...prev,
       ]);
@@ -6012,6 +8679,11 @@ export default function App() {
       photoDataUrl?: string | null;
       videoUrl?: string | null;
       websiteUrl?: string | null;
+      instagramUrl?: string | null;
+      sponsorTier?: SponsorTier;
+      sponsorCategory?: SponsorCategory;
+      shortDescription?: string | null;
+      memberBenefit?: string | null;
       allowMessages?: boolean;
       taxId?: string;
       contactEmail?: string | null;
@@ -6033,11 +8705,11 @@ export default function App() {
       adminCloudShops.some((s) => s.id === shopId);
     if (user && isCloud) {
       const canWritePublic = Boolean(
-        user.emailVerified || user.providerData.some((p) => p.providerId === 'facebook.com')
+        isAdmin || user.emailVerified
       );
       if (!canWritePublic) {
         throw new Error(
-          'Potvrdi svoju email adresu ili se prijavi putem Google/Facebook naloga da bi izmenio ponudu prodavnice.'
+          'Potvrdi svoju email adresu ili se prijavi putem Google (Gmail) naloga da bi izmenio ponudu prodavnice.'
         );
       }
       const patch: Record<string, unknown> = {
@@ -6063,14 +8735,33 @@ export default function App() {
         } else if (extras.websiteUrl && extras.websiteUrl.length <= 300) {
           patch.websiteUrl = extras.websiteUrl;
         }
+        if (extras.instagramUrl === null) {
+          patch.instagramUrl = deleteField();
+        } else if (extras.instagramUrl && extras.instagramUrl.length <= 300) {
+          patch.instagramUrl = extras.instagramUrl;
+        }
+        if (extras.sponsorTier) {
+          patch.sponsorTier = extras.sponsorTier;
+        }
+        if (extras.sponsorCategory) {
+          patch.sponsorCategory = extras.sponsorCategory;
+        }
+        if (extras.shortDescription === null) {
+          patch.shortDescription = deleteField();
+        } else if (extras.shortDescription !== undefined && extras.shortDescription.trim()) {
+          patch.shortDescription = extras.shortDescription.trim().slice(0, 260);
+        }
+        if (extras.memberBenefit === null) {
+          patch.memberBenefit = deleteField();
+        } else if (extras.memberBenefit !== undefined && extras.memberBenefit.trim()) {
+          patch.memberBenefit = extras.memberBenefit.trim().slice(0, 160);
+        }
         if (extras.allowMessages !== undefined) {
           patch.allowMessages = Boolean(extras.allowMessages);
         }
         if (extras.taxId !== undefined) {
           const cleanTax = extras.taxId.trim().slice(0, 40);
-          if (cleanTax.length >= 4) {
-            patch.taxId = cleanTax;
-          }
+          patch.taxId = cleanTax ? cleanTax : deleteField();
         }
         if (extras.contactEmail === null) {
           patch.contactEmail = deleteField();
@@ -6133,13 +8824,27 @@ export default function App() {
               extras && extras.websiteUrl !== undefined
                 ? extras.websiteUrl || undefined
                 : s.websiteUrl,
+            instagramUrl:
+              extras && extras.instagramUrl !== undefined
+                ? extras.instagramUrl || undefined
+                : s.instagramUrl,
+            sponsorTier: extras?.sponsorTier ?? s.sponsorTier,
+            sponsorCategory: extras?.sponsorCategory ?? s.sponsorCategory,
+            shortDescription:
+              extras && extras.shortDescription !== undefined
+                ? extras.shortDescription || undefined
+                : s.shortDescription,
+            memberBenefit:
+              extras && extras.memberBenefit !== undefined
+                ? extras.memberBenefit || undefined
+                : s.memberBenefit,
             allowMessages:
               extras && extras.allowMessages !== undefined
                 ? extras.allowMessages
                 : s.allowMessages,
             taxId:
-              extras && extras.taxId && extras.taxId.trim().length >= 4
-                ? extras.taxId.trim().slice(0, 40)
+              extras && extras.taxId !== undefined
+                ? extras.taxId.trim().slice(0, 40) || undefined
                 : s.taxId,
             contactEmail:
               extras && extras.contactEmail !== undefined
@@ -6173,11 +8878,11 @@ export default function App() {
       adminCloudShops.some((s) => s.id === shop.id);
     if (user && isCloud && shop.ownerId !== 'local') {
       const canWritePublic = Boolean(
-        user.emailVerified || user.providerData.some((p) => p.providerId === 'facebook.com')
+        isAdmin || user.emailVerified
       );
       if (!canWritePublic) {
         throw new Error(
-          'Potvrdi svoju email adresu ili se prijavi putem Google/Facebook naloga da bi promenio podešavanja poruka.'
+          'Potvrdi svoju email adresu ili se prijavi putem Google (Gmail) naloga da bi promenio podešavanja poruka.'
         );
       }
       try {
@@ -6258,7 +8963,7 @@ export default function App() {
 
     if (user && shop.ownerId !== 'local') {
       const canWritePublic = Boolean(
-        user.emailVerified || user.providerData.some((p) => p.providerId === 'facebook.com')
+        isAdmin || user.emailVerified
       );
       if (!canWritePublic) {
         throw new Error(m.classifieds.signInToMessage);
@@ -6316,6 +9021,10 @@ export default function App() {
   };
 
   const handleDeleteShop = async (id: string) => {
+    if (isPresentationMode) {
+      setLocalShops((prev) => prev.filter((s) => s.id !== id));
+      return;
+    }
     const isCloud =
       cloudShops.some((s) => s.id === id) ||
       myCloudShops.some((s) => s.id === id) ||
@@ -6333,20 +9042,66 @@ export default function App() {
 
   // Legacy member-only river reports were moved to Forum & Chat (izvestaji_vode room).
 
-  // Warden / Association President registration (requires admin confirmation)
+  // Warden / Association President registration (requires admin confirmation or valid org_warden registration code)
   const handleRegisterWardenProfile = async (
-    profile: Omit<WardenProfile, 'id' | 'ownerId' | 'approvalStatus' | 'createdAtIso'>
+    profile: Omit<WardenProfile, 'id' | 'ownerId' | 'approvalStatus' | 'createdAtIso'> & {
+      registrationCode?: string;
+    }
   ) => {
+    const { registrationCode, ...cleanProfile } = profile;
+    if (isPresentationMode) {
+      if (!cleanProfile.legalDeclarationAccepted) {
+        throw new Error(
+          'Obavezno je prihvatiti pravnu izjavu i odgovornost pre registracije ribočuvara.'
+        );
+      }
+      const demoId = makeSafeId('wprof');
+      const nowIso = new Date().toISOString();
+      const demoOwner = effectiveUid || 'local';
+      const demoProfile: WardenProfile = {
+        ...cleanProfile,
+        id: demoId,
+        ownerId: demoOwner,
+        approvalStatus: 'approved',
+        delegateUids: [],
+        delegates: [],
+        createdAtIso: nowIso,
+      };
+      const demoDirEntry: WardenDirectoryEntry = {
+        id: demoId,
+        ownerId: demoOwner,
+        role: cleanProfile.role,
+        fullName: cleanProfile.fullName.slice(0, 80),
+        serviceOrAssocName: cleanProfile.serviceOrAssocName.slice(0, 100),
+        countryCode: (cleanProfile.countryCode || activeAdCountryCode || 'RS').toUpperCase().slice(0, 8),
+        river: cleanProfile.river.slice(0, 80),
+        sector: cleanProfile.sector.slice(0, 100),
+        badgeNumber: cleanProfile.badgeNumber?.slice(0, 40),
+        photoDataUrl: cleanProfile.photoDataUrl,
+        badgePhotoDataUrl: cleanProfile.badgePhotoDataUrl,
+        isPublic: true,
+      };
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        wardenProfile: demoProfile,
+        wardenProfiles: [
+          demoProfile,
+          ...(prev.wardenProfiles || []).filter((wp) => wp.ownerId !== demoOwner),
+        ],
+        wardenDirectory: [demoDirEntry, ...prev.wardenDirectory.filter((w) => w.id !== demoId)],
+      }));
+      return;
+    }
     if (!user) {
       setIsAuthModalOpen(true);
       throw new Error('Prijavi se na nalog da bi se registrovao na svom reviru.');
     }
     const canWritePublic = Boolean(
-      user.emailVerified || user.providerData.some((p) => p.providerId === 'facebook.com')
+      isAdmin || user.emailVerified
     );
     if (!canWritePublic) {
       throw new Error(
-        'Potvrdi svoju email adresu (proveri inbox) ili se prijavi putem Google/Facebook naloga pre registracije na reviru.'
+        'Potvrdi svoju email adresu (proveri inbox) ili se prijavi putem Google (Gmail) naloga pre registracije na reviru.'
       );
     }
 
@@ -6375,32 +9130,47 @@ export default function App() {
 
     const docRef = doc(db, 'warden_profiles', user.uid);
     const dirRef = doc(db, 'warden_directory', user.uid);
-    const nextStatus: ApprovalStatus = isAdmin ? 'approved' : 'pending';
+    const validatedCode = registrationCode?.trim()
+      ? await validateOrgRegistrationCode(registrationCode, 'org_warden')
+      : null;
+    const nextStatus: ApprovalStatus = isAdmin || validatedCode ? 'approved' : 'pending';
     const cleanPhoto =
-      profile.photoDataUrl && profile.photoDataUrl.length <= 250000
-        ? profile.photoDataUrl
+      cleanProfile.photoDataUrl && cleanProfile.photoDataUrl.length <= 250000
+        ? cleanProfile.photoDataUrl
         : undefined;
     const cleanBadgePhoto =
-      profile.badgePhotoDataUrl && profile.badgePhotoDataUrl.length <= 250000
-        ? profile.badgePhotoDataUrl
+      cleanProfile.badgePhotoDataUrl && cleanProfile.badgePhotoDataUrl.length <= 250000
+        ? cleanProfile.badgePhotoDataUrl
         : undefined;
     const cleanCountryCode =
-      profile.countryCode && profile.countryCode.trim().length >= 2
-        ? profile.countryCode.trim().toUpperCase().slice(0, 8)
+      cleanProfile.countryCode && cleanProfile.countryCode.trim().length >= 2
+        ? cleanProfile.countryCode.trim().toUpperCase().slice(0, 8)
         : undefined;
     try {
+      const batch = writeBatch(db);
+      if (validatedCode) {
+        batch.update(doc(db, 'access_codes', validatedCode), {
+          status: 'used',
+          usedByUid: user.uid,
+          usedByEmail: (user.email || '').trim().toLowerCase().slice(0, 128),
+          usedTargetId: user.uid,
+          usedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
       if (myWardenProfile) {
         const updatePayload: Record<string, unknown> = {
-          role: profile.role,
-          fullName: profile.fullName.slice(0, 80),
-          serviceOrAssocName: profile.serviceOrAssocName.slice(0, 100),
-          river: profile.river.slice(0, 80),
-          sector: profile.sector.slice(0, 100),
-          phone: profile.phone.slice(0, 40),
+          role: cleanProfile.role,
+          fullName: cleanProfile.fullName.slice(0, 80),
+          serviceOrAssocName: cleanProfile.serviceOrAssocName.slice(0, 100),
+          river: cleanProfile.river.slice(0, 80),
+          sector: cleanProfile.sector.slice(0, 100),
+          phone: cleanProfile.phone.slice(0, 40),
           legalDeclarationAccepted: true,
           approvalStatus: nextStatus,
           updatedAt: serverTimestamp(),
         };
+        if (validatedCode) updatePayload.registrationCodeUsed = validatedCode;
         if (cleanCountryCode) {
           updatePayload.countryCode = cleanCountryCode;
         } else {
@@ -6409,13 +9179,13 @@ export default function App() {
         if (!myWardenProfile.legalDeclarationAtIso) {
           updatePayload.legalDeclarationAt = serverTimestamp();
         }
-        if (profile.assocId && profile.role === 'predsednik_udruzenja') {
-          updatePayload.assocId = profile.assocId.slice(0, 128);
+        if (cleanProfile.assocId && cleanProfile.role === 'predsednik_udruzenja') {
+          updatePayload.assocId = cleanProfile.assocId.slice(0, 128);
         } else {
           updatePayload.assocId = deleteField();
         }
-        if (profile.badgeNumber?.trim()) {
-          updatePayload.badgeNumber = profile.badgeNumber.trim().slice(0, 40);
+        if (cleanProfile.badgeNumber?.trim()) {
+          updatePayload.badgeNumber = cleanProfile.badgeNumber.trim().slice(0, 40);
         } else {
           updatePayload.badgeNumber = deleteField();
         }
@@ -6429,30 +9199,31 @@ export default function App() {
         } else {
           updatePayload.badgePhotoDataUrl = deleteField();
         }
-        await updateDoc(docRef, updatePayload);
+        batch.update(docRef, updatePayload);
       } else {
         const createPayload: Record<string, unknown> = {
           ownerId: user.uid,
-          role: profile.role,
-          fullName: profile.fullName.slice(0, 80),
-          serviceOrAssocName: profile.serviceOrAssocName.slice(0, 100),
-          river: profile.river.slice(0, 80),
-          sector: profile.sector.slice(0, 100),
-          phone: profile.phone.slice(0, 40),
+          role: cleanProfile.role,
+          fullName: cleanProfile.fullName.slice(0, 80),
+          serviceOrAssocName: cleanProfile.serviceOrAssocName.slice(0, 100),
+          river: cleanProfile.river.slice(0, 80),
+          sector: cleanProfile.sector.slice(0, 100),
+          phone: cleanProfile.phone.slice(0, 40),
           legalDeclarationAccepted: true,
           legalDeclarationAt: serverTimestamp(),
           approvalStatus: nextStatus,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         };
+        if (validatedCode) createPayload.registrationCodeUsed = validatedCode;
         if (cleanCountryCode) {
           createPayload.countryCode = cleanCountryCode;
         }
-        if (profile.assocId && profile.role === 'predsednik_udruzenja') {
-          createPayload.assocId = profile.assocId.slice(0, 128);
+        if (cleanProfile.assocId && cleanProfile.role === 'predsednik_udruzenja') {
+          createPayload.assocId = cleanProfile.assocId.slice(0, 128);
         }
-        if (profile.badgeNumber?.trim()) {
-          createPayload.badgeNumber = profile.badgeNumber.trim().slice(0, 40);
+        if (cleanProfile.badgeNumber?.trim()) {
+          createPayload.badgeNumber = cleanProfile.badgeNumber.trim().slice(0, 40);
         }
         if (cleanPhoto) {
           createPayload.photoDataUrl = cleanPhoto;
@@ -6460,7 +9231,11 @@ export default function App() {
         if (cleanBadgePhoto) {
           createPayload.badgePhotoDataUrl = cleanBadgePhoto;
         }
-        await setDoc(docRef, createPayload);
+        batch.set(docRef, createPayload);
+      }
+      await batch.commit();
+      if (validatedCode) {
+        setAuthNotice('Ribočuvarska služba je odmah odobrena pomoću registracionog koda!');
       }
 
       if (nextStatus === 'approved') {
@@ -6518,6 +9293,29 @@ export default function App() {
     protocolRef?: string;
     notes?: string;
   }) => {
+    if (isPresentationMode) {
+      const logId = makeSafeId('patrol');
+      const checked = Math.min(500, Math.max(0, Math.round(Number(payload.checkedAnglers) || 0)));
+      const valid = Math.min(checked, Math.max(0, Math.round(Number(payload.validPermits) || 0)));
+      const irreg = Math.min(200, Math.max(0, Math.round(Number(payload.irregularitiesCount) || 0)));
+      const demoLog: WardenPatrolLog = {
+        id: logId,
+        ownerId: effectiveUid || 'local',
+        patrolDate: payload.patrolDate.trim().slice(0, 40),
+        river: payload.river.trim().slice(0, 80),
+        sector: payload.sector.trim().slice(0, 100),
+        timeOfDay: payload.timeOfDay,
+        checkedAnglers: checked,
+        validPermits: valid,
+        irregularitiesCount: irreg,
+        violationTypes: (payload.violationTypes || []).slice(0, 6),
+        protocolRef: payload.protocolRef?.trim().slice(0, 60) || undefined,
+        notes: payload.notes?.trim().slice(0, 300) || undefined,
+        createdAtIso: new Date().toISOString(),
+      };
+      setWardenPatrolLogs((prev) => [demoLog, ...prev]);
+      return;
+    }
     if (!user) {
       setIsAuthModalOpen(true);
       throw new Error('Prijavi se na nalog da bi evidentirao patrolu.');
@@ -6564,6 +9362,10 @@ export default function App() {
   };
 
   const handleDeleteWardenPatrolLog = async (logId: string) => {
+    if (isPresentationMode) {
+      setWardenPatrolLogs((prev) => prev.filter((l) => l.id !== logId));
+      return;
+    }
     if (!user || !activeStatsWardenUid) return;
     try {
       await deleteDoc(doc(db, 'users', activeStatsWardenUid, 'warden_patrol_logs', logId));
@@ -6580,6 +9382,19 @@ export default function App() {
   const handleAddWardenReport = async (
     report: Omit<WardenReport, 'id' | 'authorId' | 'isPublic'>
   ) => {
+    if (isPresentationMode) {
+      const localId = makeSafeId('wrep');
+      setLocalWardenReports((prev) => [
+        {
+          ...report,
+          id: localId,
+          authorId: 'local',
+          isPublic: true,
+        },
+        ...prev,
+      ]);
+      return;
+    }
     if (!user) {
       setIsAuthModalOpen(true);
       throw new Error(
@@ -6587,11 +9402,11 @@ export default function App() {
       );
     }
     const canWritePublic = Boolean(
-      user.emailVerified || user.providerData.some((p) => p.providerId === 'facebook.com')
+      isAdmin || user.emailVerified
     );
     if (!canWritePublic) {
       throw new Error(
-        'Potvrdi svoju email adresu ili se prijavi putem Google/Facebook naloga da bi objavio izveštaj.'
+        'Potvrdi svoju email adresu ili se prijavi putem Google (Gmail) naloga da bi objavio izveštaj.'
       );
     }
     if (!isAdmin && myWardenProfile?.approvalStatus !== 'approved') {
@@ -6711,9 +9526,9 @@ export default function App() {
     const cleanContact = payload.senderContact?.trim().slice(0, 80);
     if (!cleanMessage) return;
 
-    if (user && wardenId && wardenId !== 'local') {
+    if (!isPresentationMode && user && wardenId && wardenId !== 'local') {
       const canWritePublic = Boolean(
-        user.emailVerified || user.providerData.some((p) => p.providerId === 'facebook.com')
+        isAdmin || user.emailVerified
       );
       if (!canWritePublic) {
         throw new Error(m.classifieds.signInToMessage);
@@ -6750,12 +9565,23 @@ export default function App() {
       }
     } else {
       const nowIso = new Date().toISOString();
+      const senderUid = (isPresentationMode ? effectiveUid : user?.uid) || 'local';
+      const senderDisplayName =
+        (isPresentationMode ? effectiveDisplayName : user?.displayName) || 'Gost';
+      const existingLocal = localWardenMessagesByWarden[wardenId] || [];
+      const fallbackParticipant =
+        existingLocal.find((msg) => msg.participantId && msg.participantId !== wardenId)
+          ?.participantId || senderUid;
+      const participantId =
+        senderUid === wardenId
+          ? (payload.participantId || fallbackParticipant).slice(0, 128)
+          : senderUid;
       const localMsg: WardenMessage = {
         id: msgId,
         wardenId,
-        participantId: user?.uid || 'local',
-        senderId: user?.uid || 'local',
-        senderName: user?.displayName || 'Gost',
+        participantId,
+        senderId: senderUid,
+        senderName: senderDisplayName,
         senderContact: cleanContact,
         message: cleanMessage,
         photoDataUrl: cleanPhoto,
@@ -6770,6 +9596,10 @@ export default function App() {
   };
 
   const handleDeleteWardenReport = async (id: string) => {
+    if (isPresentationMode) {
+      setLocalWardenReports((prev) => prev.filter((w) => w.id !== id));
+      return;
+    }
     if (user && cloudWardenReports.some((w) => w.id === id)) {
       try {
         await deleteDoc(doc(db, 'warden_reports', id));
@@ -6797,6 +9627,11 @@ export default function App() {
       'id' | 'ownerId' | 'authorName' | 'isActive' | 'legalDeclarationAtIso' | 'createdAtIso' | 'createdAtLabel'
     >
   ) => {
+    if (!isAdmin && appSettings.killSwitchClassifieds) {
+      throw new Error(
+        'Objava malih oglasa je privremeno pauzirana od strane administratora. Pokušaj ponovo kasnije.'
+      );
+    }
     if (!ad.rulesAccepted || !ad.legalDeclarationAccepted) {
       throw new Error(
         'Moraš potvrditi da si pročitao Pravila oglašavanja i zakonsku zaštitu, kao i izjavu o legalnosti opreme i punoj odgovornosti.'
@@ -6804,7 +9639,7 @@ export default function App() {
     }
     if (!isAdmin && getMyActiveClassifiedCount() >= MAX_ACTIVE_CLASSIFIEDS_PER_USER) {
       throw new Error(
-        'Dostigao si limit od 10 aktivnih oglasa po osobi. Pauziraj ili obriši neki stariji oglas, ili koristi sekciju „Oglasi firmi“ za radnje.'
+        'Dostigao si limit od 10 aktivnih oglasa po osobi. Pauziraj ili obriši neki stariji oglas, ili koristi sekciju „Sponzori sajta“ za radnje.'
       );
     }
     const cleanPhotos = (
@@ -6818,13 +9653,40 @@ export default function App() {
       .slice(0, 3);
     const coverPhoto = cleanPhotos[0] || (ad.photoDataUrl && ad.photoDataUrl.length <= 450000 ? ad.photoDataUrl : undefined);
     const id = makeSafeId('ad');
+    if (isPresentationMode) {
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      setLocalClassifieds((prev) => [
+        {
+          id,
+          ownerId: 'local',
+          authorName: 'Demo tester',
+          isActive: true,
+          approvalStatus: 'approved',
+          verifiedMember: true,
+          sellerRatingSum: 0,
+          sellerRatingCount: 0,
+          rulesAccepted: true,
+          legalDeclarationAccepted: true,
+          legalDeclarationAtIso: nowIso,
+          expiresAtIso: new Date(nowMs + 30 * 24 * 60 * 60 * 1000).toISOString(),
+          createdAtIso: nowIso,
+          createdAtLabel: t.reports.today,
+          ...ad,
+          photos: cleanPhotos.length > 0 ? cleanPhotos : undefined,
+          photoDataUrl: coverPhoto,
+        },
+        ...prev,
+      ]);
+      return;
+    }
     if (user) {
       const canWritePublic = Boolean(
-        user.emailVerified || user.providerData.some((p) => p.providerId === 'facebook.com')
+        isAdmin || user.emailVerified
       );
       if (!canWritePublic) {
         throw new Error(
-          'Potvrdi svoju email adresu (proveri inbox) ili se prijavi putem Google/Facebook naloga da bi javno objavio oglas.'
+          'Potvrdi svoju email adresu (proveri inbox) ili se prijavi putem Google (Gmail) naloga da bi javno objavio oglas.'
         );
       }
       const payload: Record<string, unknown> = {
@@ -6838,6 +9700,10 @@ export default function App() {
         currency: ad.currency === 'EUR' ? 'EUR' : 'RSD',
         phone: ad.phone.slice(0, 40),
         isActive: true,
+        approvalStatus: isAdmin ? 'approved' : 'pending',
+        verifiedMember: canWritePublic,
+        sellerRatingSum: 0,
+        sellerRatingCount: 0,
         rulesAccepted: true,
         legalDeclarationAccepted: true,
         legalDeclarationAt: serverTimestamp(),
@@ -6845,10 +9711,21 @@ export default function App() {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
+      if (ad.brand) payload.brand = ad.brand.trim().slice(0, 60);
+      if (ad.technique) payload.technique = ad.technique;
+      if (ad.condition) payload.condition = ad.condition;
+      if (ad.priceNegotiable) payload.priceNegotiable = true;
+      if (ad.tradePossible) payload.tradePossible = true;
+      if (ad.deliveryMethod) payload.deliveryMethod = ad.deliveryMethod;
+      if (ad.rodLength) payload.rodLength = ad.rodLength.trim().slice(0, 32);
+      if (ad.castingWeight) payload.castingWeight = ad.castingWeight.trim().slice(0, 32);
+      if (ad.reelSize) payload.reelSize = ad.reelSize.trim().slice(0, 32);
+      if (ad.sponsorShopId) payload.sponsorShopId = ad.sponsorShopId.trim().slice(0, 128);
       if (ad.hasViber) payload.hasViber = true;
       if (ad.hasWhatsApp) payload.hasWhatsApp = true;
       if (ad.countryCode) payload.countryCode = ad.countryCode.slice(0, 8);
       if (ad.countryName) payload.countryName = ad.countryName.slice(0, 80);
+      if (ad.region) payload.region = ad.region.trim().slice(0, 80);
       if (ad.city) payload.city = ad.city.slice(0, 80);
       if (cleanPhotos.length > 0) payload.photos = cleanPhotos;
       if (coverPhoto) payload.photoDataUrl = coverPhoto;
@@ -6866,6 +9743,10 @@ export default function App() {
           ownerId: 'local',
           authorName: 'Gost (ovaj uređaj)',
           isActive: true,
+          approvalStatus: 'pending',
+          verifiedMember: false,
+          sellerRatingSum: 0,
+          sellerRatingCount: 0,
           rulesAccepted: true,
           legalDeclarationAccepted: true,
           legalDeclarationAtIso: nowIso,
@@ -6887,6 +9768,15 @@ export default function App() {
     patch: {
       adType: ClassifiedAdType;
       category?: ClassifiedAdCategory;
+      brand?: string;
+      technique?: ClassifiedTechnique;
+      condition?: ClassifiedCondition;
+      priceNegotiable?: boolean;
+      tradePossible?: boolean;
+      deliveryMethod?: ClassifiedDeliveryMethod;
+      rodLength?: string;
+      castingWeight?: string;
+      reelSize?: string;
       title: string;
       description: string;
       priceRsd: number;
@@ -6896,6 +9786,7 @@ export default function App() {
       hasWhatsApp?: boolean;
       countryCode?: string;
       countryName?: string;
+      region?: string;
       city?: string;
       photoDataUrl?: string;
       photos?: string[];
@@ -6942,6 +9833,8 @@ export default function App() {
         phone: patch.phone.slice(0, 40),
         hasViber: Boolean(patch.hasViber),
         hasWhatsApp: Boolean(patch.hasWhatsApp),
+        priceNegotiable: Boolean(patch.priceNegotiable),
+        tradePossible: Boolean(patch.tradePossible),
         isActive: patch.isActive,
         rulesAccepted: true,
         legalDeclarationAccepted: true,
@@ -6950,6 +9843,13 @@ export default function App() {
       if (!existingCloudAd?.legalDeclarationAtIso) {
         nextPayload.legalDeclarationAt = serverTimestamp();
       }
+      nextPayload.brand = patch.brand?.trim() ? patch.brand.trim().slice(0, 60) : deleteField();
+      nextPayload.technique = patch.technique || deleteField();
+      nextPayload.condition = patch.condition || deleteField();
+      nextPayload.deliveryMethod = patch.deliveryMethod || deleteField();
+      nextPayload.rodLength = patch.rodLength?.trim() ? patch.rodLength.trim().slice(0, 32) : deleteField();
+      nextPayload.castingWeight = patch.castingWeight?.trim() ? patch.castingWeight.trim().slice(0, 32) : deleteField();
+      nextPayload.reelSize = patch.reelSize?.trim() ? patch.reelSize.trim().slice(0, 32) : deleteField();
       if (patch.countryCode) {
         nextPayload.countryCode = patch.countryCode.slice(0, 8);
       } else {
@@ -6959,6 +9859,11 @@ export default function App() {
         nextPayload.countryName = patch.countryName.slice(0, 80);
       } else {
         nextPayload.countryName = deleteField();
+      }
+      if (patch.region) {
+        nextPayload.region = patch.region.trim().slice(0, 80);
+      } else {
+        nextPayload.region = deleteField();
       }
       if (patch.city) {
         nextPayload.city = patch.city.slice(0, 80);
@@ -6989,6 +9894,15 @@ export default function App() {
                 ...a,
                 adType: patch.adType,
                 category: patch.category || 'ostalo',
+                brand: patch.brand?.trim() ? patch.brand.trim().slice(0, 60) : undefined,
+                technique: patch.technique,
+                condition: patch.condition,
+                priceNegotiable: Boolean(patch.priceNegotiable),
+                tradePossible: Boolean(patch.tradePossible),
+                deliveryMethod: patch.deliveryMethod,
+                rodLength: patch.rodLength?.trim() || undefined,
+                castingWeight: patch.castingWeight?.trim() || undefined,
+                reelSize: patch.reelSize?.trim() || undefined,
                 title: patch.title,
                 description: patch.description,
                 priceRsd: patch.priceRsd,
@@ -6998,6 +9912,7 @@ export default function App() {
                 hasWhatsApp: Boolean(patch.hasWhatsApp),
                 countryCode: patch.countryCode,
                 countryName: patch.countryName,
+                region: patch.region,
                 city: patch.city,
                 photos: cleanPhotos.length > 0 ? cleanPhotos : undefined,
                 photoDataUrl: coverPhoto,
@@ -7007,6 +9922,121 @@ export default function App() {
                 legalDeclarationAtIso: a.legalDeclarationAtIso || nowIso,
               }
             : a
+        )
+      );
+    }
+  };
+
+  const handleRenewClassified = async (ad: ClassifiedAd) => {
+    const nextExpiresMs = Date.now() + 30 * 24 * 60 * 60 * 1000;
+    const nowIso = new Date().toISOString();
+    const isCloud =
+      cloudClassifieds.some((a) => a.id === ad.id) || myCloudClassifieds.some((a) => a.id === ad.id);
+    if (user && isCloud) {
+      try {
+        await updateDoc(doc(db, 'classified_ads', ad.id), {
+          expiresAt: Timestamp.fromMillis(nextExpiresMs),
+          isActive: true,
+          renewedAtIso: nowIso,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `classified_ads/${ad.id}`);
+      }
+    } else {
+      setLocalClassifieds((prev) =>
+        prev.map((item) =>
+          item.id === ad.id
+            ? {
+                ...item,
+                isActive: true,
+                expiresAtIso: new Date(nextExpiresMs).toISOString(),
+                renewedAtIso: nowIso,
+              }
+            : item
+        )
+      );
+    }
+  };
+
+  const handleRateClassifiedSeller = async (ad: ClassifiedAd, stars: number) => {
+    const safeStars = Math.min(5, Math.max(1, Math.round(stars)));
+    if (!user) {
+      setIsAuthModalOpen(true);
+      throw new Error('Prijavi se na nalog da bi ocenio prodavca.');
+    }
+    if (ad.ownerId === user.uid) {
+      throw new Error('Ne možeš oceniti sopstveni oglas.');
+    }
+    const storageKey = 'efh_rated_ads_v1';
+    let ratedIds: string[] = [];
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) ratedIds = parsed.map(String);
+      }
+    } catch {
+      // ignore storage errors
+    }
+    if (ratedIds.includes(ad.id)) {
+      throw new Error('Već si ocenio ovog prodavca za ovaj oglas.');
+    }
+    const isCloud =
+      cloudClassifieds.some((a) => a.id === ad.id) || myCloudClassifieds.some((a) => a.id === ad.id);
+    if (isCloud) {
+      try {
+        await updateDoc(doc(db, 'classified_ads', ad.id), {
+          sellerRatingSum: increment(safeStars),
+          sellerRatingCount: increment(1),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `classified_ads/${ad.id}`);
+        throw error;
+      }
+    } else {
+      setLocalClassifieds((prev) =>
+        prev.map((item) =>
+          item.id === ad.id
+            ? {
+                ...item,
+                sellerRatingSum: (item.sellerRatingSum || 0) + safeStars,
+                sellerRatingCount: (item.sellerRatingCount || 0) + 1,
+              }
+            : item
+        )
+      );
+    }
+    try {
+      localStorage.setItem(storageKey, JSON.stringify([...ratedIds, ad.id].slice(-200)));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleModerateClassified = async (adId: string, status: ApprovalStatus) => {
+    if (!canModeratePanel) return;
+    const isCloud =
+      cloudClassifieds.some((a) => a.id === adId) ||
+      myCloudClassifieds.some((a) => a.id === adId) ||
+      adminArchivedClassifieds.some((a) => a.id === adId);
+    if (user && isCloud) {
+      try {
+        await updateDoc(doc(db, 'classified_ads', adId), {
+          approvalStatus: status,
+          isActive: status !== 'rejected',
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `classified_ads/${adId}`);
+      }
+    } else {
+      setLocalClassifieds((prev) =>
+        prev.map((item) =>
+          item.id === adId
+            ? { ...item, approvalStatus: status, isActive: status !== 'rejected' }
+            : item
         )
       );
     }
@@ -7037,10 +10067,14 @@ export default function App() {
   };
 
   const handleDeleteClassified = async (adId: string) => {
+    if (isPresentationMode) {
+      setLocalClassifieds((prev) => prev.filter((a) => a.id !== adId));
+      return;
+    }
     const isCloud =
       cloudClassifieds.some((a) => a.id === adId) ||
       myCloudClassifieds.some((a) => a.id === adId) ||
-      isAdmin;
+      canModeratePanel;
     if (user && isCloud) {
       const retainUntilTs = Timestamp.fromMillis(Date.now() + 45 * 24 * 60 * 60 * 1000);
       try {
@@ -7064,7 +10098,7 @@ export default function App() {
   };
 
   const handlePurgeExpiredClassified = async (adId: string) => {
-    if (!isAdmin) return;
+    if (!canModeratePanel) return;
     try {
       await deleteDoc(doc(db, 'classified_ads', adId));
     } catch (error) {
@@ -7080,10 +10114,10 @@ export default function App() {
       throw new Error('Prijavi se na nalog da bi poslao prijavu u Admin panel.');
     }
     const canWritePublic = Boolean(
-      user.emailVerified || user.providerData.some((p) => p.providerId === 'facebook.com')
+      isAdmin || user.emailVerified
     );
     if (!canWritePublic) {
-      throw new Error('Potvrdi email adresu ili se prijavi putem Google/Facebook naloga da bi prijavio oglas.');
+      throw new Error('Potvrdi email adresu ili se prijavi putem Google (Gmail) naloga da bi prijavio oglas.');
     }
     const reportId = makeSafeId('adrep');
     const docPayload: Record<string, unknown> = {
@@ -7112,7 +10146,7 @@ export default function App() {
     reportId: string,
     status: 'resolved' | 'dismissed'
   ) => {
-    if (!isAdmin) return;
+    if (!canModeratePanel) return;
     try {
       await updateDoc(doc(db, 'classified_ad_reports', reportId), {
         status,
@@ -7124,7 +10158,7 @@ export default function App() {
   };
 
   const handleDeleteClassifiedReport = async (reportId: string) => {
-    if (!isAdmin) return;
+    if (!canModeratePanel) return;
     try {
       await deleteDoc(doc(db, 'classified_ad_reports', reportId));
     } catch (error) {
@@ -7137,18 +10171,18 @@ export default function App() {
     payload: { reason: ShopAdReportReason; details?: string }
   ) => {
     if (!user) {
-      throw new Error('Prijavi se na nalog da bi poslao prijavu oglasa firme u Admin panel.');
+      throw new Error('Prijavi se na nalog da bi poslao prijavu profila sponzora u Admin panel.');
     }
     const canWritePublic = Boolean(
-      user.emailVerified || user.providerData.some((p) => p.providerId === 'facebook.com')
+      isAdmin || user.emailVerified
     );
     if (!canWritePublic) {
       throw new Error(
-        'Potvrdi email adresu ili se prijavi putem Google/Facebook naloga da bi prijavio oglas firme.'
+        'Potvrdi email adresu ili se prijavi putem Google (Gmail) naloga da bi prijavio profil sponzora.'
       );
     }
     if (shop.isBuiltin || shop.ownerId === 'local') {
-      throw new Error('Ovaj unos nije u bazi firmi — kontaktiraj administratora putem emaila.');
+      throw new Error('Ovaj unos nije u bazi sponzora — kontaktiraj administratora putem emaila.');
     }
     const reportId = makeSafeId('shoprep');
     const docPayload: Record<string, unknown> = {
@@ -7179,7 +10213,7 @@ export default function App() {
     reportId: string,
     status: 'resolved' | 'dismissed'
   ) => {
-    if (!isAdmin) return;
+    if (!canModeratePanel) return;
     try {
       await updateDoc(doc(db, 'shop_ad_reports', reportId), {
         status,
@@ -7191,7 +10225,7 @@ export default function App() {
   };
 
   const handleDeleteShopReport = async (reportId: string) => {
-    if (!isAdmin) return;
+    if (!canModeratePanel) return;
     try {
       await deleteDoc(doc(db, 'shop_ad_reports', reportId));
     } catch (error) {
@@ -7257,7 +10291,7 @@ export default function App() {
 
     if (user && ad.ownerId !== 'local') {
       const canWritePublic = Boolean(
-        user.emailVerified || user.providerData.some((p) => p.providerId === 'facebook.com')
+        isAdmin || user.emailVerified
       );
       if (!canWritePublic) {
         throw new Error(m.classifieds.signInToMessage);
@@ -7321,62 +10355,124 @@ export default function App() {
       'id' | 'ownerId' | 'authorName' | 'isActive' | 'createdAtIso' | 'createdAtLabel'
     >
   ) => {
-    const id = makeSafeId('water');
-    if (user) {
-      const canWritePublic = Boolean(
-        user.emailVerified || user.providerData.some((p) => p.providerId === 'facebook.com')
-      );
-      if (!canWritePublic) {
-        throw new Error(
-          'Potvrdi svoju email adresu ili se prijavi putem Google/Facebook naloga da bi javno oglasio privrednu vodu.'
+    if (isPresentationMode) {
+      const uid = effectiveUid || 'local';
+      const hasOrg =
+        (presentationSandbox.commercialOrgs || []).some(
+          (o) => o.approvalStatus === 'approved' && (o.ownerId === uid || o.delegateUids?.includes(uid))
+        ) ||
+        (presentationSandbox.associations || []).some(
+          (a) => a.approvalStatus === 'approved' && (a.ownerId === uid || a.delegateUids?.includes(uid))
+        ) ||
+        (presentationSandbox.federations || []).some(
+          (f) => f.approvalStatus === 'approved' && (f.ownerId === uid || f.delegateUids?.includes(uid))
         );
+      if (!hasOrg) {
+        throw new Error('Samo registrovane i odobrene organizacije mogu dodati privrednu vodu.');
       }
-      const payload: Record<string, unknown> = {
-        ownerId: user.uid,
-        authorName: (user.displayName || 'Domaćin vode').slice(0, 80),
-        waterKind: water.waterKind,
-        name: water.name.slice(0, 120),
-        city: water.city.slice(0, 80),
-        fishSpecies: water.fishSpecies.slice(0, 160),
-        dailyTicketPrice: Math.min(1000000, Math.max(0, Number(water.dailyTicketPrice) || 0)),
-        currency: water.currency === 'EUR' ? 'EUR' : 'RSD',
-        rulesAndConditions: water.rulesAndConditions.slice(0, 600),
-        phone: water.phone.slice(0, 40),
+      const localId = makeSafeId('water');
+      const newWater: CommercialWater = {
+        ...water,
+        id: localId,
+        ownerId: uid,
+        authorName: effectiveDisplayName,
         isActive: true,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
+        createdAtIso: new Date().toISOString(),
+        createdAtLabel: t.reports.today,
       };
-      const resolvedWaterOrgId = water.organizerEntityId || activeCommercialOrg?.id;
-      if (resolvedWaterOrgId) {
-        payload.organizerEntityId = resolvedWaterOrgId.slice(0, 64);
-      }
-      if (water.countryCode) payload.countryCode = water.countryCode.slice(0, 8);
-      if (water.countryName) payload.countryName = water.countryName.slice(0, 80);
-      if (water.facilities) payload.facilities = water.facilities.slice(0, 160);
-      if (typeof water.lat === 'number' && typeof water.lng === 'number') {
-        payload.lat = water.lat;
-        payload.lng = water.lng;
-      }
-      if (water.photoDataUrl) payload.photoDataUrl = water.photoDataUrl;
-      try {
-        await setDoc(doc(db, 'commercial_waters', id), payload);
-      } catch (error) {
-        handleFirestoreError(error, OperationType.WRITE, `commercial_waters/${id}`);
-        throw error;
-      }
-    } else {
-      setLocalWaters((prev) => [
-        {
-          id,
-          ownerId: 'local',
-          authorName: 'Gost (ovaj uređaj)',
-          isActive: true,
-          createdAtIso: new Date().toISOString(),
-          createdAtLabel: t.reports.today,
-          ...water,
-        },
+      setPresentationSandbox((prev) => ({
         ...prev,
-      ]);
+        commercialWaters: [newWater, ...(prev.commercialWaters || [])],
+      }));
+      return;
+    }
+    if (!user) {
+      throw new Error('Samo registrovane i odobrene organizacije mogu dodati privrednu vodu.');
+    }
+    const uid = user.uid;
+    const myApprovedOrgIds = new Set<string>();
+    displayedCommercialOrganizers.forEach((o) => {
+      if (o.approvalStatus === 'approved' && (o.ownerId === uid || (o.delegates || []).some((d) => d.uid === uid))) {
+        myApprovedOrgIds.add(o.id);
+      }
+    });
+    associations.forEach((a) => {
+      if (a.approvalStatus === 'approved' && (a.ownerId === uid || (a.delegates || []).some((d) => d.uid === uid))) {
+        myApprovedOrgIds.add(a.id);
+      }
+    });
+    displayedNationalFederations.forEach((f) => {
+      if (f.approvalStatus === 'approved' && (f.ownerId === uid || (f.delegates || []).some((d) => d.uid === uid))) {
+        myApprovedOrgIds.add(f.id);
+      }
+    });
+
+    if (!isAdmin && myApprovedOrgIds.size === 0) {
+      throw new Error('Samo registrovane i odobrene organizacije mogu dodati privrednu vodu.');
+    }
+
+    const id = makeSafeId('water');
+    const canWritePublic = Boolean(isAdmin || user.emailVerified);
+    if (!canWritePublic) {
+      throw new Error(
+        'Potvrdi svoju email adresu ili se prijavi putem Google (Gmail) naloga da bi javno oglasio privrednu vodu.'
+      );
+    }
+    const payload: Record<string, unknown> = {
+      ownerId: user.uid,
+      authorName: (user.displayName || 'Domaćin vode').slice(0, 80),
+      waterKind: water.waterKind,
+      name: water.name.slice(0, 120),
+      city: water.city.slice(0, 80),
+      fishSpecies: water.fishSpecies.slice(0, 160),
+      dailyTicketPrice: Math.min(1000000, Math.max(0, Number(water.dailyTicketPrice) || 0)),
+      currency: water.currency === 'EUR' ? 'EUR' : 'RSD',
+      rulesAndConditions: water.rulesAndConditions.slice(0, 600),
+      phone: water.phone.slice(0, 40),
+      rulesAccepted: true,
+      legalDeclarationAccepted: true,
+      legalDeclarationAt: serverTimestamp(),
+      legalDisclaimerVersion: 'v1',
+      isActive: true,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    const firstApprovedOrgId = Array.from(myApprovedOrgIds)[0];
+    const resolvedWaterOrgId =
+      water.organizerEntityId || activeCommercialOrg?.id || (!isAdmin ? firstApprovedOrgId : undefined);
+    if (resolvedWaterOrgId) {
+      payload.organizerEntityId = resolvedWaterOrgId.slice(0, 64);
+    }
+    if (water.countryCode) payload.countryCode = water.countryCode.slice(0, 8);
+    if (water.countryName) payload.countryName = water.countryName.slice(0, 80);
+    if (water.region) payload.region = water.region.trim().slice(0, 80);
+    if (water.facilities) payload.facilities = water.facilities.slice(0, 160);
+    if (Array.isArray(water.amenities) && water.amenities.length > 0) {
+      payload.amenities = Array.from(new Set(water.amenities)).slice(0, 16);
+    }
+    if (water.fishingRegime) payload.fishingRegime = water.fishingRegime;
+    if (water.hostTips?.trim()) payload.hostTips = water.hostTips.trim().slice(0, 400);
+    if (typeof water.pegCount === 'number' && water.pegCount >= 1 && water.pegCount <= 500) {
+      payload.pegCount = Math.round(water.pegCount);
+    }
+    if (typeof water.maxRods === 'number' && water.maxRods >= 1 && water.maxRods <= 10) {
+      payload.maxRods = Math.round(water.maxRods);
+    }
+    if (water.lakeRecord?.trim()) payload.lakeRecord = water.lakeRecord.trim().slice(0, 80);
+    if (water.mandatoryGear?.trim()) payload.mandatoryGear = water.mandatoryGear.trim().slice(0, 200);
+    if (typeof water.reservationRequired === 'boolean') {
+      payload.reservationRequired = water.reservationRequired;
+    }
+    if (typeof water.lat === 'number' && typeof water.lng === 'number') {
+      payload.lat = water.lat;
+      payload.lng = water.lng;
+    }
+    if (water.photoDataUrl) payload.photoDataUrl = water.photoDataUrl;
+    try {
+      await setDoc(doc(db, 'commercial_waters', id), payload);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `commercial_waters/${id}`);
+      throw error;
     }
   };
 
@@ -7387,12 +10483,21 @@ export default function App() {
       name: string;
       countryCode?: string;
       countryName?: string;
+      region?: string;
       city: string;
       fishSpecies: string;
       dailyTicketPrice: number;
       currency: ClassifiedCurrency;
       rulesAndConditions: string;
       facilities?: string;
+      amenities?: CommercialWaterAmenity[];
+      fishingRegime?: CommercialWaterRegime;
+      hostTips?: string;
+      pegCount?: number;
+      maxRods?: number;
+      lakeRecord?: string;
+      mandatoryGear?: string;
+      reservationRequired?: boolean;
       phone: string;
       lat?: number;
       lng?: number;
@@ -7401,7 +10506,8 @@ export default function App() {
     }
   ) => {
     const isCloud =
-      cloudWaters.some((w) => w.id === waterId) || myCloudWaters.some((w) => w.id === waterId);
+      !isPresentationMode &&
+      (cloudWaters.some((w) => w.id === waterId) || myCloudWaters.some((w) => w.id === waterId));
     if (user && isCloud) {
       const nextPayload: Record<string, unknown> = {
         waterKind: patch.waterKind,
@@ -7412,6 +10518,10 @@ export default function App() {
         currency: patch.currency === 'EUR' ? 'EUR' : 'RSD',
         rulesAndConditions: patch.rulesAndConditions.slice(0, 600),
         phone: patch.phone.slice(0, 40),
+        rulesAccepted: true,
+        legalDeclarationAccepted: true,
+        legalDeclarationAt: serverTimestamp(),
+        legalDisclaimerVersion: 'v1',
         isActive: patch.isActive,
         updatedAt: serverTimestamp(),
       };
@@ -7425,10 +10535,55 @@ export default function App() {
       } else {
         nextPayload.countryName = deleteField();
       }
+      if (patch.region) {
+        nextPayload.region = patch.region.trim().slice(0, 80);
+      } else {
+        nextPayload.region = deleteField();
+      }
       if (patch.facilities) {
         nextPayload.facilities = patch.facilities.slice(0, 160);
       } else {
         nextPayload.facilities = deleteField();
+      }
+      if (Array.isArray(patch.amenities) && patch.amenities.length > 0) {
+        nextPayload.amenities = Array.from(new Set(patch.amenities)).slice(0, 16);
+      } else {
+        nextPayload.amenities = deleteField();
+      }
+      if (patch.fishingRegime) {
+        nextPayload.fishingRegime = patch.fishingRegime;
+      } else {
+        nextPayload.fishingRegime = deleteField();
+      }
+      if (patch.hostTips?.trim()) {
+        nextPayload.hostTips = patch.hostTips.trim().slice(0, 400);
+      } else {
+        nextPayload.hostTips = deleteField();
+      }
+      if (typeof patch.pegCount === 'number' && patch.pegCount >= 1 && patch.pegCount <= 500) {
+        nextPayload.pegCount = Math.round(patch.pegCount);
+      } else {
+        nextPayload.pegCount = deleteField();
+      }
+      if (typeof patch.maxRods === 'number' && patch.maxRods >= 1 && patch.maxRods <= 10) {
+        nextPayload.maxRods = Math.round(patch.maxRods);
+      } else {
+        nextPayload.maxRods = deleteField();
+      }
+      if (patch.lakeRecord?.trim()) {
+        nextPayload.lakeRecord = patch.lakeRecord.trim().slice(0, 80);
+      } else {
+        nextPayload.lakeRecord = deleteField();
+      }
+      if (patch.mandatoryGear?.trim()) {
+        nextPayload.mandatoryGear = patch.mandatoryGear.trim().slice(0, 200);
+      } else {
+        nextPayload.mandatoryGear = deleteField();
+      }
+      if (typeof patch.reservationRequired === 'boolean') {
+        nextPayload.reservationRequired = patch.reservationRequired;
+      } else {
+        nextPayload.reservationRequired = deleteField();
       }
       if (typeof patch.lat === 'number' && typeof patch.lng === 'number') {
         nextPayload.lat = patch.lat;
@@ -7454,12 +10609,21 @@ export default function App() {
                 name: patch.name,
                 countryCode: patch.countryCode,
                 countryName: patch.countryName,
+                region: patch.region,
                 city: patch.city,
                 fishSpecies: patch.fishSpecies,
                 dailyTicketPrice: patch.dailyTicketPrice,
                 currency: patch.currency,
                 rulesAndConditions: patch.rulesAndConditions,
                 facilities: patch.facilities,
+                amenities: patch.amenities,
+                fishingRegime: patch.fishingRegime,
+                hostTips: patch.hostTips,
+                pegCount: patch.pegCount,
+                maxRods: patch.maxRods,
+                lakeRecord: patch.lakeRecord,
+                mandatoryGear: patch.mandatoryGear,
+                reservationRequired: patch.reservationRequired,
                 phone: patch.phone,
                 lat: patch.lat,
                 lng: patch.lng,
@@ -7474,7 +10638,8 @@ export default function App() {
 
   const handleToggleWaterActive = async (water: CommercialWater) => {
     const isCloud =
-      cloudWaters.some((w) => w.id === water.id) || myCloudWaters.some((w) => w.id === water.id);
+      !isPresentationMode &&
+      (cloudWaters.some((w) => w.id === water.id) || myCloudWaters.some((w) => w.id === water.id));
     if (user && isCloud) {
       try {
         await updateDoc(doc(db, 'commercial_waters', water.id), {
@@ -7493,7 +10658,8 @@ export default function App() {
 
   const handleDeleteWater = async (waterId: string) => {
     const isCloud =
-      cloudWaters.some((w) => w.id === waterId) || myCloudWaters.some((w) => w.id === waterId);
+      !isPresentationMode &&
+      (cloudWaters.some((w) => w.id === waterId) || myCloudWaters.some((w) => w.id === waterId));
     if (user && isCloud) {
       try {
         await deleteDoc(doc(db, 'commercial_waters', waterId));
@@ -7502,6 +10668,694 @@ export default function App() {
       }
     } else {
       setLocalWaters((prev) => prev.filter((w) => w.id !== waterId));
+    }
+  };
+
+  const handleRequestWaterPromo = async (
+    water: CommercialWater,
+    payload: { tagline: string; durationDays: number }
+  ) => {
+    const cleanTagline = payload.tagline.trim().slice(0, 100);
+    const safeDays = Math.max(1, Math.min(365, Math.round(payload.durationDays || 30)));
+    const isCloud =
+      !isPresentationMode &&
+      (cloudWaters.some((w) => w.id === water.id) || myCloudWaters.some((w) => w.id === water.id));
+    if (user && isCloud && water.ownerId !== 'local') {
+      const canWritePublic = Boolean(isAdmin || user.emailVerified);
+      if (!canWritePublic) {
+        throw new Error(
+          'Potvrdi email adresu ili se prijavi putem Google (Gmail) naloga da bi poslao zahtev za promociju jezera.'
+        );
+      }
+      const updatePayload: Record<string, unknown> = {
+        promoBannerRequested: true,
+        promoBannerDurationDays: safeDays,
+        promoBannerTagline: cleanTagline || deleteField(),
+        updatedAt: serverTimestamp(),
+      };
+      try {
+        await updateDoc(doc(db, 'commercial_waters', water.id), updatePayload);
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `commercial_waters/${water.id}`);
+      }
+    } else {
+      if (isPresentationMode) {
+        setPresentationSandbox((prev) => ({
+          ...prev,
+          commercialWaters: (prev.commercialWaters || []).map((w) =>
+            w.id === water.id
+              ? {
+                  ...w,
+                  promoBannerRequested: true,
+                  promoBannerDurationDays: safeDays,
+                  promoBannerTagline: cleanTagline || undefined,
+                }
+              : w
+          ),
+        }));
+      } else {
+        setLocalWaters((prev) =>
+          prev.map((w) =>
+            w.id === water.id
+              ? {
+                  ...w,
+                  promoBannerRequested: true,
+                  promoBannerDurationDays: safeDays,
+                  promoBannerTagline: cleanTagline || undefined,
+                }
+              : w
+          )
+        );
+      }
+    }
+  };
+
+  const handleSetWaterPromo = async (
+    waterId: string,
+    opts: { active: boolean; durationDays?: number; tagline?: string }
+  ) => {
+    if (!isAdmin && !isPresentationMode) return;
+    const safeDays = Math.max(1, Math.min(365, Math.round(opts.durationDays || 30)));
+    const expiresDate = new Date(Date.now() + safeDays * 86400000);
+    const hasTaglineArg = typeof opts.tagline === 'string';
+    const cleanTagline = hasTaglineArg ? opts.tagline!.trim().slice(0, 100) : '';
+    const isCloud =
+      !isPresentationMode &&
+      (cloudWaters.some((w) => w.id === waterId) || myCloudWaters.some((w) => w.id === waterId));
+    if (user && isCloud) {
+      const payload: Record<string, unknown> = {
+        promoBannerActive: opts.active,
+        promoBannerRequested: false,
+        updatedAt: serverTimestamp(),
+      };
+      if (opts.active) {
+        payload.promoBannerDurationDays = safeDays;
+        payload.promoBannerExpiresAt = Timestamp.fromDate(expiresDate);
+      } else {
+        payload.promoBannerExpiresAt = deleteField();
+      }
+      if (hasTaglineArg) {
+        payload.promoBannerTagline = cleanTagline || deleteField();
+      }
+      try {
+        await updateDoc(doc(db, 'commercial_waters', waterId), payload);
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `commercial_waters/${waterId}`);
+      }
+    } else if (isPresentationMode) {
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        commercialWaters: (prev.commercialWaters || []).map((w) =>
+          w.id === waterId
+            ? {
+                ...w,
+                promoBannerActive: opts.active,
+                promoBannerRequested: false,
+                promoBannerDurationDays: opts.active ? safeDays : w.promoBannerDurationDays,
+                promoBannerExpiresAtIso: opts.active ? expiresDate.toISOString() : undefined,
+                promoBannerTagline: hasTaglineArg
+                  ? cleanTagline || undefined
+                  : w.promoBannerTagline,
+              }
+            : w
+        ),
+      }));
+    } else {
+      setLocalWaters((prev) =>
+        prev.map((w) =>
+          w.id === waterId
+            ? {
+                ...w,
+                promoBannerActive: opts.active,
+                promoBannerRequested: false,
+                promoBannerDurationDays: opts.active ? safeDays : w.promoBannerDurationDays,
+                promoBannerExpiresAtIso: opts.active ? expiresDate.toISOString() : undefined,
+                promoBannerTagline: hasTaglineArg
+                  ? cleanTagline || undefined
+                  : w.promoBannerTagline,
+              }
+            : w
+        )
+      );
+    }
+  };
+
+  const handleTrackWaterPromoClick = async (waterId: string) => {
+    if (!user || isPresentationMode) return;
+    const isCloud =
+      cloudWaters.some((w) => w.id === waterId) || myCloudWaters.some((w) => w.id === waterId);
+    if (!isCloud) return;
+    const sessionKey = `water_promo_click_${waterId}`;
+    try {
+      if (sessionStorage.getItem(sessionKey) === '1') return;
+      sessionStorage.setItem(sessionKey, '1');
+    } catch {
+      // ignore storage errors
+    }
+    try {
+      await updateDoc(doc(db, 'commercial_waters', waterId), {
+        promoBannerClicks: increment(1),
+        updatedAt: serverTimestamp(),
+      });
+    } catch {
+      // Non-critical analytics increment; ignore transient permission/offline issues
+    }
+  };
+
+  const handleOpenCommercialWaters = (waterId?: string) => {
+    if (waterId) {
+      void handleTrackWaterPromoClick(waterId);
+      setFocusedWaterId(waterId);
+    } else {
+      setFocusedWaterId(null);
+    }
+    setCompetitionsSubTab('waters');
+    setActiveTab('takmicenja');
+    if (!waterId) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  // Commercial Waters: Peg Reservations (PII-isolated), Public Reviews, Private Host Feedback & Reports
+  const handleCreateWaterReservation = async (
+    water: CommercialWater,
+    input: {
+      anglerName: string;
+      anglerPhone: string;
+      arrivalDate: string;
+      duration: CommercialWaterReservationDuration;
+      anglersCount: number;
+      preferredPeg?: string;
+      requestedExtras?: CommercialWaterReservationExtra[];
+      note?: string;
+      legalAccepted: boolean;
+    }
+  ) => {
+    if (!input.legalAccepted) {
+      throw new Error('Potrebno je da prihvatiš uslove i odgovornost za tačnost podataka.');
+    }
+    const cleanPhone = input.anglerPhone.trim().slice(0, 40);
+    if (cleanPhone.length < 5) {
+      throw new Error('Obavezan je ispravan broj telefona kako bi domaćin vode mogao da te pozove.');
+    }
+    const cleanName = input.anglerName.trim().slice(0, 80) || effectiveDisplayName || 'Ribolovac';
+    const cleanDate = input.arrivalDate.trim().slice(0, 40);
+    if (cleanDate.length < 4) {
+      throw new Error('Izaberi datum dolaska na vodu.');
+    }
+    const safeCount = Math.min(20, Math.max(1, Math.round(Number(input.anglersCount) || 1)));
+    const allowedExtras: CommercialWaterReservationExtra[] = ['smestaj', 'camac', 'oprema', 'mamci', 'hrana'];
+    const cleanExtras = Array.isArray(input.requestedExtras)
+      ? Array.from(new Set(input.requestedExtras.filter((x) => allowedExtras.includes(x)))).slice(0, 8)
+      : [];
+
+    const isCloudWater =
+      !isPresentationMode &&
+      (cloudWaters.some((w) => w.id === water.id) || myCloudWaters.some((w) => w.id === water.id));
+
+    if (isPresentationMode || !isCloudWater) {
+      const localRes: CommercialWaterReservation = {
+        id: makeSafeId('wres'),
+        waterId: water.id,
+        waterName: water.name.slice(0, 120),
+        waterOwnerId: water.ownerId || 'local',
+        organizerEntityId: water.organizerEntityId,
+        anglerId: effectiveUid || 'local',
+        anglerName: cleanName,
+        anglerPhone: cleanPhone,
+        arrivalDate: cleanDate,
+        duration: input.duration,
+        anglersCount: safeCount,
+        preferredPeg: input.preferredPeg?.trim().slice(0, 40) || undefined,
+        requestedExtras: cleanExtras.length > 0 ? cleanExtras : undefined,
+        note: input.note?.trim().slice(0, 400) || undefined,
+        legalAccepted: true,
+        status: 'pending',
+        createdAtIso: new Date().toISOString(),
+        createdAtLabel: t.reports.today,
+      };
+      if (isPresentationMode) {
+        setPresentationSandbox((prev) => ({
+          ...prev,
+          waterReservations: [localRes, ...(prev.waterReservations || [])],
+        }));
+      } else {
+        setLocalWaterReservations((prev) => [localRes, ...prev]);
+      }
+      return;
+    }
+
+    if (!user || (!isAdmin && !user.emailVerified)) {
+      throw new Error('Prijavi se putem potvrđenog naloga da bi poslao zahtev za rezervaciju.');
+    }
+
+    const resId = makeSafeId('wres');
+    const payload: Record<string, unknown> = {
+      waterId: water.id,
+      waterName: water.name.slice(0, 120),
+      waterOwnerId: water.ownerId,
+      anglerId: user.uid,
+      anglerName: cleanName,
+      anglerPhone: cleanPhone,
+      arrivalDate: cleanDate,
+      duration: input.duration,
+      anglersCount: safeCount,
+      legalAccepted: true,
+      legalDeclarationAt: serverTimestamp(),
+      status: 'pending',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (water.organizerEntityId) payload.organizerEntityId = water.organizerEntityId.slice(0, 128);
+    if (input.preferredPeg?.trim()) payload.preferredPeg = input.preferredPeg.trim().slice(0, 40);
+    if (cleanExtras.length > 0) payload.requestedExtras = cleanExtras;
+    if (input.note?.trim()) payload.note = input.note.trim().slice(0, 400);
+
+    try {
+      await setDoc(doc(db, 'commercial_water_reservations', resId), payload);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `commercial_water_reservations/${resId}`);
+      throw error;
+    }
+  };
+
+  const handleUpdateWaterReservationStatus = async (
+    res: CommercialWaterReservation,
+    status: CommercialWaterReservationStatus,
+    hostReply?: string
+  ) => {
+    const isCloudRes =
+      !isPresentationMode &&
+      (incomingWaterReservations.some((r) => r.id === res.id) ||
+        mySentWaterReservations.some((r) => r.id === res.id));
+
+    if (isPresentationMode) {
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        waterReservations: (prev.waterReservations || []).map((r) =>
+          r.id === res.id
+            ? {
+                ...r,
+                status,
+                hostReply:
+                  hostReply !== undefined
+                    ? hostReply.trim().slice(0, 300) || undefined
+                    : r.hostReply,
+              }
+            : r
+        ),
+      }));
+      return;
+    }
+
+    if (!isCloudRes || !user) {
+      setLocalWaterReservations((prev) =>
+        prev.map((r) =>
+          r.id === res.id
+            ? {
+                ...r,
+                status,
+                hostReply: hostReply !== undefined ? hostReply.trim().slice(0, 300) || undefined : r.hostReply,
+              }
+            : r
+        )
+      );
+      return;
+    }
+
+    const patch: Record<string, unknown> = {
+      status,
+      updatedAt: serverTimestamp(),
+    };
+    if (res.waterOwnerId === user.uid || isAdmin) {
+      const cleanReply = (hostReply || '').trim().slice(0, 300);
+      if (cleanReply) {
+        patch.hostReply = cleanReply;
+      }
+    }
+    try {
+      await updateDoc(doc(db, 'commercial_water_reservations', res.id), patch);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `commercial_water_reservations/${res.id}`);
+      throw error;
+    }
+  };
+
+  const handleDeleteWaterReservation = async (resId: string) => {
+    if (isPresentationMode) {
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        waterReservations: (prev.waterReservations || []).filter((r) => r.id !== resId),
+      }));
+      return;
+    }
+    const isCloudRes =
+      incomingWaterReservations.some((r) => r.id === resId) ||
+      mySentWaterReservations.some((r) => r.id === resId);
+    if (user && isCloudRes) {
+      try {
+        await deleteDoc(doc(db, 'commercial_water_reservations', resId));
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, `commercial_water_reservations/${resId}`);
+      }
+    } else {
+      setLocalWaterReservations((prev) => prev.filter((r) => r.id !== resId));
+    }
+  };
+
+  const handleLoadWaterReviews = async (waterId: string) => {
+    const isCloudWater =
+      !isPresentationMode &&
+      (cloudWaters.some((w) => w.id === waterId) || myCloudWaters.some((w) => w.id === waterId));
+    if (!isCloudWater) return;
+    try {
+      const snap = await getDocs(
+        query(collection(db, `commercial_waters/${waterId}/reviews`), where('legalAccepted', '==', true))
+      );
+      const list: CommercialWaterReview[] = snap.docs
+        .map((d) => {
+          const data = d.data();
+          const createdTs = data.createdAt?.toDate ? (data.createdAt.toDate() as Date) : null;
+          return {
+            id: d.id,
+            waterId: String(data.waterId || waterId),
+            authorId: String(data.authorId || d.id),
+            authorName: String(data.authorName || 'Ribolovac'),
+            rating: Number(data.rating || 5),
+            comment: String(data.comment || ''),
+            legalAccepted: Boolean(data.legalAccepted),
+            createdAtIso: createdTs ? createdTs.toISOString() : undefined,
+            createdAtLabel: createdTs
+              ? createdTs.toLocaleDateString(locale, { day: 'numeric', month: 'short' })
+              : undefined,
+          };
+        })
+        .sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
+      setWaterReviewsByWater((prev) => ({ ...prev, [waterId]: list }));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, `commercial_waters/${waterId}/reviews`);
+    }
+  };
+
+  const handleSaveWaterReview = async (
+    water: CommercialWater,
+    input: { rating: number; comment: string; legalAccepted: boolean }
+  ) => {
+    if (!input.legalAccepted) {
+      throw new Error('Potrebno je da prihvatiš izjavu o istinitosti i odgovornosti utiska.');
+    }
+    const cleanRating = Math.min(5, Math.max(1, Math.round(Number(input.rating) || 5)));
+    const cleanComment = input.comment.trim().slice(0, 500);
+    if (cleanComment.length < 3) {
+      throw new Error('Unesi kratak utisak (bar 3 karaktera).');
+    }
+
+    const isCloudWater =
+      !isPresentationMode &&
+      (cloudWaters.some((w) => w.id === water.id) || myCloudWaters.some((w) => w.id === water.id));
+
+    if (isPresentationMode || !isCloudWater) {
+      const uid = effectiveUid || 'local';
+      const localRev: CommercialWaterReview = {
+        id: uid,
+        waterId: water.id,
+        authorId: uid,
+        authorName: (effectiveDisplayName || 'Ribolovac').slice(0, 80),
+        rating: cleanRating,
+        comment: cleanComment,
+        legalAccepted: true,
+        createdAtIso: new Date().toISOString(),
+        createdAtLabel: t.reports.today,
+      };
+      if (isPresentationMode) {
+        setPresentationSandbox((prev) => {
+          const existingList = (prev.waterReviewsByWater || {})[water.id] || [];
+          return {
+            ...prev,
+            waterReviewsByWater: {
+              ...(prev.waterReviewsByWater || {}),
+              [water.id]: [localRev, ...existingList.filter((r) => r.id !== uid)],
+            },
+          };
+        });
+      } else {
+        setWaterReviewsByWater((prev) => {
+          const existingList = prev[water.id] || [];
+          return {
+            ...prev,
+            [water.id]: [localRev, ...existingList.filter((r) => r.id !== uid)],
+          };
+        });
+      }
+      return;
+    }
+
+    if (!user || (!isAdmin && !user.emailVerified)) {
+      throw new Error('Prijavi se putem potvrđenog naloga da bi ostavio ocenu i utisak.');
+    }
+
+    const reviewRef = doc(db, `commercial_waters/${water.id}/reviews`, user.uid);
+    const existingReview = (waterReviewsByWater[water.id] || []).find((r) => r.authorId === user.uid);
+    const authorName = (user.displayName || user.email?.split('@')[0] || 'Ribolovac').slice(0, 80);
+
+    try {
+      if (existingReview) {
+        await updateDoc(reviewRef, {
+          authorName,
+          rating: cleanRating,
+          comment: cleanComment,
+          legalAccepted: true,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(reviewRef, {
+          waterId: water.id,
+          authorId: user.uid,
+          authorName,
+          rating: cleanRating,
+          comment: cleanComment,
+          legalAccepted: true,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await handleLoadWaterReviews(water.id);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `commercial_waters/${water.id}/reviews/${user.uid}`);
+      throw error;
+    }
+  };
+
+  const handleDeleteWaterReview = async (waterId: string, reviewId: string) => {
+    if (isPresentationMode) {
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        waterReviewsByWater: {
+          ...(prev.waterReviewsByWater || {}),
+          [waterId]: ((prev.waterReviewsByWater || {})[waterId] || []).filter((r) => r.id !== reviewId),
+        },
+      }));
+      return;
+    }
+    const isCloudWater =
+      cloudWaters.some((w) => w.id === waterId) || myCloudWaters.some((w) => w.id === waterId);
+    if (user && isCloudWater) {
+      try {
+        await deleteDoc(doc(db, `commercial_waters/${waterId}/reviews`, reviewId));
+        setWaterReviewsByWater((prev) => ({
+          ...prev,
+          [waterId]: (prev[waterId] || []).filter((r) => r.id !== reviewId),
+        }));
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, `commercial_waters/${waterId}/reviews/${reviewId}`);
+      }
+    } else {
+      setWaterReviewsByWater((prev) => ({
+        ...prev,
+        [waterId]: (prev[waterId] || []).filter((r) => r.id !== reviewId),
+      }));
+    }
+  };
+
+  const handleSendWaterPrivateFeedback = async (
+    water: CommercialWater,
+    input: { message: string; rating?: number; senderPhone?: string; legalAccepted: boolean }
+  ) => {
+    if (!input.legalAccepted) {
+      throw new Error('Potrebno je da prihvatiš uslove pre slanja privatne poruke domaćinu.');
+    }
+    const cleanMessage = input.message.trim().slice(0, 600);
+    if (cleanMessage.length < 3) {
+      throw new Error('Unesi poruku za domaćina (bar 3 karaktera).');
+    }
+    const cleanPhone = input.senderPhone?.trim().slice(0, 40) || undefined;
+    const cleanRating =
+      typeof input.rating === 'number' && input.rating >= 1 && input.rating <= 5
+        ? Math.round(input.rating)
+        : undefined;
+
+    const isCloudWater =
+      !isPresentationMode &&
+      (cloudWaters.some((w) => w.id === water.id) || myCloudWaters.some((w) => w.id === water.id));
+
+    if (isPresentationMode || !isCloudWater) {
+      const localItem: CommercialWaterPrivateFeedback = {
+        id: makeSafeId('wfb'),
+        waterId: water.id,
+        waterName: water.name.slice(0, 120),
+        waterOwnerId: water.ownerId || 'local',
+        senderId: effectiveUid || 'local',
+        senderName: (effectiveDisplayName || 'Ribolovac').slice(0, 80),
+        senderPhone: cleanPhone,
+        rating: cleanRating,
+        message: cleanMessage,
+        legalAccepted: true,
+        isReadByOwner: false,
+        createdAtIso: new Date().toISOString(),
+        createdAtLabel: t.reports.today,
+      };
+      if (isPresentationMode) {
+        setPresentationSandbox((prev) => ({
+          ...prev,
+          waterPrivateFeedback: [localItem, ...(prev.waterPrivateFeedback || [])],
+        }));
+      } else {
+        setLocalWaterFeedback((prev) => [localItem, ...prev]);
+      }
+      return;
+    }
+
+    if (!user || (!isAdmin && !user.emailVerified)) {
+      throw new Error('Prijavi se putem potvrđenog naloga da bi poslao privatnu povratnu informaciju domaćinu.');
+    }
+
+    const fbId = makeSafeId('wfb');
+    const payload: Record<string, unknown> = {
+      waterId: water.id,
+      waterName: water.name.slice(0, 120),
+      waterOwnerId: water.ownerId,
+      senderId: user.uid,
+      senderName: (user.displayName || user.email?.split('@')[0] || 'Ribolovac').slice(0, 80),
+      message: cleanMessage,
+      legalAccepted: true,
+      isReadByOwner: false,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (cleanPhone) payload.senderPhone = cleanPhone;
+    if (cleanRating !== undefined) payload.rating = cleanRating;
+
+    try {
+      await setDoc(doc(db, 'commercial_water_feedback', fbId), payload);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `commercial_water_feedback/${fbId}`);
+      throw error;
+    }
+  };
+
+  const handleMarkWaterFeedbackRead = async (feedbackId: string) => {
+    if (isPresentationMode) {
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        waterPrivateFeedback: (prev.waterPrivateFeedback || []).map((f) =>
+          f.id === feedbackId ? { ...f, isReadByOwner: true } : f
+        ),
+      }));
+      return;
+    }
+    const isCloudFb = incomingWaterFeedback.some((f) => f.id === feedbackId);
+    if (user && isCloudFb) {
+      try {
+        await updateDoc(doc(db, 'commercial_water_feedback', feedbackId), {
+          isReadByOwner: true,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `commercial_water_feedback/${feedbackId}`);
+      }
+    } else {
+      setLocalWaterFeedback((prev) =>
+        prev.map((f) => (f.id === feedbackId ? { ...f, isReadByOwner: true } : f))
+      );
+    }
+  };
+
+  const handleDeleteWaterPrivateFeedback = async (feedbackId: string) => {
+    if (isPresentationMode) {
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        waterPrivateFeedback: (prev.waterPrivateFeedback || []).filter((f) => f.id !== feedbackId),
+      }));
+      return;
+    }
+    const isCloudFb =
+      incomingWaterFeedback.some((f) => f.id === feedbackId) ||
+      mySentWaterFeedback.some((f) => f.id === feedbackId);
+    if (user && isCloudFb) {
+      try {
+        await deleteDoc(doc(db, 'commercial_water_feedback', feedbackId));
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, `commercial_water_feedback/${feedbackId}`);
+      }
+    } else {
+      setLocalWaterFeedback((prev) => prev.filter((f) => f.id !== feedbackId));
+    }
+  };
+
+  const handleReportCommercialWater = async (
+    water: CommercialWater,
+    payload: { reason: CommercialWaterReportReason; details?: string }
+  ) => {
+    if (isPresentationMode || water.ownerId === 'local') {
+      return;
+    }
+    if (!user || (!isAdmin && !user.emailVerified)) {
+      throw new Error('Prijavi se putem potvrđenog naloga da bi prijavio sporan oglas.');
+    }
+    const reportId = makeSafeId('wrep');
+    const docPayload: Record<string, unknown> = {
+      waterId: water.id,
+      waterName: water.name.slice(0, 120),
+      waterOwnerId: water.ownerId,
+      reporterId: user.uid,
+      reporterName: (user.displayName || user.email?.split('@')[0] || 'Ribolovac').slice(0, 80),
+      reason: payload.reason,
+      status: 'open',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (payload.details && payload.details.trim()) {
+      docPayload.details = payload.details.trim().slice(0, 500);
+    }
+    try {
+      await setDoc(doc(db, 'commercial_water_reports', reportId), docPayload);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `commercial_water_reports/${reportId}`);
+      throw error;
+    }
+  };
+
+  const handleUpdateWaterReportStatus = async (
+    reportId: string,
+    status: 'resolved' | 'dismissed'
+  ) => {
+    if (!canModeratePanel) return;
+    try {
+      await updateDoc(doc(db, 'commercial_water_reports', reportId), {
+        status,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `commercial_water_reports/${reportId}`);
+    }
+  };
+
+  const handleDeleteWaterReport = async (reportId: string) => {
+    if (!canModeratePanel) return;
+    try {
+      await deleteDoc(doc(db, 'commercial_water_reports', reportId));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `commercial_water_reports/${reportId}`);
     }
   };
 
@@ -7528,13 +11382,13 @@ export default function App() {
           ? 'kup'
           : 'takmicenje';
 
-    if (user) {
+    if (user && !isPresentationMode) {
       const canWritePublic = Boolean(
-        user.emailVerified || user.providerData.some((p) => p.providerId === 'facebook.com')
+        isAdmin || user.emailVerified
       );
       if (!canWritePublic) {
         throw new Error(
-          'Potvrdi svoju email adresu ili se prijavi putem Google/Facebook naloga da bi objavio takmičenje ili kup.'
+          'Potvrdi svoju email adresu ili se prijavi putem Google (Gmail) naloga da bi objavio takmičenje ili kup.'
         );
       }
       const hasCoords =
@@ -7606,6 +11460,10 @@ export default function App() {
       }
       if (comp.countryCode) payload.countryCode = comp.countryCode.slice(0, 8);
       if (comp.countryName) payload.countryName = comp.countryName.slice(0, 80);
+      if (comp.region) payload.region = comp.region.trim().slice(0, 80);
+      if (comp.gatheringTime && comp.gatheringTime.trim()) {
+        payload.gatheringTime = comp.gatheringTime.trim().slice(0, 10);
+      }
       if (comp.startTime && comp.startTime.trim()) {
         payload.startTime = comp.startTime.trim().slice(0, 10);
       }
@@ -7635,6 +11493,14 @@ export default function App() {
         if (comp.eventSponsorUrl && comp.eventSponsorUrl.trim()) {
           payload.eventSponsorUrl = comp.eventSponsorUrl.trim().slice(0, 300);
         }
+      }
+      const cleanSponsors = sanitizeCompetitionSponsors(comp.competitionSponsors);
+      if (cleanSponsors) {
+        payload.competitionSponsors = cleanSponsors;
+      }
+      const cleanLiveLinks = sanitizeCompetitionLiveLinks(comp.liveStreamLinks);
+      if (cleanLiveLinks) {
+        payload.liveStreamLinks = cleanLiveLinks;
       }
       if (hasCoords) {
         payload.lat = Number((comp.lat as number).toFixed(5));
@@ -7683,7 +11549,7 @@ export default function App() {
           ...comp,
           id,
           ownerId: 'local',
-          approvalStatus: 'pending',
+          approvalStatus: isPresentationMode ? 'approved' : 'pending',
           isActive: true,
           registeredCount: 0,
           invitedAssocCount: localTargets.length,
@@ -7875,11 +11741,13 @@ export default function App() {
       waterName: string;
       countryCode?: string;
       countryName?: string;
+      region?: string;
       city: string;
       lat?: number;
       lng?: number;
       showOnMap?: boolean;
       eventDate: string;
+      gatheringTime?: string;
       startTime?: string;
       durationPreset?: CompetitionDurationPreset;
       durationHours?: number;
@@ -7894,6 +11762,8 @@ export default function App() {
       eventSponsorName?: string;
       eventSponsorLogoUrl?: string;
       eventSponsorUrl?: string;
+      competitionSponsors?: CompetitionSponsorsBlock;
+      liveStreamLinks?: CompetitionLiveStreamLinks;
       phone: string;
       photoDataUrl?: string;
       legalDeclarationAccepted?: boolean;
@@ -7904,7 +11774,7 @@ export default function App() {
       adminCloudCompetitions.find((c) => c.id === compId) ||
       myCloudCompetitions.find((c) => c.id === compId) ||
       cloudCompetitions.find((c) => c.id === compId);
-    const isCloud = Boolean(existingComp);
+    const isCloud = !isPresentationMode && Boolean(existingComp);
     const nextApproval: ApprovalStatus = isAdmin ? 'approved' : 'pending';
     const nextKind: CompetitionEventKind =
       patch.eventKind === 'asocijacija_kup'
@@ -7963,8 +11833,25 @@ export default function App() {
         nextPayload.eventSponsorLogoUrl = deleteField();
         nextPayload.eventSponsorUrl = deleteField();
       }
+      const cleanSponsors = sanitizeCompetitionSponsors(patch.competitionSponsors);
+      if (cleanSponsors) {
+        nextPayload.competitionSponsors = cleanSponsors;
+      } else {
+        nextPayload.competitionSponsors = deleteField();
+      }
+      const cleanLiveLinks = sanitizeCompetitionLiveLinks(patch.liveStreamLinks);
+      if (cleanLiveLinks) {
+        nextPayload.liveStreamLinks = cleanLiveLinks;
+      } else {
+        nextPayload.liveStreamLinks = deleteField();
+      }
       if (!existingComp?.legalDeclarationAtIso) {
         nextPayload.legalDeclarationAt = serverTimestamp();
+      }
+      if (patch.gatheringTime && patch.gatheringTime.trim()) {
+        nextPayload.gatheringTime = patch.gatheringTime.trim().slice(0, 10);
+      } else {
+        nextPayload.gatheringTime = deleteField();
       }
       if (patch.startTime && patch.startTime.trim()) {
         nextPayload.startTime = patch.startTime.trim().slice(0, 10);
@@ -8006,6 +11893,11 @@ export default function App() {
       } else {
         nextPayload.countryName = deleteField();
       }
+      if (patch.region) {
+        nextPayload.region = patch.region.trim().slice(0, 80);
+      } else {
+        nextPayload.region = deleteField();
+      }
       if (hasCoords) {
         nextPayload.lat = Number((patch.lat as number).toFixed(5));
         nextPayload.lng = Number((patch.lng as number).toFixed(5));
@@ -8043,6 +11935,7 @@ export default function App() {
                 lng: patch.lng,
                 showOnMap: patch.showOnMap,
                 eventDate: patch.eventDate,
+                gatheringTime: patch.gatheringTime,
                 startTime: patch.startTime,
                 durationPreset: patch.durationPreset,
                 durationHours: patch.durationHours,
@@ -8061,6 +11954,8 @@ export default function App() {
                 eventSponsorUrl: patch.eventSponsorName?.trim()
                   ? patch.eventSponsorUrl?.trim() || undefined
                   : undefined,
+                competitionSponsors: sanitizeCompetitionSponsors(patch.competitionSponsors),
+                liveStreamLinks: sanitizeCompetitionLiveLinks(patch.liveStreamLinks),
                 phone: patch.phone,
                 photoDataUrl: patch.photoDataUrl,
                 legalDeclarationAccepted: true,
@@ -8070,6 +11965,29 @@ export default function App() {
             : comp
         )
       );
+    }
+  };
+
+  const handleAdminUpdateCompetitionSponsors = async (
+    compId: string,
+    sponsors: CompetitionSponsorsBlock | undefined,
+    clearLegacyGeneral = false
+  ) => {
+    if (!isAdmin || !user) return;
+    const cleanSponsors = sanitizeCompetitionSponsors(sponsors);
+    const payload: Record<string, unknown> = {
+      updatedAt: serverTimestamp(),
+      competitionSponsors: cleanSponsors ? cleanSponsors : deleteField(),
+    };
+    if (clearLegacyGeneral) {
+      payload.eventSponsorName = deleteField();
+      payload.eventSponsorLogoUrl = deleteField();
+      payload.eventSponsorUrl = deleteField();
+    }
+    try {
+      await updateDoc(doc(db, 'competitions', compId), payload);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `competitions/${compId}`);
     }
   };
 
@@ -8118,11 +12036,11 @@ export default function App() {
       throw new Error('Prijavi se na nalog da bi poslao prijavu takmičenja u Admin panel.');
     }
     const canWritePublic = Boolean(
-      user.emailVerified || user.providerData.some((p) => p.providerId === 'facebook.com')
+      isAdmin || user.emailVerified
     );
     if (!canWritePublic) {
       throw new Error(
-        'Potvrdi email adresu ili se prijavi putem Google/Facebook naloga da bi prijavio takmičenje.'
+        'Potvrdi email adresu ili se prijavi putem Google (Gmail) naloga da bi prijavio takmičenje.'
       );
     }
     if (comp.ownerId === 'local') {
@@ -8155,7 +12073,7 @@ export default function App() {
     reportId: string,
     status: 'resolved' | 'dismissed'
   ) => {
-    if (!isAdmin) return;
+    if (!canModeratePanel) return;
     try {
       await updateDoc(doc(db, 'competition_reports', reportId), {
         status,
@@ -8167,7 +12085,7 @@ export default function App() {
   };
 
   const handleDeleteCompetitionReport = async (reportId: string) => {
-    if (!isAdmin) return;
+    if (!canModeratePanel) return;
     try {
       await deleteDoc(doc(db, 'competition_reports', reportId));
     } catch (error) {
@@ -8198,9 +12116,10 @@ export default function App() {
 
   const handleDeleteCompetition = async (compId: string) => {
     const isCloud =
-      cloudCompetitions.some((item) => item.id === compId) ||
-      myCloudCompetitions.some((item) => item.id === compId) ||
-      adminCloudCompetitions.some((item) => item.id === compId);
+      !isPresentationMode &&
+      (cloudCompetitions.some((item) => item.id === compId) ||
+        myCloudCompetitions.some((item) => item.id === compId) ||
+        adminCloudCompetitions.some((item) => item.id === compId));
     if (user && isCloud) {
       try {
         await deleteDoc(doc(db, 'competitions', compId));
@@ -8309,6 +12228,35 @@ export default function App() {
     }
 
     const regId = makeSafeId('reg');
+    if (isPresentationMode) {
+      const localReg: CompetitionRegistration = {
+        id: regId,
+        compId: comp.id,
+        ownerId: effectiveUid || 'local',
+        organizerOwnerId: comp.ownerId,
+        clubName: team.clubName?.trim() || undefined,
+        teamName: team.teamName.slice(0, 100),
+        captainName: team.captainName.slice(0, 80),
+        membersCount: Math.min(20, Math.max(1, Number(team.membersCount) || 1)),
+        membersNote: team.membersNote,
+        contactPhone: team.contactPhone,
+        createdAtIso: new Date().toISOString(),
+      };
+      setLocalRegistrations((prev) => ({
+        ...prev,
+        [comp.id]: [...(prev[comp.id] || []), localReg],
+      }));
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        competitions: (prev.competitions || []).map((item) =>
+          item.id === comp.id
+            ? { ...item, registeredCount: (item.registeredCount ?? 0) + 1 }
+            : item
+        ),
+      }));
+      return;
+    }
+
     const isCloud =
       cloudCompetitions.some((item) => item.id === comp.id) ||
       myCloudCompetitions.some((item) => item.id === comp.id) ||
@@ -8320,11 +12268,11 @@ export default function App() {
         throw new Error('Prijavi se na nalog da bi potvrdio prijavu ekipe.');
       }
       const canWritePublic = Boolean(
-        user.emailVerified || user.providerData.some((p) => p.providerId === 'facebook.com')
+        isAdmin || user.emailVerified
       );
       if (!canWritePublic) {
         throw new Error(
-          'Potvrdi svoju email adresu ili se prijavi putem Google/Facebook naloga da bi prijavio ekipu.'
+          'Potvrdi svoju email adresu ili se prijavi putem Google (Gmail) naloga da bi prijavio ekipu.'
         );
       }
 
@@ -8394,6 +12342,21 @@ export default function App() {
   };
 
   const handleDeleteRegistration = async (compId: string, regId: string) => {
+    if (isPresentationMode) {
+      setLocalRegistrations((prev) => ({
+        ...prev,
+        [compId]: (prev[compId] || []).filter((r) => r.id !== regId),
+      }));
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        competitions: (prev.competitions || []).map((item) =>
+          item.id === compId
+            ? { ...item, registeredCount: Math.max(0, (item.registeredCount ?? 1) - 1) }
+            : item
+        ),
+      }));
+      return;
+    }
     const targetComp =
       cloudCompetitions.find((c) => c.id === compId) ||
       myCloudCompetitions.find((c) => c.id === compId) ||
@@ -8447,6 +12410,7 @@ export default function App() {
     name: string;
     river: string;
     city: string;
+    region?: string;
     countryCode?: string;
     email?: string;
     phone?: string;
@@ -8454,7 +12418,40 @@ export default function App() {
     description: string;
     joinCode: string;
     legalDeclarationAccepted: boolean;
+    registrationCode?: string;
   }) => {
+    if (isPresentationMode) {
+      if (!payload.legalDeclarationAccepted) {
+        throw new Error('Obavezno je prihvatiti pravnu izjavu pre registracije udruženja.');
+      }
+      const assocId = makeSafeId('assoc');
+      const nowIso = new Date().toISOString();
+      const demoAssoc: FishingAssociation = {
+        id: assocId,
+        ownerId: effectiveUid || 'local',
+        name: payload.name.slice(0, 100),
+        river: payload.river.slice(0, 80),
+        city: payload.city.slice(0, 80),
+        region: payload.region?.trim().slice(0, 80) || undefined,
+        countryCode: (payload.countryCode || activeAdCountryCode || 'RS').trim().slice(0, 8),
+        email: payload.email?.trim().slice(0, 120) || undefined,
+        phone: payload.phone?.trim().slice(0, 40) || undefined,
+        managementZone: payload.managementZone?.trim().slice(0, 240) || undefined,
+        description: payload.description.trim().slice(0, 240),
+        legalDeclarationAccepted: true,
+        approvalStatus: 'approved',
+        isPublicDirectory: true,
+        delegateUids: [],
+        delegates: [],
+        createdAtIso: nowIso,
+      };
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        associations: [demoAssoc, ...prev.associations],
+      }));
+      setSelectedAssocId(assocId);
+      return;
+    }
     if (!user) return;
     if (!payload.legalDeclarationAccepted) {
       throw new Error('Obavezno je prihvatiti pravnu izjavu pre registracije udruženja.');
@@ -8481,9 +12478,23 @@ export default function App() {
         );
       }
     }
+    const validatedCode = payload.registrationCode?.trim()
+      ? await validateOrgRegistrationCode(payload.registrationCode, 'org_association')
+      : null;
     const assocId = makeSafeId('assoc');
     const batch = writeBatch(db);
     const displayName = (user.displayName || 'Admin').slice(0, 80);
+
+    if (validatedCode) {
+      batch.update(doc(db, 'access_codes', validatedCode), {
+        status: 'used',
+        usedByUid: user.uid,
+        usedByEmail: (user.email || '').trim().toLowerCase().slice(0, 128),
+        usedTargetId: assocId,
+        usedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
 
     const assocDocPayload: Record<string, unknown> = {
       ownerId: user.uid,
@@ -8492,13 +12503,19 @@ export default function App() {
       city: payload.city.slice(0, 80),
       legalDeclarationAccepted: true,
       legalDeclarationAt: serverTimestamp(),
-      approvalStatus: isAdmin ? 'approved' : 'pending',
+      approvalStatus: isAdmin || validatedCode ? 'approved' : 'pending',
       isPublicDirectory: true,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
+    if (validatedCode) {
+      assocDocPayload.registrationCodeUsed = validatedCode;
+    }
     if (payload.countryCode?.trim()) {
       assocDocPayload.countryCode = payload.countryCode.trim().slice(0, 8);
+    }
+    if (payload.region?.trim()) {
+      assocDocPayload.region = payload.region.trim().slice(0, 80);
     }
     if (payload.email?.trim()) {
       assocDocPayload.email = payload.email.trim().slice(0, 120);
@@ -8563,6 +12580,23 @@ export default function App() {
   };
 
   const handleJoinAssociation = async (assocId: string, joinCode: string) => {
+    if (isPresentationMode) {
+      const uid = effectiveUid || 'local';
+      const assoc = presentationSandbox.associations.find((a) => a.id === assocId);
+      if (!assoc) throw new Error('Udruženje nije pronađeno.');
+      setPresentationSandbox((prev) => {
+        const cur = prev.joinedAssocIdsByUid?.[uid] || [];
+        return {
+          ...prev,
+          joinedAssocIdsByUid: {
+            ...(prev.joinedAssocIdsByUid || {}),
+            [uid]: Array.from(new Set([...cur, assocId])),
+          },
+        };
+      });
+      setSelectedAssocId(assocId);
+      return;
+    }
     if (!user) return;
     const assoc = associations.find((a) => a.id === assocId);
     if (!assoc) throw new Error('Association not found');
@@ -8602,6 +12636,45 @@ export default function App() {
     memberName: string,
     rosterEntryId?: string
   ): Promise<string | null> => {
+    if (isPresentationMode) {
+      const uid = effectiveUid || 'local';
+      const canManageDemo =
+        assoc.approvalStatus === 'approved' &&
+        (assoc.ownerId === uid || Boolean(assoc.delegateUids?.includes(uid)));
+      if (!canManageDemo) {
+        throw new Error(
+          'Samo odobren predsednik udruženja ili njegov ovlašćeni zamenik može generisati pozivne kodove.'
+        );
+      }
+      const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let randomPart = '';
+      for (let i = 0; i < 6; i += 1) {
+        randomPart += alphabet[Math.floor(Math.random() * alphabet.length)];
+      }
+      const code = `UDR-${randomPart}`;
+      const nowIso = new Date().toISOString();
+      const expiresAtIso = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
+      const newInvite: AssociationInviteCode = {
+        code,
+        assocId: assoc.id,
+        assocName: assoc.name,
+        assocRiver: assoc.river,
+        assocOwnerId: assoc.ownerId,
+        memberName: memberName.trim().slice(0, 100),
+        rosterEntryId,
+        status: 'active',
+        createdAtIso: nowIso,
+        expiresAtIso,
+      };
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        invitesByAssoc: {
+          ...(prev.invitesByAssoc || {}),
+          [assoc.id]: [newInvite, ...(prev.invitesByAssoc?.[assoc.id] || [])],
+        },
+      }));
+      return code;
+    }
     if (!user) return null;
     const canManage =
       assoc.approvalStatus === 'approved' &&
@@ -8677,6 +12750,58 @@ export default function App() {
     },
     autoGenerateInvite?: boolean
   ): Promise<{ entryId?: string; inviteCode?: string }> => {
+    if (isPresentationMode) {
+      const uid = effectiveUid || 'local';
+      const assoc = presentationSandbox.associations.find(
+        (a) =>
+          a.id === payload.assocId &&
+          a.approvalStatus === 'approved' &&
+          (a.ownerId === uid || Boolean(a.delegateUids?.includes(uid)))
+      );
+      if (!assoc) {
+        throw new Error(
+          'Samo odobren predsednik udruženja ili njegov ovlašćeni zamenik može upravljati evidencijom članova.'
+        );
+      }
+      const entryId = payload.id || makeSafeId('mbr');
+      const nowIso = new Date().toISOString();
+      let generatedCode = payload.inviteCode;
+      if (autoGenerateInvite && !generatedCode) {
+        generatedCode = (await handleGenerateInviteForMember(assoc, payload.fullName, entryId)) || undefined;
+      }
+      const nextEntry: AssociationRosterEntry = {
+        id: entryId,
+        assocId: assoc.id,
+        assocOwnerId: assoc.ownerId,
+        fullName: payload.fullName.trim().slice(0, 100),
+        category: payload.category,
+        seasonYear: Math.min(2100, Math.max(2020, Math.round(Number(payload.seasonYear) || new Date().getFullYear()))),
+        permitNumber: payload.permitNumber?.trim().slice(0, 60) || undefined,
+        permitPurchased: Boolean(payload.permitPurchased),
+        membershipFeePaid: Boolean(payload.membershipFeePaid),
+        feePaidDate: payload.feePaidDate?.trim().slice(0, 40) || undefined,
+        phone: payload.phone?.trim().slice(0, 40) || undefined,
+        interestedInApp: Boolean(payload.interestedInApp),
+        inviteCode: generatedCode,
+        notes: payload.notes?.trim().slice(0, 300) || undefined,
+        createdAtIso: nowIso,
+        updatedAtIso: nowIso,
+      };
+      setPresentationSandbox((prev) => {
+        const current = prev.rosterByAssoc?.[assoc.id] || [];
+        const exists = current.some((r) => r.id === entryId);
+        return {
+          ...prev,
+          rosterByAssoc: {
+            ...(prev.rosterByAssoc || {}),
+            [assoc.id]: exists
+              ? current.map((r) => (r.id === entryId ? nextEntry : r))
+              : [nextEntry, ...current],
+          },
+        };
+      });
+      return { entryId, inviteCode: generatedCode };
+    }
     if (!user) {
       setIsAuthModalOpen(true);
       throw new Error('Prijavi se na nalog.');
@@ -8760,6 +12885,16 @@ export default function App() {
   };
 
   const handleDeleteRosterEntry = async (assocId: string, entryId: string) => {
+    if (isPresentationMode) {
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        rosterByAssoc: {
+          ...(prev.rosterByAssoc || {}),
+          [assocId]: (prev.rosterByAssoc?.[assocId] || []).filter((r) => r.id !== entryId),
+        },
+      }));
+      return;
+    }
     if (!user) return;
     try {
       await deleteDoc(doc(db, 'associations', assocId, 'roster', entryId));
@@ -8769,8 +12904,20 @@ export default function App() {
   };
 
   const handleRevokeInvite = async (code: string) => {
-    if (!user) return;
     const cleanCode = code.trim().toUpperCase();
+    if (isPresentationMode) {
+      setPresentationSandbox((prev) => {
+        const nextMap: Record<string, AssociationInviteCode[]> = {};
+        for (const [k, list] of Object.entries(prev.invitesByAssoc || {})) {
+          nextMap[k] = list.map((inv) =>
+            inv.code === cleanCode ? { ...inv, status: 'revoked' } : inv
+          );
+        }
+        return { ...prev, invitesByAssoc: nextMap };
+      });
+      return;
+    }
+    if (!user) return;
     try {
       await updateDoc(doc(db, 'association_invites', cleanCode), {
         status: 'revoked',
@@ -8782,16 +12929,56 @@ export default function App() {
   };
 
   const handleRedeemAssociationInvite = async (rawCode: string) => {
+    if (isPresentationMode) {
+      const code = rawCode.trim().toUpperCase();
+      if (code.length < 4 || code.length > 32) {
+        throw new Error('Neispravan format pozivnog koda.');
+      }
+      const allInvites = Object.values(presentationSandbox.invitesByAssoc || {}).flat();
+      const found = allInvites.find((inv) => inv.code === code);
+      if (!found) {
+        throw new Error('Pozivni kod ne postoji u prezentaciji. Prvo ga generiši kao predsednik udruženja.');
+      }
+      if (found.status !== 'active') {
+        throw new Error(
+          found.status === 'used'
+            ? 'Ovaj pozivni kod je već iskorišćen.'
+            : 'Ovaj pozivni kod je poništen od strane predsednika udruženja.'
+        );
+      }
+      const uid = effectiveUid || 'local';
+      setPresentationSandbox((prev) => {
+        const curJoined = prev.joinedAssocIdsByUid?.[uid] || [];
+        const nextInvMap: Record<string, AssociationInviteCode[]> = {};
+        for (const [k, list] of Object.entries(prev.invitesByAssoc || {})) {
+          nextInvMap[k] = list.map((inv) =>
+            inv.code === code
+              ? { ...inv, status: 'used', usedBy: uid, usedByName: effectiveDisplayName }
+              : inv
+          );
+        }
+        return {
+          ...prev,
+          joinedAssocIdsByUid: {
+            ...(prev.joinedAssocIdsByUid || {}),
+            [uid]: Array.from(new Set([...curJoined, found.assocId])),
+          },
+          invitesByAssoc: nextInvMap,
+        };
+      });
+      setSelectedAssocId(found.assocId);
+      return;
+    }
     if (!user) {
       setIsAuthModalOpen(true);
       throw new Error('Prijavi se na nalog da bi iskoristio lični pozivni kod.');
     }
     const canWritePublic = Boolean(
-      user.emailVerified || user.providerData.some((p) => p.providerId === 'facebook.com')
+      isAdmin || user.emailVerified
     );
     if (!canWritePublic) {
       throw new Error(
-        'Potvrdi svoju email adresu ili se prijavi putem Google/Facebook naloga pre ulaska u udruženje.'
+        'Potvrdi svoju email adresu ili se prijavi putem Google (Gmail) naloga pre ulaska u udruženje.'
       );
     }
     const code = rawCode.trim().toUpperCase();
@@ -8867,6 +13054,18 @@ export default function App() {
   };
 
   const handleLeaveAssociation = async (assocId: string) => {
+    if (isPresentationMode) {
+      const uid = effectiveUid || 'local';
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        joinedAssocIdsByUid: {
+          ...(prev.joinedAssocIdsByUid || {}),
+          [uid]: (prev.joinedAssocIdsByUid?.[uid] || []).filter((id) => id !== assocId),
+        },
+      }));
+      if (selectedAssocId === assocId) setSelectedAssocId('');
+      return;
+    }
     if (!user) return;
     const batch = writeBatch(db);
     batch.delete(doc(db, 'users', user.uid, 'memberships', assocId));
@@ -9012,6 +13211,22 @@ export default function App() {
   const handleSaveRestrictedZone = async (
     zone: Omit<RestrictedZone, 'id' | 'authorId' | 'authorName' | 'isActive' | 'isBuiltin'>
   ) => {
+    if (isPresentationMode) {
+      const id = makeSafeId('zone');
+      const demoZone: RestrictedZone = {
+        ...zone,
+        id,
+        authorId: 'local',
+        authorName: 'Demo tester',
+        isActive: true,
+        isBuiltin: false,
+      };
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        restrictedZones: [demoZone, ...prev.restrictedZones],
+      }));
+      return;
+    }
     if (!user) return;
     const id = makeSafeId('zone');
     const payload: Record<string, unknown> = {
@@ -9038,6 +13253,13 @@ export default function App() {
   };
 
   const handleDeleteRestrictedZone = async (zoneId: string) => {
+    if (isPresentationMode) {
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        restrictedZones: prev.restrictedZones.filter((z) => z.id !== zoneId),
+      }));
+      return;
+    }
     if (!user) return;
     try {
       await deleteDoc(doc(db, 'restricted_zones', zoneId));
@@ -9049,11 +13271,27 @@ export default function App() {
   const handleSaveMapRamp = async (
     ramp: Omit<MapBoatRamp, 'id' | 'authorId' | 'authorName' | 'createdAtIso' | 'isActive'>
   ) => {
+    if (isPresentationMode) {
+      const id = makeSafeId('ramp');
+      const demoRamp: MapBoatRamp = {
+        ...ramp,
+        id,
+        authorId: effectiveUid || 'local',
+        authorName: effectiveDisplayName || 'Organizacija / Ribočuvar',
+        createdAtIso: new Date().toISOString(),
+        isActive: true,
+      };
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        mapRamps: [demoRamp, ...prev.mapRamps],
+      }));
+      return;
+    }
     if (!user) return;
     const id = makeSafeId('ramp');
     const payload: Record<string, unknown> = {
       authorId: user.uid,
-      authorName: (user.displayName || 'Ribočuvar').slice(0, 80),
+      authorName: (user.displayName || 'Organizacija / Ribočuvar').slice(0, 80),
       name: ramp.name.slice(0, 100),
       river: ramp.river.slice(0, 80),
       surfaceType: ramp.surfaceType,
@@ -9064,7 +13302,33 @@ export default function App() {
       updatedAt: serverTimestamp(),
     };
     if (ramp.assocId) payload.assocId = ramp.assocId;
+    if (ramp.fedId) payload.fedId = ramp.fedId;
+    if (ramp.organizerId) payload.organizerId = ramp.organizerId;
     if (ramp.wardenOwnerId) payload.wardenOwnerId = ramp.wardenOwnerId;
+    if (!isAdmin && !payload.assocId && !payload.fedId && !payload.organizerId && !payload.wardenOwnerId) {
+      if (myWardenProfile?.approvalStatus === 'approved') {
+        payload.wardenOwnerId = myWardenProfile.ownerId || user.uid;
+      } else {
+        const myApprovedAssoc = associations.find(
+          (a) =>
+            a.approvalStatus === 'approved' &&
+            (a.ownerId === user.uid || (a.delegates || []).some((d) => d.uid === user.uid))
+        );
+        const myApprovedFed = displayedNationalFederations.find(
+          (f) =>
+            f.approvalStatus === 'approved' &&
+            (f.ownerId === user.uid || (f.delegates || []).some((d) => d.uid === user.uid))
+        );
+        const myApprovedOrg = displayedCommercialOrganizers.find(
+          (o) =>
+            o.approvalStatus === 'approved' &&
+            (o.ownerId === user.uid || (o.delegates || []).some((d) => d.uid === user.uid))
+        );
+        if (myApprovedAssoc) payload.assocId = myApprovedAssoc.id;
+        else if (myApprovedFed) payload.fedId = myApprovedFed.id;
+        else if (myApprovedOrg) payload.organizerId = myApprovedOrg.id;
+      }
+    }
     if (ramp.notes?.trim()) payload.notes = ramp.notes.trim().slice(0, 240);
     try {
       await setDoc(doc(db, 'map_ramps', id), payload);
@@ -9074,6 +13338,13 @@ export default function App() {
   };
 
   const handleDeleteMapRamp = async (rampId: string) => {
+    if (isPresentationMode) {
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        mapRamps: prev.mapRamps.filter((r) => r.id !== rampId),
+      }));
+      return;
+    }
     if (!user) return;
     try {
       await deleteDoc(doc(db, 'map_ramps', rampId));
@@ -9082,21 +13353,571 @@ export default function App() {
     }
   };
 
+  const handleSavePrivateCamera = async (
+    cam: Omit<PrivateCamera, 'id' | 'ownerId' | 'createdAtIso'>
+  ) => {
+    const id = makeSafeId('pcam');
+    if (!user) {
+      const localItem: PrivateCamera = {
+        ...cam,
+        id,
+        ownerId: 'local',
+        createdAtIso: new Date().toISOString(),
+      };
+      setLocalPrivateCameras((prev) => [localItem, ...prev]);
+      return;
+    }
+    const payload: Record<string, unknown> = {
+      ownerId: user.uid,
+      name: cam.name.trim().slice(0, 100),
+      appBrand: cam.appBrand,
+      streamMode: cam.streamMode,
+      showOnPrivateMap: Boolean(cam.showOnPrivateMap),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (cam.locationLabel?.trim()) payload.locationLabel = cam.locationLabel.trim().slice(0, 100);
+    if (cam.streamUrl?.trim()) payload.streamUrl = cam.streamUrl.trim().slice(0, 600);
+    if (typeof cam.refreshSec === 'number' && Number.isFinite(cam.refreshSec)) {
+      payload.refreshSec = Math.max(10, Math.min(300, Math.round(cam.refreshSec)));
+    }
+    if (typeof cam.lat === 'number' && Number.isFinite(cam.lat)) payload.lat = cam.lat;
+    if (typeof cam.lng === 'number' && Number.isFinite(cam.lng)) payload.lng = cam.lng;
+    if (cam.notes?.trim()) payload.notes = cam.notes.trim().slice(0, 260);
+    try {
+      await setDoc(doc(db, 'users', user.uid, 'private_cameras', id), payload);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}/private_cameras/${id}`);
+    }
+  };
+
+  const handleDeletePrivateCamera = async (cameraId: string) => {
+    if (!user) {
+      setLocalPrivateCameras((prev) => prev.filter((c) => c.id !== cameraId));
+      return;
+    }
+    try {
+      await deleteDoc(doc(db, 'users', user.uid, 'private_cameras', cameraId));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `users/${user.uid}/private_cameras/${cameraId}`);
+    }
+  };
+
+  const handleSubmitWaterCamera = async (
+    cam: Omit<
+      WaterCamera,
+      'id' | 'ownerId' | 'authorName' | 'approvalStatus' | 'isPublic' | 'createdAtIso'
+    >
+  ) => {
+    if (!user) return;
+    const id = makeSafeId('wcam');
+    let orgKind = cam.orgKind;
+    let orgId = cam.orgId;
+    let orgName = cam.orgName;
+    if (!isAdmin && (!orgKind || !orgId)) {
+      const myApprovedAssoc = associations.find(
+        (a) =>
+          a.approvalStatus === 'approved' &&
+          (a.ownerId === user.uid || (a.delegates || []).some((d) => d.uid === user.uid))
+      );
+      const myApprovedFed = displayedNationalFederations.find(
+        (f) =>
+          f.approvalStatus === 'approved' &&
+          (f.ownerId === user.uid || (f.delegates || []).some((d) => d.uid === user.uid))
+      );
+      const myApprovedOrg = displayedCommercialOrganizers.find(
+        (o) =>
+          o.approvalStatus === 'approved' &&
+          (o.ownerId === user.uid || (o.delegates || []).some((d) => d.uid === user.uid))
+      );
+      if (myApprovedAssoc) {
+        orgKind = 'association';
+        orgId = myApprovedAssoc.id;
+        orgName = myApprovedAssoc.name;
+      } else if (myApprovedFed) {
+        orgKind = 'federation';
+        orgId = myApprovedFed.id;
+        orgName = myApprovedFed.name;
+      } else if (myApprovedOrg) {
+        orgKind = 'commercial';
+        orgId = myApprovedOrg.id;
+        orgName = myApprovedOrg.organizationName;
+      } else {
+        throw new Error(
+          'Samo odobrena registrovana udruženja, savezi i komercijalni organizatori mogu prijaviti javnu kameru.'
+        );
+      }
+    }
+    const payload: Record<string, unknown> = {
+      ownerId: user.uid,
+      authorName: (orgName || user.displayName || 'Organizacija').slice(0, 80),
+      waterName: cam.waterName.trim().slice(0, 120),
+      cameraLabel: cam.cameraLabel.trim().slice(0, 100),
+      streamMode: cam.streamMode,
+      streamUrl: cam.streamUrl.trim().slice(0, 600),
+      approvalStatus: isAdmin ? 'approved' : 'pending',
+      isPublic: true,
+      publicViewDeclarationAccepted: true,
+      legalDisclaimerVersion: (cam.legalDisclaimerVersion || 'v1.0').slice(0, 24),
+      legalDeclarationAt: serverTimestamp(),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (orgKind && orgId) {
+      payload.orgKind = orgKind;
+      payload.orgId = orgId.slice(0, 128);
+      if (orgName) payload.orgName = orgName.trim().slice(0, 120);
+    }
+    if (cam.waterId?.trim()) payload.waterId = cam.waterId.trim().slice(0, 128);
+    if (cam.countryCode?.trim()) payload.countryCode = cam.countryCode.trim().toUpperCase().slice(0, 8);
+    if (cam.city?.trim()) payload.city = cam.city.trim().slice(0, 80);
+    if (typeof cam.refreshSec === 'number' && Number.isFinite(cam.refreshSec)) {
+      payload.refreshSec = Math.max(10, Math.min(300, Math.round(cam.refreshSec)));
+    }
+    if (cam.notes?.trim()) payload.notes = cam.notes.trim().slice(0, 260);
+    if (typeof cam.lat === 'number' && Number.isFinite(cam.lat)) payload.lat = cam.lat;
+    if (typeof cam.lng === 'number' && Number.isFinite(cam.lng)) payload.lng = cam.lng;
+    if (typeof cam.showOnMap === 'boolean') payload.showOnMap = cam.showOnMap;
+    try {
+      await setDoc(doc(db, 'water_cameras', id), payload);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `water_cameras/${id}`);
+    }
+  };
+
+  const handleModerateWaterCamera = async (cameraId: string, status: ApprovalStatus) => {
+    if (!canModeratePanel) return;
+    try {
+      await updateDoc(doc(db, 'water_cameras', cameraId), {
+        approvalStatus: status,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `water_cameras/${cameraId}`);
+    }
+  };
+
+  const handleDeleteWaterCamera = async (cameraId: string) => {
+    if (!user) return;
+    try {
+      await deleteDoc(doc(db, 'water_cameras', cameraId));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `water_cameras/${cameraId}`);
+    }
+  };
+
+  const appendSecurityAuditLog = async (action: string, target: string, details?: string) => {
+    if (!isAdmin || !user) return;
+    const id = makeSafeId('aud');
+    const payload: Record<string, unknown> = {
+      action: action.trim().slice(0, 80) || 'ADMIN_ACTION',
+      target: target.trim().slice(0, 160) || 'system',
+      actorEmail: (user.email || 'admin@eurofishhub').slice(0, 128),
+      actorUid: user.uid,
+      createdAt: serverTimestamp(),
+    };
+    if (details && details.trim()) {
+      payload.details = details.trim().slice(0, 300);
+    }
+    try {
+      await setDoc(doc(db, 'security_audit_logs', id), payload);
+    } catch {
+      // Non-blocking audit log fallback
+    }
+  };
+
   const handleUpdateAppSettings = async (patch: Partial<AppSiteSettings>) => {
     if (!isAdmin || !user) return;
     const nextVis = patch.registrationCenterVisibility || appSettings.registrationCenterVisibility;
+    const nextCountries =
+      patch.enabledCountries !== undefined
+        ? normalizeEnabledCountries(patch.enabledCountries)
+        : enabledCountryCodes;
+    const nextPublicUrl =
+      patch.publicAppUrl !== undefined
+        ? patch.publicAppUrl.trim().slice(0, 300)
+        : appSettings.publicAppUrl || '';
+    const nextKillAi =
+      patch.killSwitchAi !== undefined ? Boolean(patch.killSwitchAi) : Boolean(appSettings.killSwitchAi);
+    const nextKillAds =
+      patch.killSwitchClassifieds !== undefined
+        ? Boolean(patch.killSwitchClassifieds)
+        : Boolean(appSettings.killSwitchClassifieds);
+    const nextKillReg =
+      patch.killSwitchRegistrations !== undefined
+        ? Boolean(patch.killSwitchRegistrations)
+        : Boolean(appSettings.killSwitchRegistrations);
+    const nextBanner =
+      patch.maintenanceBanner !== undefined
+        ? patch.maintenanceBanner.trim().slice(0, 240)
+        : appSettings.maintenanceBanner || '';
+
+    const nextTierMode: AppTierMode =
+      patch.appTierMode !== undefined
+        ? patch.appTierMode === 'premium'
+          ? 'premium'
+          : 'demo'
+        : appSettings.appTierMode === 'premium'
+          ? 'premium'
+          : 'demo';
+    const nextLockedModules: PremiumModuleKey[] =
+      patch.premiumLockedModules !== undefined
+        ? patch.premiumLockedModules
+        : appSettings.premiumLockedModules && appSettings.premiumLockedModules.length > 0
+          ? appSettings.premiumLockedModules
+          : ['private_cameras', 'sonar', 'private_spots', 'advanced_diary'];
+
+    const payload: Record<string, unknown> = {
+      registrationCenterVisibility: nextVis,
+      enabledCountries: nextCountries,
+      publicAppUrl: nextPublicUrl,
+      killSwitchAi: nextKillAi,
+      killSwitchClassifieds: nextKillAds,
+      killSwitchRegistrations: nextKillReg,
+      maintenanceBanner: nextBanner,
+      appTierMode: nextTierMode,
+      premiumLockedModules: nextLockedModules,
+      serbiaBankRecipient:
+        patch.serbiaBankRecipient !== undefined
+          ? patch.serbiaBankRecipient.trim().slice(0, 100)
+          : appSettings.serbiaBankRecipient || '',
+      serbiaBankAccount:
+        patch.serbiaBankAccount !== undefined
+          ? patch.serbiaBankAccount.trim().slice(0, 40)
+          : appSettings.serbiaBankAccount || '',
+      serbiaPaymentPurpose:
+        patch.serbiaPaymentPurpose !== undefined
+          ? patch.serbiaPaymentPurpose.trim().slice(0, 120)
+          : appSettings.serbiaPaymentPurpose || '',
+      serbiaDonationPurpose:
+        patch.serbiaDonationPurpose !== undefined
+          ? patch.serbiaDonationPurpose.trim().slice(0, 120)
+          : appSettings.serbiaDonationPurpose || '',
+      donationsEnabled:
+        patch.donationsEnabled !== undefined
+          ? Boolean(patch.donationsEnabled)
+          : appSettings.donationsEnabled !== false,
+      aiAutoApprovePayments:
+        patch.aiAutoApprovePayments !== undefined
+          ? Boolean(patch.aiAutoApprovePayments)
+          : Boolean(appSettings.aiAutoApprovePayments),
+      updatedBy: (user.email || user.uid).slice(0, 128),
+      updatedAt: serverTimestamp(),
+    };
     try {
-      await setDoc(
-        doc(db, 'app_settings', 'global'),
-        {
-          registrationCenterVisibility: nextVis,
-          updatedBy: (user.email || user.uid).slice(0, 128),
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true }
-      );
+      await setDoc(doc(db, 'app_settings', 'global'), payload, { merge: true });
+      if (
+        patch.killSwitchAi !== undefined ||
+        patch.killSwitchClassifieds !== undefined ||
+        patch.killSwitchRegistrations !== undefined ||
+        patch.maintenanceBanner !== undefined
+      ) {
+        const changedFlags = [
+          patch.killSwitchAi !== undefined ? `AI=${nextKillAi ? 'OFF' : 'ON'}` : null,
+          patch.killSwitchClassifieds !== undefined ? `Ads=${nextKillAds ? 'OFF' : 'ON'}` : null,
+          patch.killSwitchRegistrations !== undefined ? `Reg=${nextKillReg ? 'OFF' : 'ON'}` : null,
+          patch.maintenanceBanner !== undefined
+            ? `Banner=${nextBanner ? 'SET' : 'CLEARED'}`
+            : null,
+        ]
+          .filter(Boolean)
+          .join(', ');
+        await appendSecurityAuditLog('KILL_SWITCH_UPDATE', 'app_settings/global', changedFlags);
+      }
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'app_settings/global');
+    }
+  };
+
+  const handleCreateSecurityBan = async (input: {
+    targetType: SecurityBanTargetType;
+    targetValue: string;
+    durationMode: SecurityBanDuration;
+    reason: string;
+  }) => {
+    if (!isAdmin || !user) return;
+    const normalized = normalizeBanTarget(input.targetType, input.targetValue);
+    if (normalized.length < 2) {
+      throw new Error('Unesi ispravnu vrednost cilja (najmanje 2 znaka).');
+    }
+    if (
+      input.targetType === 'email' &&
+      normalized.toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase()
+    ) {
+      throw new Error('Glavni admin nalog ne može biti banovan.');
+    }
+    const targetHash = await buildBanLockDocId(input.targetType, normalized);
+    const banId = makeSafeId('ban');
+    const expiresAtIso =
+      input.durationMode === '7d'
+        ? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+        : undefined;
+
+    const banPayload: Record<string, unknown> = {
+      targetType: input.targetType,
+      targetValue: normalized.slice(0, 160),
+      targetHash,
+      durationMode: input.durationMode,
+      reason: input.reason.trim().slice(0, 240) || 'Kršenje pravila platforme',
+      active: true,
+      createdBy: (user.email || user.uid).slice(0, 128),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (expiresAtIso) {
+      banPayload.expiresAtIso = expiresAtIso;
+    }
+
+    const lockPayload: Record<string, unknown> = {
+      targetType: input.targetType,
+      durationMode: input.durationMode,
+      active: true,
+      updatedAt: serverTimestamp(),
+    };
+    if (expiresAtIso) {
+      lockPayload.expiresAtIso = expiresAtIso;
+    }
+
+    await setDoc(doc(db, 'security_bans', banId), banPayload);
+    await setDoc(doc(db, 'security_ban_locks', targetHash), lockPayload);
+    await appendSecurityAuditLog(
+      input.durationMode === 'permanent' ? 'BAN_PERMANENT' : 'BAN_7D',
+      `${input.targetType}:${normalized}`,
+      input.reason.trim().slice(0, 240)
+    );
+  };
+
+  const handleRevokeSecurityBan = async (ban: SecurityBanRecord) => {
+    if (!isAdmin || !user) return;
+    await updateDoc(doc(db, 'security_bans', ban.id), {
+      active: false,
+      updatedAt: serverTimestamp(),
+    });
+    if (ban.targetHash) {
+      try {
+        await deleteDoc(doc(db, 'security_ban_locks', ban.targetHash));
+      } catch {
+        // Lock may already be removed
+      }
+    }
+    await appendSecurityAuditLog(
+      'BAN_REVOKED',
+      `${ban.targetType}:${ban.targetValue}`,
+      `Ukinuta mera (${ban.durationMode})`
+    );
+  };
+
+  const handleExportDiaryBackup = () => {
+    const payload = {
+      app: 'EuroFishHub',
+      exportedAtIso: new Date().toISOString(),
+      accountEmail: user?.email || null,
+      catches: displayedCatches,
+      sessions: displayedSessions,
+      gear: displayedGear,
+      expenses: displayedExpenses,
+      spots: displayedSpots,
+      feedings: displayedFeedings,
+      checklist: displayedChecklist,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `eurofishhub-bekap-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportDiaryBackup = async (file: File): Promise<string> => {
+    const rawText = await file.text();
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = JSON.parse(rawText) as Record<string, unknown>;
+    } catch {
+      throw new Error('Neispravan JSON fajl za uvoz bekapa.');
+    }
+    const catchesArr = Array.isArray(parsed.catches) ? (parsed.catches as CatchEntry[]) : [];
+    const sessionsArr = Array.isArray(parsed.sessions) ? (parsed.sessions as FishingSession[]) : [];
+    const gearArr = Array.isArray(parsed.gear) ? (parsed.gear as GearItem[]) : [];
+    const expensesArr = Array.isArray(parsed.expenses) ? (parsed.expenses as ExpenseItem[]) : [];
+    const spotsArr = Array.isArray(parsed.spots) ? (parsed.spots as FishingSpot[]) : [];
+    const feedingsArr = Array.isArray(parsed.feedings) ? (parsed.feedings as FeedingLog[]) : [];
+    const checklistArr = Array.isArray(parsed.checklist) ? (parsed.checklist as ChecklistItem[]) : [];
+
+    const totalItems =
+      catchesArr.length +
+      sessionsArr.length +
+      gearArr.length +
+      expensesArr.length +
+      spotsArr.length +
+      feedingsArr.length +
+      checklistArr.length;
+    if (totalItems === 0) {
+      throw new Error('Bekap fajl ne sadrži prepoznatljive stavke dnevnika.');
+    }
+
+    const mergeById = <T extends { id: string }>(prev: T[], incoming: T[]): T[] => {
+      const map = new Map<string, T>();
+      for (const item of prev) map.set(item.id, item);
+      for (const item of incoming) {
+        if (item && typeof item.id === 'string' && item.id.trim()) {
+          map.set(item.id, item);
+        }
+      }
+      return Array.from(map.values());
+    };
+
+    if (user && isOnline) {
+      let synced = 0;
+      const safeId = (raw: string, prefix: string) =>
+        /^[a-zA-Z0-9_-]{1,128}$/.test(raw) ? raw : makeSafeId(prefix);
+      for (const c of catchesArr.slice(0, 120)) {
+        if (!c?.species || !c?.caughtAt) continue;
+        const id = safeId(c.id || '', 'catch');
+        const payload: Record<string, unknown> = {
+          ownerId: user.uid,
+          species: String(c.species).slice(0, 80),
+          weightKg: Math.min(500, Math.max(0.05, Number(c.weightKg) || 1)),
+          lengthCm: Math.min(500, Math.max(1, Number(c.lengthCm) || 30)),
+          caughtAt: String(c.caughtAt).slice(0, 40),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        };
+        if (c.locationName) payload.locationName = String(c.locationName).slice(0, 120);
+        if (c.baitUsed) payload.baitUsed = String(c.baitUsed).slice(0, 100);
+        if (c.feedingUsed) payload.feedingUsed = String(c.feedingUsed).slice(0, 140);
+        if (c.notes) payload.notes = String(c.notes).slice(0, 500);
+        if (typeof c.released === 'boolean') payload.released = c.released;
+        if (typeof c.hideExactGps === 'boolean') payload.hideExactGps = c.hideExactGps;
+        try {
+          await setDoc(doc(db, 'users', user.uid, 'catches', id), payload, { merge: false });
+          synced += 1;
+        } catch {
+          // skip invalid entry
+        }
+      }
+      for (const s of sessionsArr.slice(0, 80)) {
+        if (!s?.title || !s?.river || !s?.startedAt) continue;
+        const id = safeId(s.id || '', 'ses');
+        try {
+          await setDoc(doc(db, 'users', user.uid, 'sessions', id), {
+            ownerId: user.uid,
+            title: String(s.title).slice(0, 120),
+            river: String(s.river).slice(0, 80),
+            startedAt: String(s.startedAt).slice(0, 40),
+            durationHours: Math.min(720, Math.max(0, Number(s.durationHours) || 2)),
+            catchesCount: Math.min(5000, Math.max(0, Number(s.catchesCount) || 0)),
+            totalWeightKg: Math.min(5000, Math.max(0, Number(s.totalWeightKg) || 0)),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          synced += 1;
+        } catch {
+          // skip
+        }
+      }
+      for (const e of expensesArr.slice(0, 100)) {
+        if (!e?.title || !e?.spentAt) continue;
+        const id = safeId(e.id || '', 'exp');
+        try {
+          await setDoc(doc(db, 'users', user.uid, 'expenses', id), {
+            ownerId: user.uid,
+            title: String(e.title).slice(0, 120),
+            category: e.category || 'Gorivo / Ostalo',
+            amountRsd: Math.min(10000000, Math.max(0, Number(e.amountRsd) || 0)),
+            spentAt: String(e.spentAt).slice(0, 40),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          synced += 1;
+        } catch {
+          // skip
+        }
+      }
+      return `Uvezeno i sinhronizovano ${synced} stavki bekapa u tvoj nalog.`;
+    }
+
+    if (catchesArr.length > 0) setLocalCatches((prev) => mergeById(prev, catchesArr));
+    if (sessionsArr.length > 0) setLocalSessions((prev) => mergeById(prev, sessionsArr));
+    if (gearArr.length > 0) setLocalGear((prev) => mergeById(prev, gearArr));
+    if (expensesArr.length > 0) setLocalExpenses((prev) => mergeById(prev, expensesArr));
+    if (spotsArr.length > 0) setLocalSpots((prev) => mergeById(prev, spotsArr));
+    if (feedingsArr.length > 0) setLocalFeedings((prev) => mergeById(prev, feedingsArr));
+    if (checklistArr.length > 0) setLocalChecklist((prev) => mergeById(prev, checklistArr));
+    return `Uvezeno ${totalItems} stavki iz JSON bekapa na ovaj uređaj.`;
+  };
+
+  const handleDeleteAccountGdpr = async (): Promise<{ ok: boolean; error?: string }> => {
+    if (!user) {
+      return { ok: false, error: 'Nisi prijavljen na nalog.' };
+    }
+    const uid = user.uid;
+    try {
+      const subcollections = [
+        'catches',
+        'sessions',
+        'gear',
+        'expenses',
+        'spots',
+        'feedings',
+        'checklist',
+        'licenses',
+        'memberships',
+      ];
+      for (const sub of subcollections) {
+        const snap = await getDocs(collection(db, 'users', uid, sub));
+        if (!snap.empty) {
+          const batch = writeBatch(db);
+          snap.docs.forEach((d) => batch.delete(d.ref));
+          await batch.commit();
+        }
+      }
+      await deleteDoc(doc(db, 'users', uid)).catch(() => undefined);
+
+      // Clear local diary keys for this device
+      [
+        LOCAL_CATCHES_KEY,
+        LOCAL_LICENSES_KEY,
+        LOCAL_SPOTS_KEY,
+        LOCAL_FEEDINGS_KEY,
+        LOCAL_GEAR_KEY,
+        LOCAL_SESSIONS_KEY,
+        LOCAL_CHECKLIST_KEY,
+        LOCAL_EXPENSES_KEY,
+      ].forEach((k) => {
+        try {
+          localStorage.removeItem(k);
+        } catch {
+          // ignore storage errors
+        }
+      });
+
+      await deleteUser(user);
+      setIsSafetyModalOpen(false);
+      setAuthNotice('Tvoj nalog i lični podaci su trajno obrisani u skladu sa ZZPL / GDPR.');
+      return { ok: true };
+    } catch (err: unknown) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      if (code === 'auth/requires-recent-login') {
+        return {
+          ok: false,
+          error:
+            'Radi tvoje bezbednosti potrebna je sveža prijava. Odjavi se, prijavi ponovo, pa ponovi brisanje naloga.',
+        };
+      }
+      return {
+        ok: false,
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Brisanje naloga nije uspelo. Pokušaj ponovo nakon ponovne prijave.',
+      };
     }
   };
 
@@ -9110,6 +13931,50 @@ export default function App() {
     photoDataUrl?: string;
     isAnonymous: boolean;
   }) => {
+    if (isPresentationMode) {
+      const id = makeSafeId('pr');
+      const nowIso = new Date().toISOString();
+      const demoReport: PoachingReport = {
+        id,
+        reporterId: 'local',
+        reporterName: 'Demo tester',
+        isAnonymous: payload.isAnonymous,
+        incidentType: payload.incidentType,
+        river: payload.river.slice(0, 80),
+        sector: payload.sector?.slice(0, 100),
+        lat: payload.lat,
+        lng: payload.lng,
+        description: payload.description.slice(0, 600),
+        photoDataUrl: payload.photoDataUrl,
+        status: 'open',
+        createdAtIso: nowIso,
+      };
+      const nextPin: PublicPoachingPin | null =
+        typeof payload.lat === 'number' && typeof payload.lng === 'number'
+          ? {
+              id,
+              incidentType: payload.incidentType,
+              river: payload.river.slice(0, 80),
+              lat: payload.lat,
+              lng: payload.lng,
+              summary: (payload.sector
+                ? `${payload.sector}: ${payload.description}`
+                : payload.description
+              )
+                .trim()
+                .slice(0, 220),
+              status: 'open',
+              isActive: true,
+              createdAtIso: nowIso,
+            }
+          : null;
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        poachingReports: [demoReport, ...prev.poachingReports],
+        poachingPins: nextPin ? [nextPin, ...prev.poachingPins] : prev.poachingPins,
+      }));
+      return;
+    }
     if (!user) return;
     const id = makeSafeId('pr');
     const docPayload: Record<string, unknown> = {
@@ -9164,6 +14029,18 @@ export default function App() {
   };
 
   const handleMarkPoachingReviewed = async (reportId: string) => {
+    if (isPresentationMode) {
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        poachingReports: prev.poachingReports.map((r) =>
+          r.id === reportId ? { ...r, status: 'reviewed' } : r
+        ),
+        poachingPins: prev.poachingPins.map((p) =>
+          p.id === reportId ? { ...p, status: 'reviewed' } : p
+        ),
+      }));
+      return;
+    }
     if (!user) return;
     try {
       await updateDoc(doc(db, 'poaching_reports', reportId), {
@@ -9181,6 +14058,14 @@ export default function App() {
   };
 
   const handleDeletePoachingReport = async (reportId: string) => {
+    if (isPresentationMode) {
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        poachingReports: prev.poachingReports.filter((r) => r.id !== reportId),
+        poachingPins: prev.poachingPins.filter((p) => p.id !== reportId),
+      }));
+      return;
+    }
     if (!user) return;
     try {
       await deleteDoc(doc(db, 'poaching_reports', reportId));
@@ -9190,9 +14075,9 @@ export default function App() {
     }
   };
 
-  // Super Admin Moderation & Partner Banner Handlers
+  // Admin & Country Moderator Moderation Handlers
   const handleModerateAssociation = async (assocId: string, status: ApprovalStatus) => {
-    if (!isAdmin) return;
+    if (!canModeratePanel) return;
     try {
       await updateDoc(doc(db, 'associations', assocId), {
         approvalStatus: status,
@@ -9204,7 +14089,7 @@ export default function App() {
   };
 
   const handleDeleteAssociation = async (assocId: string) => {
-    if (!isAdmin || !user) return;
+    if (!canModeratePanel || !user) return;
     try {
       await Promise.allSettled([
         deleteDoc(doc(db, 'associations', assocId, 'feed', 'latest')),
@@ -9224,7 +14109,7 @@ export default function App() {
     status: ApprovalStatus,
     durationDays: number = 0
   ) => {
-    if (!isAdmin) return;
+    if (!canModeratePanel) return;
     const payload: Record<string, unknown> = {
       adApprovalStatus: status,
       updatedAt: serverTimestamp(),
@@ -9252,11 +14137,11 @@ export default function App() {
       adminCloudShops.some((s) => s.id === shop.id);
     if (user && isCloud && shop.ownerId !== 'local') {
       const canWritePublic = Boolean(
-        user.emailVerified || user.providerData.some((p) => p.providerId === 'facebook.com')
+        isAdmin || user.emailVerified
       );
       if (!canWritePublic) {
         throw new Error(
-          'Potvrdi email adresu ili se prijavi putem Google/Facebook naloga da bi poslao zahtev za VIP baner.'
+          'Potvrdi email adresu ili se prijavi putem Google (Gmail) naloga da bi poslao zahtev za VIP baner.'
         );
       }
       try {
@@ -9279,7 +14164,7 @@ export default function App() {
     active: boolean,
     durationDays: number = 30
   ) => {
-    if (!isAdmin) return;
+    if (!canModeratePanel) return;
     const targetShop = adminCloudShops.find((s) => s.id === shopId);
     if (active && targetShop) {
       const targetCountry = (targetShop.countryCode || 'RS').toUpperCase();
@@ -9373,6 +14258,1837 @@ export default function App() {
     }
   };
 
+  const generateStaffInviteCode = (role: StaffInviteRole): string => {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const bytes = new Uint8Array(8);
+    if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+      crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < bytes.length; i++) {
+        bytes[i] = Math.floor(Math.random() * 256);
+      }
+    }
+    let partA = '';
+    let partB = '';
+    for (let i = 0; i < 4; i++) partA += alphabet[bytes[i] % alphabet.length];
+    for (let i = 4; i < 8; i++) partB += alphabet[bytes[i] % alphabet.length];
+    const prefix = role === 'admin' ? 'EFH-ADM' : 'EFH-MOD';
+    return `${prefix}-${partA}-${partB}`;
+  };
+
+  const handleGenerateStaffInvite = async (input: {
+    email: string;
+    role: StaffInviteRole;
+    countries: string[];
+    note?: string;
+  }): Promise<StaffInviteEntry> => {
+    if (!isPrimaryAdmin || !user?.email) {
+      throw new Error('Samo glavni administrator može da generiše pristupne kodove.');
+    }
+    const cleanEmail = input.email.trim().toLowerCase();
+    if (!/^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$/.test(cleanEmail)) {
+      throw new Error('Neispravna email adresa.');
+    }
+    const cleanCountries =
+      input.role === 'moderator'
+        ? Array.from(
+            new Set(
+              input.countries
+                .map((c) => c.trim().toUpperCase())
+                .filter((c) => c.length >= 2 && c.length <= 8)
+            )
+          ).slice(0, 45)
+        : [];
+    if (input.role === 'moderator' && cleanCountries.length === 0) {
+      throw new Error('Izaberite bar jednu državu za moderatora.');
+    }
+    const code = generateStaffInviteCode(input.role);
+    const grantedBy = user.email.trim().toLowerCase();
+    const payload: Record<string, unknown> = {
+      code,
+      email: cleanEmail,
+      role: input.role,
+      countries: cleanCountries,
+      status: 'pending',
+      grantedBy,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (input.note?.trim()) {
+      payload.note = input.note.trim().slice(0, 120);
+    }
+    try {
+      await setDoc(doc(db, 'staff_invites', code), payload);
+      return {
+        code,
+        email: cleanEmail,
+        role: input.role,
+        countries: cleanCountries,
+        status: 'pending',
+        grantedBy,
+        note: input.note?.trim() || undefined,
+        createdAtIso: new Date().toISOString(),
+      };
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `staff_invites/${code}`);
+      throw error;
+    }
+  };
+
+  const handleRevokeStaffInvite = async (code: string) => {
+    if (!isPrimaryAdmin) return;
+    const cleanCode = code.trim().toUpperCase();
+    try {
+      await deleteDoc(doc(db, 'staff_invites', cleanCode));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `staff_invites/${cleanCode}`);
+    }
+  };
+
+  const handleRemoveCountryModerator = async (email: string) => {
+    if (!isPrimaryAdmin) return;
+    const emailId = email.trim().toLowerCase();
+    try {
+      await deleteDoc(doc(db, 'moderator_roles', emailId));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `moderator_roles/${emailId}`);
+    }
+  };
+
+  const makeSingleUseCodeToken = (prefix: string): string => {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const bytes = new Uint8Array(8);
+    if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+      crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < bytes.length; i += 1) {
+        bytes[i] = Math.floor(Math.random() * 256);
+      }
+    }
+    const partA = Array.from(bytes.slice(0, 4))
+      .map((b) => alphabet[b % alphabet.length])
+      .join('');
+    const partB = Array.from(bytes.slice(4, 8))
+      .map((b) => alphabet[b % alphabet.length])
+      .join('');
+    return `EFH-${prefix}-${partA}-${partB}`;
+  };
+
+  const ORG_KIND_LOCK_LABELS: Record<AccessCodeKind, string> = {
+    org_association: 'Lokalno udruženje',
+    org_federation: 'Nacionalni savez / Asocijacija',
+    org_commercial: 'Komercijalni revir / Organizator',
+    org_warden: 'Ribočuvarska služba',
+    sponsor_ad: 'Sponzor / Prodavnica',
+    premium_user: 'Pojedinačni član (Premijum)',
+  };
+
+  const validateOrgRegistrationCode = async (
+    rawCode: string,
+    expectedKind: 'org_association' | 'org_federation' | 'org_commercial' | 'org_warden'
+  ): Promise<string> => {
+    const cleanCode = rawCode.trim().toUpperCase();
+    if (cleanCode.length < 6) {
+      throw new Error('Unesite ispravan registracioni kod.');
+    }
+    const codeSnap = await getDoc(doc(db, 'access_codes', cleanCode));
+    if (!codeSnap.exists()) {
+      throw new Error('Registracioni kod nije pronađen. Proverite kod ili kontaktirajte admina.');
+    }
+    const data = codeSnap.data();
+    if (data.status !== 'active') {
+      throw new Error('Ovaj registracioni kod je već iskorišćen ili poništen.');
+    }
+    if (data.kind !== expectedKind) {
+      const actualLabel =
+        ORG_KIND_LOCK_LABELS[data.kind as AccessCodeKind] || String(data.kind || 'drugi tip');
+      throw new Error(
+        `Ovaj kod važi isključivo za „${actualLabel}“ i ne može se koristiti za „${ORG_KIND_LOCK_LABELS[expectedKind]}“.`
+      );
+    }
+    return cleanCode;
+  };
+
+  const getPrefixForAccessCodeKind = (kind: AccessCodeKind): string => {
+    switch (kind) {
+      case 'org_association':
+        return 'UDR';
+      case 'org_federation':
+        return 'SAV';
+      case 'org_commercial':
+        return 'KOM';
+      case 'org_warden':
+        return 'CUV';
+      case 'sponsor_ad':
+        return 'SPON';
+      default:
+        return 'PREM';
+    }
+  };
+
+  const handleGenerateAccessCodes = async (payload: {
+    kind: AccessCodeKind;
+    durationDays: AccessCodeDurationDays;
+    sponsorTier?: SponsorCodeTier;
+    quantity: number;
+    label?: string;
+    permanent?: boolean;
+    maxUses?: number;
+  }): Promise<string[]> => {
+    if (!isAdmin || !user) return [];
+    const qty = Math.max(1, Math.min(50, Math.round(payload.quantity)));
+    const maxUses = Math.max(1, Math.min(1000, Math.round(payload.maxUses || 1)));
+    const isPermanent = Boolean(payload.permanent || payload.durationDays >= 36500);
+    const prefix = isPermanent ? 'VIP' : getPrefixForAccessCodeKind(payload.kind);
+    const batch = writeBatch(db);
+    const createdCodes: string[] = [];
+    const issuedByEmail = (user.email || SUPER_ADMIN_EMAIL).trim().toLowerCase().slice(0, 128);
+    for (let i = 0; i < qty; i += 1) {
+      const code = makeSingleUseCodeToken(prefix);
+      createdCodes.push(code);
+      const docPayload: Record<string, unknown> = {
+        code,
+        kind: payload.kind,
+        durationDays: isPermanent ? 36500 : payload.durationDays,
+        permanent: isPermanent,
+        maxUses,
+        useCount: 0,
+        usedByUids: [],
+        status: 'active',
+        issuedByEmail,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (payload.kind === 'sponsor_ad') {
+        docPayload.sponsorTier =
+          payload.sponsorTier === 'vip'
+            ? 'vip'
+            : payload.sponsorTier === 'shop'
+              ? 'shop'
+              : 'standard';
+      }
+      if (payload.label?.trim()) {
+        docPayload.label = payload.label.trim().slice(0, 140);
+      }
+      batch.set(doc(db, 'access_codes', code), docPayload);
+    }
+    await batch.commit();
+    return createdCodes;
+  };
+
+  // Self-service single-use member code generation by approved organizations (no admin wait, full admin visibility)
+  const handleSelfGenerateOrgCodes = async (payload: {
+    orgKind: OrgChatEntityKind;
+    orgId: string;
+    orgName: string;
+    quantity: number;
+    durationDays: AccessCodeDurationDays;
+    note?: string;
+  }): Promise<string[]> => {
+    const qty = Math.max(1, Math.min(50, Math.round(payload.quantity)));
+    if (isPresentationMode) {
+      const nowIso = new Date().toISOString();
+      const created: AccessCodeRecord[] = [];
+      for (let i = 0; i < qty; i += 1) {
+        const code = makeSingleUseCodeToken('ORG');
+        created.push({
+          id: code,
+          code,
+          kind: 'premium_user',
+          durationDays: payload.durationDays,
+          status: 'active',
+          label: payload.note?.trim().slice(0, 140) || undefined,
+          orgKind: payload.orgKind,
+          orgId: payload.orgId,
+          orgName: payload.orgName,
+          orgOwnerId: effectiveUid || 'local',
+          issuedByEmail: activeDemoPersona.email,
+          createdAtIso: nowIso,
+        });
+      }
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        orgAccessCodes: [...created, ...prev.orgAccessCodes],
+      }));
+      return created.map((c) => c.code);
+    }
+    if (!user) throw new Error('Prijavite se da biste generisali kodove za članove.');
+    const batch = writeBatch(db);
+    const createdCodes: string[] = [];
+    const issuedByEmail = (user.email || 'org@eurofishhub.local').trim().toLowerCase().slice(0, 128);
+    for (let i = 0; i < qty; i += 1) {
+      const code = makeSingleUseCodeToken('ORG');
+      createdCodes.push(code);
+      const docPayload: Record<string, unknown> = {
+        code,
+        kind: 'premium_user',
+        durationDays: payload.durationDays,
+        status: 'active',
+        orgKind: payload.orgKind,
+        orgId: payload.orgId.slice(0, 128),
+        orgName: payload.orgName.trim().slice(0, 120),
+        orgOwnerId: user.uid,
+        issuedByEmail,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (payload.note?.trim()) {
+        docPayload.label = payload.note.trim().slice(0, 140);
+      }
+      batch.set(doc(db, 'access_codes', code), docPayload);
+    }
+    await batch.commit();
+    return createdCodes;
+  };
+
+  // Unified code contact requests (organizations, sponsors, unaffiliated anglers/guests -> admin inbox)
+  const handleSubmitCodeContactRequest = async (payload: {
+    requesterName: string;
+    requesterEmail: string;
+    requesterPhone?: string;
+    organizationName?: string;
+    requestKind: CodeContactRequestKind;
+    message?: string;
+  }): Promise<void> => {
+    const reqId = makeSafeId('codereq');
+    if (isPresentationMode) {
+      const demoReq: CodeContactRequestRecord = {
+        id: reqId,
+        requesterUid: effectiveUid || 'local',
+        requesterName: payload.requesterName.trim().slice(0, 80),
+        requesterEmail: payload.requesterEmail.trim().slice(0, 120),
+        requesterPhone: payload.requesterPhone?.trim().slice(0, 40) || undefined,
+        organizationName: payload.organizationName?.trim().slice(0, 120) || undefined,
+        requestKind: payload.requestKind,
+        message: payload.message?.trim().slice(0, 400) || undefined,
+        status: 'pending',
+        createdAtIso: new Date().toISOString(),
+      };
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        codeContactRequests: [demoReq, ...prev.codeContactRequests],
+      }));
+      return;
+    }
+    if (!user) {
+      // Unauthenticated guest: fall back to direct admin email prefill cleanly
+      const subject = `EuroFishHub zahtev za kod (${payload.requestKind})`;
+      const body = [
+        `Ime: ${payload.requesterName}`,
+        `Email: ${payload.requesterEmail}`,
+        payload.requesterPhone ? `Telefon: ${payload.requesterPhone}` : '',
+        payload.organizationName ? `Organizacija/Firma: ${payload.organizationName}` : '',
+        `Tip koda: ${payload.requestKind}`,
+        payload.message ? `Poruka: ${payload.message}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+      window.location.href = `mailto:${SUPER_ADMIN_EMAIL}?subject=${encodeURIComponent(
+        subject
+      )}&body=${encodeURIComponent(body)}`;
+      return;
+    }
+    const docPayload: Record<string, unknown> = {
+      requesterUid: user.uid,
+      requesterName: payload.requesterName.trim().slice(0, 80),
+      requesterEmail: payload.requesterEmail.trim().toLowerCase().slice(0, 120),
+      requestKind: payload.requestKind,
+      status: 'pending',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (payload.requesterPhone?.trim()) {
+      docPayload.requesterPhone = payload.requesterPhone.trim().slice(0, 40);
+    }
+    if (payload.organizationName?.trim()) {
+      docPayload.organizationName = payload.organizationName.trim().slice(0, 120);
+    }
+    if (payload.message?.trim()) {
+      docPayload.message = payload.message.trim().slice(0, 400);
+    }
+    await setDoc(doc(db, 'code_contact_requests', reqId), docPayload);
+  };
+
+  const handleApproveCodeContactRequest = async (
+    req: CodeContactRequestRecord,
+    durationDays: AccessCodeDurationDays = 365
+  ): Promise<string> => {
+    if (!isAdmin || !user) return '';
+    let kind: AccessCodeKind = 'premium_user';
+    let sponsorTier: SponsorCodeTier | undefined;
+    switch (req.requestKind) {
+      case 'org_association':
+        kind = 'org_association';
+        break;
+      case 'org_federation':
+        kind = 'org_federation';
+        break;
+      case 'org_commercial':
+        kind = 'org_commercial';
+        break;
+      case 'org_warden':
+        kind = 'org_warden';
+        break;
+      case 'sponsor_shop':
+        kind = 'sponsor_ad';
+        sponsorTier = 'shop';
+        break;
+      case 'sponsor_standard':
+        kind = 'sponsor_ad';
+        sponsorTier = 'standard';
+        break;
+      case 'sponsor_vip':
+        kind = 'sponsor_ad';
+        sponsorTier = 'vip';
+        break;
+      default:
+        kind = 'premium_user';
+        break;
+    }
+    const prefix = getPrefixForAccessCodeKind(kind);
+    const code = makeSingleUseCodeToken(prefix);
+    const issuedByEmail = (user.email || SUPER_ADMIN_EMAIL).trim().toLowerCase().slice(0, 128);
+    const batch = writeBatch(db);
+    const codePayload: Record<string, unknown> = {
+      code,
+      kind,
+      durationDays,
+      status: 'active',
+      label: (req.organizationName || req.requesterName).slice(0, 140),
+      issuedByEmail,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (sponsorTier) codePayload.sponsorTier = sponsorTier;
+    batch.set(doc(db, 'access_codes', code), codePayload);
+    batch.update(doc(db, 'code_contact_requests', req.id), {
+      status: 'approved',
+      generatedCode: code,
+      reviewedBy: issuedByEmail,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+    return code;
+  };
+
+  const handleRejectCodeContactRequest = async (reqId: string): Promise<void> => {
+    if (!isAdmin || !user) return;
+    await updateDoc(doc(db, 'code_contact_requests', reqId), {
+      status: 'rejected',
+      reviewedBy: (user.email || SUPER_ADMIN_EMAIL).trim().toLowerCase().slice(0, 128),
+      updatedAt: serverTimestamp(),
+    });
+  };
+
+  // Organization Friendships & Dual Shared Chat Rooms (Privatna soba rukovodstva + Javna soba svih članova)
+  const handleSendOrgFriendshipRequest = async (payload: {
+    fromOrg: AllianceOrgSummary;
+    toOrg: AllianceOrgSummary;
+  }): Promise<void> => {
+    const fId = makeSafeId('orgfr');
+    const nowIso = new Date().toISOString();
+    if (isPresentationMode) {
+      const next: OrgFriendshipRecord = {
+        id: fId,
+        fromOrgKind: payload.fromOrg.kind,
+        fromOrgId: payload.fromOrg.id,
+        fromOrgName: payload.fromOrg.name,
+        fromOwnerId: payload.fromOrg.ownerId,
+        fromDelegateUids: payload.fromOrg.delegateUids,
+        toOrgKind: payload.toOrg.kind,
+        toOrgId: payload.toOrg.id,
+        toOrgName: payload.toOrg.name,
+        toOwnerId: payload.toOrg.ownerId,
+        toDelegateUids: payload.toOrg.delegateUids,
+        status: 'pending',
+        createdAtIso: nowIso,
+        updatedAtIso: nowIso,
+      };
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        orgFriendships: [next, ...prev.orgFriendships],
+      }));
+      return;
+    }
+    if (!user) throw new Error('Prijavite se da biste poslali zahtev za prijateljstvo.');
+    await setDoc(doc(db, 'org_friendships', fId), {
+      fromOrgKind: payload.fromOrg.kind,
+      fromOrgId: payload.fromOrg.id.slice(0, 128),
+      fromOrgName: payload.fromOrg.name.slice(0, 120),
+      fromOwnerId: payload.fromOrg.ownerId.slice(0, 128),
+      fromDelegateUids: payload.fromOrg.delegateUids.slice(0, 20),
+      toOrgKind: payload.toOrg.kind,
+      toOrgId: payload.toOrg.id.slice(0, 128),
+      toOrgName: payload.toOrg.name.slice(0, 120),
+      toOwnerId: payload.toOrg.ownerId.slice(0, 128),
+      toDelegateUids: payload.toOrg.delegateUids.slice(0, 20),
+      status: 'pending',
+      createdByUid: user.uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  };
+
+  const handleRespondOrgFriendship = async (
+    friendshipId: string,
+    status: 'accepted' | 'rejected'
+  ): Promise<void> => {
+    if (isPresentationMode) {
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        orgFriendships: prev.orgFriendships.map((f) =>
+          f.id === friendshipId ? { ...f, status, updatedAtIso: new Date().toISOString() } : f
+        ),
+      }));
+      return;
+    }
+    if (!user) return;
+    await updateDoc(doc(db, 'org_friendships', friendshipId), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  };
+
+  const handleRemoveOrgFriendship = async (friendshipId: string): Promise<void> => {
+    if (isPresentationMode) {
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        orgFriendships: prev.orgFriendships.filter((f) => f.id !== friendshipId),
+      }));
+      return;
+    }
+    if (!user) return;
+    await deleteDoc(doc(db, 'org_friendships', friendshipId));
+  };
+
+  const handleSendOrgAllianceMessage = async (payload: {
+    friendshipId: string;
+    roomType: 'leadership' | 'public';
+    senderOrgId: string;
+    senderOrgName: string;
+    senderRole: 'president' | 'deputy' | 'member' | 'admin';
+    text: string;
+  }): Promise<void> => {
+    const cleanText = payload.text.trim().slice(0, 600);
+    if (!cleanText) return;
+    const msgId = makeSafeId('amsg');
+    const nowIso = new Date().toISOString();
+    if (isPresentationMode) {
+      const msg: OrgAllianceMessage = {
+        id: msgId,
+        friendshipId: payload.friendshipId,
+        roomType: payload.roomType,
+        senderId: effectiveUid || 'local',
+        senderName: effectiveDisplayName,
+        senderOrgId: payload.senderOrgId,
+        senderOrgName: payload.senderOrgName,
+        senderRole: payload.senderRole,
+        text: cleanText,
+        createdAtIso: nowIso,
+      };
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        orgAllianceMessages: {
+          ...prev.orgAllianceMessages,
+          [payload.friendshipId]: [...(prev.orgAllianceMessages[payload.friendshipId] || []), msg],
+        },
+      }));
+      return;
+    }
+    if (!user) throw new Error('Prijavite se da biste pisali u sobi.');
+    await setDoc(doc(db, 'org_friendships', payload.friendshipId, 'messages', msgId), {
+      friendshipId: payload.friendshipId,
+      roomType: payload.roomType,
+      senderUid: user.uid,
+      senderName: (user.displayName || user.email?.split('@')[0] || 'Član').slice(0, 80),
+      senderOrgId: payload.senderOrgId.slice(0, 128),
+      senderOrgName: payload.senderOrgName.slice(0, 120),
+      senderRole: payload.senderRole,
+      text: cleanText,
+      createdAt: serverTimestamp(),
+    });
+  };
+
+  const handleSubmitOrgCodeRequest = async (payload: {
+    orgKind: OrgChatEntityKind;
+    orgId: string;
+    orgName: string;
+    quantity: number;
+    durationDays: AccessCodeDurationDays;
+    note?: string;
+  }): Promise<void> => {
+    if (!user) throw new Error('Prijavite se da biste poslali zahtev.');
+    const qty = Math.max(1, Math.min(100, Math.round(payload.quantity)));
+    const reqId = makeSafeId('orgreq');
+    const docPayload: Record<string, unknown> = {
+      orgKind: payload.orgKind,
+      orgId: payload.orgId.slice(0, 128),
+      orgName: payload.orgName.trim().slice(0, 120),
+      ownerId: user.uid,
+      ownerName: (user.displayName || user.email?.split('@')[0] || 'Organizacija').slice(0, 80),
+      quantity: qty,
+      durationDays: payload.durationDays,
+      status: 'pending',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (payload.note?.trim()) {
+      docPayload.note = payload.note.trim().slice(0, 260);
+    }
+    await setDoc(doc(db, 'org_code_requests', reqId), docPayload);
+  };
+
+  const handleApproveOrgCodeRequest = async (req: OrgCodeRequestRecord): Promise<string[]> => {
+    if (!isAdmin || !user) return [];
+    const qty = Math.max(1, Math.min(100, Math.round(req.quantity)));
+    const issuedByEmail = (user.email || SUPER_ADMIN_EMAIL).trim().toLowerCase().slice(0, 128);
+    const batch = writeBatch(db);
+    const createdCodes: string[] = [];
+    batch.update(doc(db, 'org_code_requests', req.id), {
+      status: 'approved',
+      reviewedBy: issuedByEmail,
+      updatedAt: serverTimestamp(),
+    });
+    for (let i = 0; i < qty; i += 1) {
+      const code = makeSingleUseCodeToken('ORG');
+      createdCodes.push(code);
+      const docPayload: Record<string, unknown> = {
+        code,
+        kind: 'premium_user',
+        durationDays: req.durationDays,
+        status: 'active',
+        orgKind: req.orgKind,
+        orgId: req.orgId.slice(0, 128),
+        orgName: req.orgName.slice(0, 120),
+        orgOwnerId: req.ownerId,
+        requestId: req.id,
+        issuedByEmail,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (req.note?.trim()) {
+        docPayload.label = req.note.trim().slice(0, 140);
+      }
+      batch.set(doc(db, 'access_codes', code), docPayload);
+    }
+    await batch.commit();
+    return createdCodes;
+  };
+
+  const handleRejectOrgCodeRequest = async (reqId: string, reason?: string): Promise<void> => {
+    if (!isAdmin || !user) return;
+    const payload: Record<string, unknown> = {
+      status: 'rejected',
+      reviewedBy: (user.email || SUPER_ADMIN_EMAIL).trim().toLowerCase().slice(0, 128),
+      updatedAt: serverTimestamp(),
+    };
+    if (reason?.trim()) payload.reviewNote = reason.trim().slice(0, 260);
+    await updateDoc(doc(db, 'org_code_requests', reqId), payload);
+  };
+
+  const handleRevokeAccessCode = async (codeId: string): Promise<void> => {
+    if (!isAdmin) return;
+    await updateDoc(doc(db, 'access_codes', codeId), {
+      status: 'revoked',
+      updatedAt: serverTimestamp(),
+    });
+  };
+
+  const handleRedeemSponsorCode = useCallback(
+    async (rawCode: string, shopId: string): Promise<string> => {
+      const cleanCode = rawCode.trim().toUpperCase();
+      if (cleanCode.length < 6) {
+        throw new Error('Unesite ispravan sponzorski kod.');
+      }
+      const currentUser = auth.currentUser;
+      if (!currentUser || !currentUser.email) {
+        throw new Error('Prvo se prijavite sa svojim nalogom.');
+      }
+      if (!currentUser.emailVerified) {
+        throw new Error('Potvrdite email adresu (kliknite na link u mejlu) da biste aktivirali sponzorski kod.');
+      }
+      const codeRef = doc(db, 'access_codes', cleanCode);
+      const codeSnap = await getDoc(codeRef);
+      if (!codeSnap.exists()) {
+        throw new Error('Sponzorski kod nije pronađen.');
+      }
+      const codeData = codeSnap.data();
+      if (codeData.kind !== 'sponsor_ad') {
+        throw new Error('Ovaj kod nije sponzorski kod. Unesite ga u prijavi ili kliknite „Aktiviraj kod“ u vrhu.');
+      }
+      if (codeData.status !== 'active') {
+        throw new Error('Ovaj sponzorski kod je već iskorišćen ili poništen.');
+      }
+      const shopRef = doc(db, 'tackle_shops', shopId);
+      const shopSnap = await getDoc(shopRef);
+      if (!shopSnap.exists()) {
+        throw new Error('Sponzorska kartica nije pronađena.');
+      }
+      const shopData = shopSnap.data();
+      if (shopData.ownerId !== currentUser.uid) {
+        throw new Error('Možete aktivirati sponzorski kod samo za svoju firmu.');
+      }
+
+      const durationDays = Number(codeData.durationDays) || 30;
+      const isVip = codeData.sponsorTier === 'vip';
+      const nowMs = Date.now();
+      const existingExpiryTs = (isVip ? shopData.vipBannerExpiresAt : shopData.adExpiresAt) as
+        | Timestamp
+        | undefined;
+      const existingExpiryMs =
+        existingExpiryTs && typeof existingExpiryTs.toMillis === 'function'
+          ? existingExpiryTs.toMillis()
+          : 0;
+      const baseMs = Math.max(nowMs, existingExpiryMs);
+      const nextExpiryMs = baseMs + durationDays * 24 * 60 * 60 * 1000;
+      const nextExpiryTs = Timestamp.fromMillis(nextExpiryMs);
+
+      const batch = writeBatch(db);
+      batch.update(codeRef, {
+        status: 'used',
+        usedByUid: currentUser.uid,
+        usedByEmail: currentUser.email.trim().toLowerCase().slice(0, 128),
+        usedTargetId: shopId,
+        usedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      if (isVip) {
+        batch.update(shopRef, {
+          vipBannerActive: true,
+          vipBannerDurationDays: durationDays,
+          vipBannerExpiresAt: nextExpiryTs,
+          vipBannerRequested: false,
+          adApprovalStatus: 'approved',
+          sponsorCodeUsed: cleanCode,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        batch.update(shopRef, {
+          adApprovalStatus: 'approved',
+          adDurationDays: durationDays,
+          adExpiresAt: nextExpiryTs,
+          sponsorCodeUsed: cleanCode,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+
+      const untilDate = new Date(nextExpiryMs).toLocaleDateString('sr-RS');
+      const successMsg = isVip
+        ? `VIP baner i sponzorstvo za „${String(shopData.name || 'Sponzor')}“ aktivirani su do ${untilDate} (+${durationDays} dana)!`
+        : `Sponzorska kartica „${String(shopData.name || 'Sponzor')}“ aktivirana je i odobrena do ${untilDate} (+${durationDays} dana)!`;
+      setAuthNotice(successMsg);
+      return successMsg;
+    },
+    []
+  );
+
+  const handleRedeemStaffAccessCode = useCallback(
+    async (rawCode: string, expectedEmail?: string): Promise<string> => {
+      const cleanCode = rawCode.trim().toUpperCase();
+      if (cleanCode.length < 6) {
+        throw new Error('Unesite ispravan pristupni kod.');
+      }
+      const currentUser = auth.currentUser;
+      if (!currentUser || !currentUser.email) {
+        throw new Error('Prvo se prijavite sa svojim email nalogom.');
+      }
+      if (!currentUser.emailVerified) {
+        throw new Error(
+          'Potvrdite email adresu (otvorite mejl i kliknite na link za potvrdu) da biste aktivirali pristupni kod.'
+        );
+      }
+      const emailLower = currentUser.email.trim().toLowerCase();
+      if (expectedEmail && expectedEmail.trim().toLowerCase() !== emailLower) {
+        throw new Error('Prijavljeni email se ne poklapa sa emailom za pristupni kod.');
+      }
+
+      // 1. Check Admin / Moderator staff invites first
+      const inviteRef = doc(db, 'staff_invites', cleanCode);
+      const inviteSnap = await getDoc(inviteRef);
+      if (inviteSnap.exists()) {
+        const data = inviteSnap.data();
+        if (data.status !== 'pending') {
+          throw new Error('Ovaj pristupni kod je već iskorišćen ili poništen.');
+        }
+        if (String(data.email || '').trim().toLowerCase() !== emailLower) {
+          throw new Error('Ovaj pristupni kod je izdat za drugu email adresu.');
+        }
+        const role: StaffInviteRole = data.role === 'admin' ? 'admin' : 'moderator';
+        const countries: string[] = Array.isArray(data.countries)
+          ? data.countries.map((c: unknown) => String(c).toUpperCase())
+          : [];
+        const grantedBy = String(data.grantedBy || SUPER_ADMIN_EMAIL).trim().toLowerCase();
+
+        const batch = writeBatch(db);
+        if (role === 'admin') {
+          const rolePayload: Record<string, unknown> = {
+            email: emailLower,
+            grantedBy,
+            inviteCode: cleanCode,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          };
+          if (data.note) rolePayload.note = String(data.note).slice(0, 120);
+          batch.set(doc(db, 'admin_roles', emailLower), rolePayload);
+        } else {
+          const modPayload: Record<string, unknown> = {
+            email: emailLower,
+            countries,
+            grantedBy,
+            inviteCode: cleanCode,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          };
+          if (data.note) modPayload.note = String(data.note).slice(0, 120);
+          batch.set(doc(db, 'moderator_roles', emailLower), modPayload);
+        }
+        batch.update(inviteRef, {
+          status: 'used',
+          usedByUid: currentUser.uid,
+          usedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        await batch.commit();
+
+        try {
+          sessionStorage.removeItem(PENDING_STAFF_CODE_STORAGE_KEY);
+        } catch {
+          // ignore storage errors
+        }
+        const successMsg =
+          role === 'admin'
+            ? 'Pristupni kod je uspešno aktiviran! Dodeljena vam je uloga Administratora.'
+            : `Pristupni kod je uspešno aktiviran! Dodeljena vam je uloga Moderatora za države: ${countries.join(', ')}.`;
+        setAuthNotice(successMsg);
+        setIsAdminModalOpen(true);
+        return successMsg;
+      }
+
+      // 2. Check Unified Single-Use Access Codes (Premium / Org / Sponsor)
+      const codeRef = doc(db, 'access_codes', cleanCode);
+      const codeSnap = await getDoc(codeRef);
+      if (!codeSnap.exists()) {
+        throw new Error('Pristupni kod nije pronađen. Proverite da li ste ga tačno uneli.');
+      }
+      const codeData = codeSnap.data();
+      if (codeData.status !== 'active') {
+        throw new Error('Ovaj pristupni kod je već iskorišćen ili poništen.');
+      }
+
+      if (codeData.kind === 'sponsor_ad') {
+        const myShopsSnap = await getDocs(
+          query(collection(db, 'tackle_shops'), where('ownerId', '==', currentUser.uid))
+        );
+        if (myShopsSnap.empty) {
+          throw new Error(
+            'Ovo je sponzorski kod. Prvo dodajte svoju firmu u sekciji „Sponzori sajta“, a zatim tamo unesite ovaj kod da aktivirate karticu.'
+          );
+        }
+        const msg = await handleRedeemSponsorCode(cleanCode, myShopsSnap.docs[0].id);
+        try {
+          sessionStorage.removeItem(PENDING_STAFF_CODE_STORAGE_KEY);
+        } catch {
+          // ignore
+        }
+        return msg;
+      }
+
+      // Multi-use / Permanent / Single-use Premium & VIP code
+      const existingUsedUids: string[] = Array.isArray(codeData.usedByUids)
+        ? codeData.usedByUids.map((x: unknown) => String(x))
+        : [];
+      const maxUses = Math.max(1, Number(codeData.maxUses) || 1);
+      const prevUseCount = Number(codeData.useCount) || 0;
+      if (existingUsedUids.includes(currentUser.uid)) {
+        throw new Error('Već si iskoristio ovaj promo/VIP kod na svom nalogu.');
+      }
+      if (prevUseCount >= maxUses) {
+        throw new Error('Ovaj kod je dostigao maksimalan broj korišćenja.');
+      }
+
+      const isPermanent = Boolean(codeData.permanent || Number(codeData.durationDays) >= 36500);
+      const durationDays = isPermanent ? 36500 : Number(codeData.durationDays) || 365;
+      const userRef = doc(db, 'users', currentUser.uid);
+      const userSnap = await getDoc(userRef);
+      const existingData = userSnap.exists() ? userSnap.data() : null;
+      const existingTs = existingData?.premiumUntil as Timestamp | undefined;
+      const existingUntilMs =
+        existingTs && typeof existingTs.toMillis === 'function' ? existingTs.toMillis() : 0;
+      const nextUntilMs = isPermanent
+        ? Date.now() + 36500 * 24 * 60 * 60 * 1000
+        : Math.max(Date.now(), existingUntilMs) + durationDays * 24 * 60 * 60 * 1000;
+      const sourceLabel = isPermanent
+        ? 'vip_permanent'
+        : codeData.orgName
+          ? `org:${String(codeData.orgName).slice(0, 60)}`
+          : codeData.label
+            ? `gift:${String(codeData.label).slice(0, 60)}`
+            : 'premium_code';
+
+      const nextUseCount = prevUseCount + 1;
+      const nextStatus = nextUseCount >= maxUses ? 'used' : 'active';
+      const nextUsedByUids = [...existingUsedUids, currentUser.uid];
+
+      const batch = writeBatch(db);
+      batch.update(codeRef, {
+        status: nextStatus,
+        useCount: nextUseCount,
+        usedByUids: nextUsedByUids,
+        usedByUid: currentUser.uid,
+        usedByEmail: emailLower.slice(0, 128),
+        usedTargetId: currentUser.uid,
+        usedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      if (userSnap.exists()) {
+        batch.update(userRef, {
+          premiumUntil: Timestamp.fromMillis(nextUntilMs),
+          premiumPermanent: isPermanent || Boolean(existingData?.premiumPermanent),
+          premiumSource: sourceLabel.slice(0, 80),
+          premiumCodeUsed: cleanCode,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        batch.set(userRef, {
+          ownerId: currentUser.uid,
+          displayName: (currentUser.displayName || emailLower.split('@')[0] || 'Ribolovac').slice(
+            0,
+            80
+          ),
+          email: emailLower.slice(0, 128),
+          accountRole: 'angler',
+          approvalStatus: 'active',
+          premiumUntil: Timestamp.fromMillis(nextUntilMs),
+          premiumPermanent: isPermanent,
+          premiumSource: sourceLabel.slice(0, 80),
+          premiumCodeUsed: cleanCode,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+
+      try {
+        sessionStorage.removeItem(PENDING_STAFF_CODE_STORAGE_KEY);
+      } catch {
+        // ignore storage errors
+      }
+      const untilDate = new Date(nextUntilMs).toLocaleDateString('sr-RS');
+      const successMsg = isPermanent
+        ? 'Trajni VIP Premijum pristup je uspešno aktiviran na tvom nalogu!'
+        : `Premijum pristup je uspešno aktiviran do ${untilDate} (+${durationDays} dana)!`;
+      setAuthNotice(successMsg);
+      return successMsg;
+    },
+    [handleRedeemSponsorCode]
+  );
+
+  // --- Self-Service Organization Join Code (Generate / Reset / Member Join) ---
+  const handleGenerateOrResetOrgJoinCode = async (payload: {
+    orgKind: OrgChatEntityKind;
+    orgId: string;
+    orgName: string;
+  }): Promise<string> => {
+    if (!user) throw new Error('Prijavi se da generišeš kod organizacije.');
+    const newCode = generateFormattedCode('KLUB');
+    const batch = writeBatch(db);
+    // Deactivate any previous active join code for this org
+    orgJoinCodes
+      .filter((c) => c.orgId === payload.orgId && c.isActive)
+      .forEach((old) => {
+        batch.update(doc(db, 'org_join_codes', old.id), {
+          isActive: false,
+          updatedAt: serverTimestamp(),
+        });
+      });
+    batch.set(doc(db, 'org_join_codes', newCode), {
+      code: newCode,
+      orgKind: payload.orgKind,
+      orgId: payload.orgId.slice(0, 128),
+      orgName: payload.orgName.trim().slice(0, 120),
+      ownerId: user.uid,
+      countryCode: myUserProfile?.preferredCountryCode || activeAdCountryCode || 'RS',
+      isActive: true,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+    return newCode;
+  };
+
+  const handleJoinOrgByCode = async (rawCode: string): Promise<string> => {
+    if (!user) throw new Error('Prijavi se da povežeš nalog sa organizacijom.');
+    const clean = rawCode.trim().toUpperCase();
+    if (!clean) throw new Error('Unesi pristupni kod organizacije.');
+    const snap = await getDoc(doc(db, 'org_join_codes', clean));
+    if (!snap.exists()) {
+      throw new Error('Kod organizacije nije pronađen. Proveri da li je tačno unet.');
+    }
+    const data = snap.data();
+    if (!data.isActive) {
+      throw new Error('Ovaj kod organizacije više nije aktivan (resetovan je). Zatraži novi kod od organizacije.');
+    }
+    const userRef = doc(db, 'users', user.uid);
+    const userSnap = await getDoc(userRef);
+    const linkPayload: Record<string, unknown> = {
+      ownerId: user.uid,
+      joinedOrgId: String(data.orgId || ''),
+      joinedOrgKind: String(data.orgKind || 'association'),
+      joinedOrgName: String(data.orgName || '').slice(0, 120),
+      joinedOrgCode: clean,
+      updatedAt: serverTimestamp(),
+    };
+    if (!userSnap.exists()) {
+      linkPayload.createdAt = serverTimestamp();
+    }
+    await setDoc(userRef, linkPayload, { merge: true });
+    const msg = `Uspešno si povezan sa organizacijom: ${String(data.orgName || clean)}!`;
+    setAuthNotice(msg);
+    return msg;
+  };
+
+  // --- Annual Premium Bank/Donation Payment Submissions & Admin/Agent Approval ---
+  const handleSubmitBankPayment = async (payload: {
+    kind: 'premium' | 'donation';
+    amount: number;
+    currency: 'RSD' | 'EUR';
+    referenceCode: string;
+    payerNote?: string;
+    receiptImageDataUrl?: string;
+    aiCheckStatus?: 'unverified' | 'matched' | 'mismatch' | 'unclear';
+    aiCheckSummary?: string;
+  }) => {
+    if (!user) throw new Error('Prijavi se da pošalješ potvrdu uplate.');
+    const id = makeSafeId('pay');
+    const role: UserAccountRole = myUserProfile?.accountRole || 'angler';
+    const canAutoActivateAi =
+      payload.kind === 'premium' &&
+      payload.aiCheckStatus === 'matched' &&
+      Boolean(payload.receiptImageDataUrl && payload.receiptImageDataUrl.length >= 100) &&
+      appSettings.aiAutoApprovePayments !== false;
+
+    const docData: Record<string, unknown> = {
+      ownerId: user.uid,
+      userEmail: (user.email || '').trim().toLowerCase().slice(0, 128),
+      userName: (myUserProfile?.displayName || user.displayName || 'Ribolovac').slice(0, 80),
+      accountRole: role,
+      countryCode: myUserProfile?.preferredCountryCode || activeAdCountryCode || 'RS',
+      kind: payload.kind,
+      method: 'serbia_bank',
+      amount: Math.max(1, Math.round(payload.amount)),
+      currency: payload.currency,
+      referenceCode: payload.referenceCode.trim().slice(0, 40),
+      status: canAutoActivateAi ? 'approved' : 'pending',
+      aiCheckStatus: payload.aiCheckStatus || 'unverified',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (canAutoActivateAi) {
+      docData.reviewedBy = 'ai_agent';
+      docData.reviewedAt = serverTimestamp();
+      docData.reviewNote = 'Automatska AI aktivacija na osnovu potvrđene uplatnice';
+    }
+    if (payload.payerNote?.trim()) docData.payerNote = payload.payerNote.trim().slice(0, 240);
+    if (payload.receiptImageDataUrl && payload.receiptImageDataUrl.length <= 450000) {
+      docData.receiptImageDataUrl = payload.receiptImageDataUrl;
+    }
+    if (payload.aiCheckSummary?.trim()) {
+      docData.aiCheckSummary = payload.aiCheckSummary.trim().slice(0, 300);
+    }
+
+    if (canAutoActivateAi) {
+      const userRef = doc(db, 'users', user.uid);
+      const userSnap = await getDoc(userRef);
+      const existingData = userSnap.exists() ? userSnap.data() : null;
+      const existingTs = existingData?.premiumUntil as Timestamp | undefined;
+      const existingMs = existingTs?.toMillis ? existingTs.toMillis() : 0;
+      const nextMs = Math.max(Date.now(), existingMs) + 365 * 24 * 60 * 60 * 1000;
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'payment_submissions', id), docData);
+      if (userSnap.exists()) {
+        batch.update(userRef, {
+          premiumUntil: Timestamp.fromMillis(nextMs),
+          premiumPermanent: Boolean(existingData?.premiumPermanent),
+          premiumSource: 'ai_receipt_verified',
+          aiReceiptSubId: id,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        batch.set(userRef, {
+          ownerId: user.uid,
+          displayName: String(docData.userName).slice(0, 80),
+          email: String(docData.userEmail).slice(0, 128),
+          accountRole: role,
+          approvalStatus: role === 'angler' ? 'active' : 'pending_approval',
+          premiumUntil: Timestamp.fromMillis(nextMs),
+          premiumPermanent: false,
+          premiumSource: 'ai_receipt_verified',
+          aiReceiptSubId: id,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+      setAuthNotice('AI agent je potvrdio uplatnicu — tvoj godišnji Premium nalog je odmah aktiviran!');
+    } else {
+      await setDoc(doc(db, 'payment_submissions', id), docData);
+    }
+
+    void notifyAdminAboutApplication({
+      applicantName: String(docData.userName),
+      applicantEmail: String(docData.userEmail),
+      role: payload.kind === 'donation' ? 'donacija' : `uplata_${role}`,
+      countryCode: String(docData.countryCode),
+      note: `${payload.amount} ${payload.currency} · Poziv na broj: ${payload.referenceCode}${canAutoActivateAi ? ' (AI odmah aktivirao Premium)' : payload.aiCheckStatus === 'matched' ? ' (AI potvrdio uplatnicu)' : ''}`,
+    });
+  };
+
+  const handleApprovePayment = async (sub: PaymentSubmissionRecord) => {
+    if (!user || !canModeratePanel) return;
+    const reviewer = (user.email || user.uid).slice(0, 128);
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'payment_submissions', sub.id), {
+      status: 'approved',
+      reviewedBy: reviewer,
+      reviewedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    if (sub.kind === 'premium' && sub.ownerId) {
+      const targetUserRef = doc(db, 'users', sub.ownerId);
+      const targetSnap = await getDoc(targetUserRef);
+      const existingTs = targetSnap.exists()
+        ? (targetSnap.data()?.premiumUntil as Timestamp | undefined)
+        : undefined;
+      const existingMs = existingTs?.toMillis ? existingTs.toMillis() : 0;
+      const nextMs = Math.max(Date.now(), existingMs) + 365 * 24 * 60 * 60 * 1000;
+      const userPatch: Record<string, unknown> = {
+        ownerId: sub.ownerId,
+        premiumUntil: Timestamp.fromMillis(nextMs),
+        premiumSource: sub.method === 'polar' ? 'polar_annual' : 'serbia_bank_annual',
+        updatedAt: serverTimestamp(),
+      };
+      if (!targetSnap.exists()) {
+        userPatch.createdAt = serverTimestamp();
+      }
+      batch.set(targetUserRef, userPatch, { merge: true });
+    }
+    await batch.commit();
+  };
+
+  const handleRejectPayment = async (subId: string, reason?: string) => {
+    if (!user || !canModeratePanel) return;
+    const patch: Record<string, unknown> = {
+      status: 'rejected',
+      reviewedBy: (user.email || user.uid).slice(0, 128),
+      reviewedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (reason?.trim()) {
+      patch.reviewNote = reason.trim().slice(0, 240);
+    }
+    await updateDoc(doc(db, 'payment_submissions', subId), patch);
+  };
+
+  // Real-time public active EU Main Patrons + current user's own EU billing requests
+  useEffect(() => {
+    const mapReq = (d: { id: string; data: () => Record<string, unknown> }): EuBillingRequest => {
+      const data = d.data();
+      const createdTs = data.createdAt as Timestamp | undefined;
+      const expTs = data.expiresAt as Timestamp | undefined;
+      return {
+        id: d.id,
+        ownerId: String(data.ownerId || ''),
+        ownerEmail: data.ownerEmail ? String(data.ownerEmail) : undefined,
+        ownerName: data.ownerName ? String(data.ownerName) : undefined,
+        planId: (data.planId as EuBillingPlanId) || 'eu_organization',
+        countryCode: String(data.countryCode || 'EU'),
+        countryName: String(data.countryName || 'Evropa (EU)'),
+        title: String(data.title || ''),
+        description: String(data.description || ''),
+        websiteUrl: data.websiteUrl ? String(data.websiteUrl) : undefined,
+        contactInfo: data.contactInfo ? String(data.contactInfo) : undefined,
+        city: data.city ? String(data.city) : undefined,
+        address: data.address ? String(data.address) : undefined,
+        gpsLat: typeof data.gpsLat === 'number' ? data.gpsLat : undefined,
+        gpsLng: typeof data.gpsLng === 'number' ? data.gpsLng : undefined,
+        fishSpecies: data.fishSpecies ? String(data.fishSpecies) : undefined,
+        lakeRules: data.lakeRules ? String(data.lakeRules) : undefined,
+        permitPrices: data.permitPrices ? String(data.permitPrices) : undefined,
+        bannerImageDataUrl: data.bannerImageDataUrl ? String(data.bannerImageDataUrl) : undefined,
+        monthsCount: typeof data.monthsCount === 'number' ? data.monthsCount : undefined,
+        totalEurExclVat: typeof data.totalEurExclVat === 'number' ? data.totalEurExclVat : undefined,
+        status:
+          data.status === 'approved_for_payment' ||
+          data.status === 'active' ||
+          data.status === 'published' ||
+          data.status === 'rejected' ||
+          data.status === 'expired' ||
+          data.status === 'canceled'
+            ? data.status
+            : 'pending_review',
+        aiReviewNote: data.aiReviewNote ? String(data.aiReviewNote) : undefined,
+        aiReviewVerdict:
+          data.aiReviewVerdict === 'recommended' ||
+          data.aiReviewVerdict === 'needs_attention' ||
+          data.aiReviewVerdict === 'flagged'
+            ? data.aiReviewVerdict
+            : 'pending',
+        aiReviewScore: typeof data.aiReviewScore === 'number' ? data.aiReviewScore : undefined,
+        adminNote: data.adminNote ? String(data.adminNote) : undefined,
+        polarOrderId: data.polarOrderId ? String(data.polarOrderId) : undefined,
+        polarSubscriptionId: data.polarSubscriptionId ? String(data.polarSubscriptionId) : undefined,
+        activatedAtIso: data.activatedAtIso ? String(data.activatedAtIso) : undefined,
+        expiresAtIso:
+          (data.expiresAtIso ? String(data.expiresAtIso) : undefined) ||
+          (expTs?.toDate ? expTs.toDate().toISOString() : undefined),
+        expiresAtMs: expTs?.toMillis ? expTs.toMillis() : undefined,
+        impressionsCount: typeof data.impressionsCount === 'number' ? data.impressionsCount : 0,
+        clicksCount: typeof data.clicksCount === 'number' ? data.clicksCount : 0,
+        createdAtIso: createdTs?.toDate ? createdTs.toDate().toISOString() : undefined,
+      };
+    };
+
+    const unsubActive = onSnapshot(
+      query(collection(db, 'eu_billing_requests'), where('status', 'in', ['active', 'published'])),
+      (snap) => setActiveEuBillingRequests(snap.docs.map((d) => mapReq(d))),
+      () => setActiveEuBillingRequests([])
+    );
+
+    let unsubMine: (() => void) | null = null;
+    if (user?.uid) {
+      unsubMine = onSnapshot(
+        query(collection(db, 'eu_billing_requests'), where('ownerId', '==', user.uid)),
+        (snap) => {
+          const list = snap.docs.map((d) => mapReq(d));
+          list.sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
+          setMyEuBillingRequests(list);
+        },
+        () => setMyEuBillingRequests([])
+      );
+    } else {
+      setMyEuBillingRequests([]);
+    }
+
+    return () => {
+      unsubActive();
+      if (unsubMine) unsubMine();
+    };
+  }, [user?.uid]);
+
+  // Merge Firestore sponsor_banners with live paid eu_site_sponsor (30 EUR/mo + VAT) banners
+  const combinedSponsorBanners = useMemo<SponsorBanner[]>(() => {
+    const euSponsorCards: SponsorBanner[] = activeEuBillingRequests
+      .filter((req) => req.planId === 'eu_site_sponsor' && (req.status === 'published' || req.status === 'active'))
+      .map((req) => ({
+        id: req.id,
+        brandName: req.title,
+        title: req.countryName,
+        subtitle: req.description,
+        targetUrl: req.websiteUrl,
+        imageUrl: req.bannerImageDataUrl,
+        slotType: 'brand_banner',
+        placement: 'global',
+        countryTag: req.countryCode,
+        city: req.city,
+        address: req.address,
+        shortDescription: req.description,
+        lat: req.gpsLat,
+        lng: req.gpsLng,
+        showOnMap: typeof req.gpsLat === 'number' && typeof req.gpsLng === 'number',
+        isActive: true,
+        expiresAtIso: req.expiresAtIso,
+        expiresAtMs: req.expiresAtMs,
+        impressionsCount: req.impressionsCount || 0,
+        clicksCount: req.clicksCount || 0,
+        sourceCollection: 'eu_billing_requests',
+        createdBy: req.ownerId,
+      }));
+    return [...euSponsorCards, ...sponsorBanners];
+  }, [activeEuBillingRequests, sponsorBanners]);
+
+  // --- EU Polar.sh Checkout, Pre-Approval Application, AI Review & Admin Moderation ---
+  const handleStartPolarCheckout = async (params: {
+    planId: PolarPlanId;
+    countryCode: string;
+    requestId?: string;
+    competitionId?: string;
+    quantity?: number;
+  }): Promise<{ ok: boolean; message?: string }> => {
+    const token = user ? await user.getIdToken().catch(() => null) : null;
+    if (!token && params.planId !== 'eu_donation') {
+      setIsAuthModalOpen(true);
+      return { ok: false, message: 'Prijavite se na nalog pre pokretanja Polar naplate.' };
+    }
+    try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const resp = await fetch('/api/payments/polar-checkout', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          planId: params.planId,
+          userId: user?.uid || '',
+          customerEmail: user?.email || '',
+          countryCode: params.countryCode,
+          requestId: params.requestId || '',
+          competitionId: params.competitionId || '',
+          quantity: params.quantity || 1,
+        }),
+      });
+      const data = (await resp.json()) as {
+        ok?: boolean;
+        checkoutUrl?: string;
+        message?: string;
+        error?: string;
+      };
+      if (data.ok && data.checkoutUrl) {
+        window.location.assign(data.checkoutUrl);
+        return { ok: true };
+      }
+
+      // Fallback to direct Polar checkout link if configured in VITE_POLAR_CHECKOUT_*
+      const planCfg = POLAR_PLANS[params.planId];
+      const directUrl = planCfg?.polarCheckoutUrl
+        ? buildDirectPolarCheckoutUrl({
+            baseUrl: planCfg.polarCheckoutUrl,
+            userId: user?.uid,
+            planId: params.planId,
+            requestId: params.requestId,
+            competitionId: params.competitionId,
+            countryCode: params.countryCode,
+            customerEmail: user?.email || undefined,
+            quantity: params.quantity,
+          })
+        : null;
+      if (directUrl) {
+        window.location.assign(directUrl);
+        return { ok: true };
+      }
+
+      return {
+        ok: false,
+        message:
+          data.message ||
+          data.error ||
+          'Polar.sh online naplata (+ PDV) biće aktivna čim Admin unese POLAR_ACCESS_TOKEN i Polar Product ID u .env podešavanja.',
+      };
+    } catch {
+      return { ok: false, message: 'Greška pri povezivanju sa Polar.sh serverom.' };
+    }
+  };
+
+  const handleSubmitEuBillingRequest = async (draft: EuPolarApplicationDraft): Promise<void> => {
+    if (!user) {
+      setIsAuthModalOpen(true);
+      throw new Error('Prijavite se na nalog da biste poslali EU prijavu.');
+    }
+    const reqId = `eureq_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const baseDoc: Record<string, unknown> = {
+      ownerId: user.uid,
+      ownerEmail: (user.email || '').slice(0, 128),
+      ownerName: (myUserProfile?.displayName || user.displayName || user.email || 'Korisnik').slice(
+        0,
+        80
+      ),
+      planId: draft.planId,
+      countryCode: draft.countryCode.slice(0, 8),
+      countryName: draft.countryName.slice(0, 80),
+      title: draft.title.slice(0, 120),
+      description: draft.description.slice(0, 1200),
+      monthsCount: Math.min(12, Math.max(1, Math.round(draft.monthsCount || 1))),
+      totalEurExclVat: Number(draft.totalEurExclVat || 0),
+      status: 'pending_review',
+      aiReviewVerdict: 'pending',
+      aiReviewNote: 'AI pred-provera u toku...',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (draft.websiteUrl) baseDoc.websiteUrl = draft.websiteUrl.slice(0, 300);
+    if (draft.contactInfo) baseDoc.contactInfo = draft.contactInfo.slice(0, 140);
+    if (draft.city) baseDoc.city = draft.city.slice(0, 80);
+    if (draft.address) baseDoc.address = draft.address.slice(0, 160);
+    if (typeof draft.gpsLat === 'number') baseDoc.gpsLat = draft.gpsLat;
+    if (typeof draft.gpsLng === 'number') baseDoc.gpsLng = draft.gpsLng;
+    if (draft.fishSpecies) baseDoc.fishSpecies = draft.fishSpecies.slice(0, 240);
+    if (draft.lakeRules) baseDoc.lakeRules = draft.lakeRules.slice(0, 600);
+    if (draft.permitPrices) baseDoc.permitPrices = draft.permitPrices.slice(0, 240);
+    if (draft.bannerImageDataUrl) baseDoc.bannerImageDataUrl = draft.bannerImageDataUrl;
+
+    await setDoc(doc(db, 'eu_billing_requests', reqId), baseDoc);
+
+    // Step B: Trigger background Gemini AI pre-review immediately
+    void (async () => {
+      try {
+        const token = await user.getIdToken();
+        const resp = await fetch('/api/eu/ai-review', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            planId: draft.planId,
+            countryName: draft.countryName,
+            title: draft.title,
+            description: draft.description,
+            websiteUrl: draft.websiteUrl,
+            contactInfo: draft.contactInfo,
+            fishSpecies: draft.fishSpecies,
+            lakeRules: draft.lakeRules,
+            permitPrices: draft.permitPrices,
+            bannerImageDataUrl: draft.bannerImageDataUrl,
+          }),
+        });
+        if (!resp.ok) return;
+        const aiRes = (await resp.json()) as {
+          verdict?: 'recommended' | 'needs_attention' | 'flagged';
+          score?: number;
+          note?: string;
+        };
+        await updateDoc(doc(db, 'eu_billing_requests', reqId), {
+          aiReviewVerdict: aiRes.verdict || 'needs_attention',
+          aiReviewScore: typeof aiRes.score === 'number' ? Math.round(aiRes.score) : 70,
+          aiReviewNote: String(aiRes.note || 'AI pred-provera završena.').slice(0, 380),
+          updatedAt: serverTimestamp(),
+        });
+      } catch {
+        // Admin still sees the request even if AI call fails
+      }
+    })();
+  };
+
+  const handleModerateEuBillingRequest = async (
+    requestId: string,
+    decision: 'approved_for_payment' | 'rejected' | 'canceled',
+    adminNote?: string
+  ): Promise<void> => {
+    if (!user || !isAdmin) return;
+    const patch: Record<string, unknown> = {
+      status: decision,
+      reviewedBy: (user.email || user.uid).slice(0, 128),
+      reviewedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (adminNote?.trim()) {
+      patch.adminNote = adminNote.trim().slice(0, 280);
+    }
+    if (decision === 'canceled') {
+      patch.expiresAt = serverTimestamp();
+      patch.expiresAtIso = new Date().toISOString();
+    }
+    await updateDoc(doc(db, 'eu_billing_requests', requestId), patch);
+  };
+
+  const handleDonateCompetition = async (params: {
+    competitionId?: string;
+    competitionTitle?: string;
+    countryCode?: string;
+  }): Promise<{ ok: boolean; message?: string }> => {
+    const cc =
+      params.countryCode && params.countryCode !== 'ALL'
+        ? params.countryCode
+        : activeAdCountryCode || 'EU';
+    const res = await handleStartPolarCheckout({
+      planId: 'eu_donation',
+      countryCode: cc,
+      competitionId: params.competitionId,
+      quantity: 1,
+    });
+    if (res.ok && user) {
+      try {
+        const donId = `don_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+        await setDoc(doc(db, 'donations', donId), {
+          ownerId: user.uid,
+          donorName: (myUserProfile?.displayName || user.displayName || user.email || 'Korisnik').slice(0, 80),
+          donorEmail: (user.email || '').slice(0, 128),
+          countryCode: cc.slice(0, 8),
+          amountEur: 0,
+          currency: 'EUR',
+          ...(params.competitionId ? { competitionId: params.competitionId.slice(0, 128) } : {}),
+          ...(params.competitionTitle ? { competitionTitle: params.competitionTitle.slice(0, 120) } : {}),
+          status: 'pending',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } catch {
+        // Non-blocking
+      }
+    }
+    return res;
+  };
+
+  // --- Admin Partner Account Approvals ("Pričaš i klikneš") ---
+  const handleApprovePartnerAccount = async (uid: string) => {
+    if (!isAdmin || !user) return;
+    await updateDoc(doc(db, 'users', uid), {
+      approvalStatus: 'active',
+      updatedAt: serverTimestamp(),
+    });
+  };
+
+  const handleRejectPartnerAccount = async (uid: string) => {
+    if (!isAdmin || !user) return;
+    await updateDoc(doc(db, 'users', uid), {
+      approvalStatus: 'rejected',
+      updatedAt: serverTimestamp(),
+    });
+  };
+
+  // --- Complete YouTuber System (Application, Locked URL Studio, Reports, Admin+Agent Moderation & Audit Log) ---
+  const appendYoutuberAuditLog = async (payload: {
+    action: YoutuberAuditLogEntry['action'];
+    targetUid: string;
+    channelName: string;
+    countryCode: string;
+    reason?: string;
+    durationDays?: number;
+  }) => {
+    if (!user) return;
+    try {
+      const id = makeSafeId('ytlog');
+      const logDoc: Record<string, unknown> = {
+        actorUid: user.uid,
+        actorEmail: (user.email || user.uid).trim().toLowerCase().slice(0, 128),
+        actorRole: isAdmin ? 'admin' : 'agent',
+        action: payload.action,
+        targetUid: payload.targetUid.slice(0, 128),
+        channelName: (payload.channelName || 'YouTube').slice(0, 100),
+        countryCode: (payload.countryCode || 'RS').slice(0, 8),
+        createdAt: serverTimestamp(),
+      };
+      if (payload.reason?.trim()) {
+        logDoc.reason = payload.reason.trim().slice(0, 300);
+      }
+      if (typeof payload.durationDays === 'number' && Number.isFinite(payload.durationDays)) {
+        logDoc.durationDays = Math.max(0, Math.min(36500, Math.round(payload.durationDays)));
+      }
+      await setDoc(doc(db, 'youtuber_audit_logs', id), logDoc);
+    } catch {
+      // Non-blocking audit fallback
+    }
+  };
+
+  const handleApplyAsYoutuber = async (payload: {
+    channelName: string;
+    channelUrl: string;
+    shortDescription: string;
+    phone: string;
+    countryCode: string;
+    rulesAccepted: boolean;
+  }): Promise<string> => {
+    if (!user) throw new Error('Prijavi se da pošalješ prijavu za YouTuber status.');
+    if (!payload.rulesAccepted) {
+      throw new Error('Moraš prihvatiti pravila za YouTuber nalog pre slanja prijave.');
+    }
+    if (!isValidYoutubeChannelUrl(payload.channelUrl)) {
+      throw new Error('Link mora biti isključivo sa zvaničnog domena youtube.com ili youtu.be.');
+    }
+    const cleanPhone = payload.phone.trim().slice(0, 40);
+    if (cleanPhone.length < 6) {
+      throw new Error('Unesi ispravan Viber/WhatsApp kontakt telefon.');
+    }
+    const cleanName = payload.channelName.trim().slice(0, 100);
+    const cleanDesc = (payload.shortDescription || '').trim().slice(0, 140);
+    const country = (payload.countryCode || activeAdCountryCode || 'RS').slice(0, 8);
+    // 1. Store phone STRICTLY in isolated private collection (owner + Admin ONLY)
+    await setDoc(
+      doc(db, 'user_private_contacts', user.uid),
+      {
+        ownerId: user.uid,
+        phone: cleanPhone,
+        contactChannel: 'viber_whatsapp',
+        email: (user.email || '').trim().toLowerCase().slice(0, 128),
+        accountRole: 'youtuber',
+        organizationName: cleanName,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+    // 2. Create pending public-safe YouTuber profile (ZERO phone data stored here!)
+    await setDoc(doc(db, 'youtuber_profiles', user.uid), {
+      ownerId: user.uid,
+      displayName: (myUserProfile?.displayName || user.displayName || 'Ribolovac').slice(0, 80),
+      channelName: cleanName,
+      channelUrl: payload.channelUrl.trim().slice(0, 300),
+      shortDescription: cleanDesc,
+      countryCode: country,
+      status: 'pending',
+      warningsCount: 0,
+      rulesAccepted: true,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    // 3. Notify Admin automatically via backend email route
+    void notifyAdminAboutApplication({
+      applicantName: myUserProfile?.displayName || user.displayName || 'Ribolovac',
+      applicantEmail: user.email || '',
+      role: 'youtuber',
+      organizationName: cleanName,
+      phone: cleanPhone,
+      youtubeUrl: payload.channelUrl.trim(),
+      countryCode: country,
+    });
+    return 'Prijava za YouTuber status je poslata Adminu na pregled. Nakon odobrenja otvara ti se panel YouTuber.';
+  };
+
+  const handleUpdateYoutuberCard = async (patch: {
+    channelName: string;
+    shortDescription: string;
+    countryCode: string;
+    logoDataUrl?: string;
+  }) => {
+    if (!user || !myYoutuberProfile || myYoutuberProfile.status !== 'active') return;
+    const updatePayload: Record<string, unknown> = {
+      channelName: patch.channelName.trim().slice(0, 100),
+      shortDescription: patch.shortDescription.trim().slice(0, 140),
+      countryCode: (patch.countryCode || 'RS').slice(0, 8),
+      updatedAt: serverTimestamp(),
+    };
+    if (patch.logoDataUrl && patch.logoDataUrl.length <= 250000) {
+      updatePayload.logoDataUrl = patch.logoDataUrl;
+    }
+    await updateDoc(doc(db, 'youtuber_profiles', user.uid), updatePayload);
+  };
+
+  const handleRequestYoutuberUrlChange = async (newUrl: string) => {
+    if (!user || !myYoutuberProfile || myYoutuberProfile.status !== 'active') return;
+    if (!isValidYoutubeChannelUrl(newUrl)) {
+      throw new Error('Link mora biti isključivo sa zvaničnog domena youtube.com ili youtu.be.');
+    }
+    await updateDoc(doc(db, 'youtuber_profiles', user.uid), {
+      pendingChannelUrl: newUrl.trim().slice(0, 300),
+      updatedAt: serverTimestamp(),
+    });
+  };
+
+  const handleReportYoutuber = async (yt: YoutuberProfile, reason: string) => {
+    if (!user) throw new Error('Prijavi se da prijaviš kanal.');
+    const id = makeSafeId('ytrep');
+    await setDoc(doc(db, 'youtuber_reports', id), {
+      youtuberUid: yt.ownerId,
+      channelName: yt.channelName.slice(0, 100),
+      countryCode: (yt.countryCode || 'RS').slice(0, 8),
+      reporterUid: user.uid,
+      reporterName: (myUserProfile?.displayName || user.displayName || 'Ribolovac').slice(0, 80),
+      reason: reason.trim().slice(0, 300),
+      status: 'open',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  };
+
+  const handleApproveYoutuber = async (profile: YoutuberProfile, durationDays: number) => {
+    if (!isAdmin || !user) return;
+    const uid = profile.ownerId;
+    const expiresTs = Timestamp.fromMillis(Date.now() + durationDays * 24 * 60 * 60 * 1000);
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'youtuber_profiles', uid), {
+      status: 'active',
+      expiresAt: expiresTs,
+      approvedBy: (user.email || user.uid).slice(0, 128),
+      approvedAt: serverTimestamp(),
+      archivedAt: deleteField(),
+      archiveExpiresAt: deleteField(),
+      archivedBy: deleteField(),
+      archivedByRole: deleteField(),
+      archiveReason: deleteField(),
+      updatedAt: serverTimestamp(),
+    });
+    const userRef = doc(db, 'users', uid);
+    const userSnap = await getDoc(userRef);
+    const userPatch: Record<string, unknown> = {
+      ownerId: uid,
+      approvalStatus: 'active',
+      updatedAt: serverTimestamp(),
+    };
+    if (!userSnap.exists()) userPatch.createdAt = serverTimestamp();
+    batch.set(userRef, userPatch, { merge: true });
+    await batch.commit();
+    await appendYoutuberAuditLog({
+      action: 'approved',
+      targetUid: uid,
+      channelName: profile.channelName,
+      countryCode: profile.countryCode,
+      reason: `Odobreno na ${durationDays} dana`,
+      durationDays,
+    });
+  };
+
+  const handleRejectYoutuber = async (profile: YoutuberProfile, reason?: string) => {
+    if (!isAdmin || !user) return;
+    const uid = profile.ownerId;
+    await updateDoc(doc(db, 'youtuber_profiles', uid), {
+      status: 'rejected',
+      updatedAt: serverTimestamp(),
+    });
+    await appendYoutuberAuditLog({
+      action: 'rejected',
+      targetUid: uid,
+      channelName: profile.channelName,
+      countryCode: profile.countryCode,
+      reason: reason || 'Prijava odbijena',
+    });
+  };
+
+  const handleApproveYoutuberUrlChange = async (profile: YoutuberProfile) => {
+    if (!isAdmin || !user) return;
+    const uid = profile.ownerId;
+    if (!profile.pendingChannelUrl || !isValidYoutubeChannelUrl(profile.pendingChannelUrl)) return;
+    await updateDoc(doc(db, 'youtuber_profiles', uid), {
+      channelUrl: profile.pendingChannelUrl,
+      pendingChannelUrl: deleteField(),
+      updatedAt: serverTimestamp(),
+    });
+    await appendYoutuberAuditLog({
+      action: 'url_change_approved',
+      targetUid: uid,
+      channelName: profile.channelName,
+      countryCode: profile.countryCode,
+      reason: `Novi URL: ${profile.pendingChannelUrl}`,
+    });
+  };
+
+  const handleRejectYoutuberUrlChange = async (profile: YoutuberProfile) => {
+    if (!isAdmin || !user) return;
+    const uid = profile.ownerId;
+    await updateDoc(doc(db, 'youtuber_profiles', uid), {
+      pendingChannelUrl: deleteField(),
+      updatedAt: serverTimestamp(),
+    });
+    await appendYoutuberAuditLog({
+      action: 'url_change_rejected',
+      targetUid: uid,
+      channelName: profile.channelName,
+      countryCode: profile.countryCode,
+      reason: 'Odbijena promena URL linka',
+    });
+  };
+
+  const handleWarnYoutuber = async (profile: YoutuberProfile, reason: string) => {
+    if (!canModeratePanel || !user) return;
+    const uid = profile.ownerId;
+    const nextCount = (profile.warningsCount || 0) + 1;
+    const cleanReason = reason.trim().slice(0, 240);
+    const actor = (user.email || user.uid).slice(0, 128);
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'youtuber_profiles', uid), {
+      warningsCount: nextCount,
+      lastWarningReason: cleanReason,
+      lastWarningBy: actor,
+      lastWarningAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    const userRef = doc(db, 'users', uid);
+    const userSnap = await getDoc(userRef);
+    const userPatch: Record<string, unknown> = {
+      ownerId: uid,
+      youtuberWarningsCount: nextCount,
+      lastWarningReason: cleanReason,
+      lastWarningAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (!userSnap.exists()) userPatch.createdAt = serverTimestamp();
+    batch.set(userRef, userPatch, { merge: true });
+    await batch.commit();
+    await appendYoutuberAuditLog({
+      action: 'warning',
+      targetUid: uid,
+      channelName: profile.channelName,
+      countryCode: profile.countryCode,
+      reason: cleanReason,
+    });
+  };
+
+  const handleDisableYoutuber = async (profile: YoutuberProfile, reason: string) => {
+    if (!canModeratePanel || !user) return;
+    const uid = profile.ownerId;
+    const cleanReason = reason.trim().slice(0, 240);
+    const archiveUntilTs = Timestamp.fromMillis(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    await updateDoc(doc(db, 'youtuber_profiles', uid), {
+      status: 'archived',
+      archivedAt: serverTimestamp(),
+      archiveExpiresAt: archiveUntilTs,
+      archivedBy: (user.email || user.uid).slice(0, 128),
+      archivedByRole: isAdmin ? 'admin' : 'agent',
+      archiveReason: cleanReason,
+      updatedAt: serverTimestamp(),
+    });
+    await appendYoutuberAuditLog({
+      action: 'disabled',
+      targetUid: uid,
+      channelName: profile.channelName,
+      countryCode: profile.countryCode,
+      reason: cleanReason,
+    });
+  };
+
+  const handleRestoreYoutuber = async (profile: YoutuberProfile, durationDays: number) => {
+    if (!isAdmin || !user) return;
+    const uid = profile.ownerId;
+    const expiresTs = Timestamp.fromMillis(Date.now() + durationDays * 24 * 60 * 60 * 1000);
+    await updateDoc(doc(db, 'youtuber_profiles', uid), {
+      status: 'active',
+      expiresAt: expiresTs,
+      archivedAt: deleteField(),
+      archiveExpiresAt: deleteField(),
+      archivedBy: deleteField(),
+      archivedByRole: deleteField(),
+      archiveReason: deleteField(),
+      updatedAt: serverTimestamp(),
+    });
+    await appendYoutuberAuditLog({
+      action: 'restored',
+      targetUid: uid,
+      channelName: profile.channelName,
+      countryCode: profile.countryCode,
+      reason: `Vraćen status na ${durationDays} dana`,
+      durationDays,
+    });
+  };
+
+  const handleDeleteYoutuberPermanently = async (profile: YoutuberProfile) => {
+    if (!isAdmin || !user) return;
+    const uid = profile.ownerId;
+    await deleteDoc(doc(db, 'youtuber_profiles', uid));
+    await appendYoutuberAuditLog({
+      action: 'deleted',
+      targetUid: uid,
+      channelName: profile.channelName,
+      countryCode: profile.countryCode,
+      reason: 'Trajno obrisano od strane Admina',
+    });
+  };
+
+  const handleResolveYoutuberReport = async (reportId: string, status: 'reviewed' | 'dismissed') => {
+    if (!canModeratePanel || !user) return;
+    await updateDoc(doc(db, 'youtuber_reports', reportId), {
+      status,
+      reviewedBy: (user.email || user.uid).slice(0, 128),
+      updatedAt: serverTimestamp(),
+    });
+  };
+
+  // Auto-redeem any pending access code stored before redirect / magic-link / email verification
+  useEffect(() => {
+    if (!authReady || !user || !user.email || !user.emailVerified) return;
+    let pendingCode = '';
+    try {
+      pendingCode = (sessionStorage.getItem(PENDING_STAFF_CODE_STORAGE_KEY) || '').trim();
+    } catch {
+      pendingCode = '';
+    }
+    if (!pendingCode) return;
+    void handleRedeemStaffAccessCode(pendingCode).catch(() => {
+      try {
+        sessionStorage.removeItem(PENDING_STAFF_CODE_STORAGE_KEY);
+      } catch {
+        // ignore
+      }
+    });
+  }, [authReady, user, authVerifyTick, handleRedeemStaffAccessCode]);
+
   const handleBroadcastSos = async (payload: {
     reason: SosReason;
     details: string;
@@ -9419,7 +16135,7 @@ export default function App() {
   };
 
   const handleModerateCompetition = async (compId: string, status: ApprovalStatus) => {
-    if (!isAdmin) return;
+    if (!canModeratePanel) return;
     try {
       await updateDoc(doc(db, 'competitions', compId), {
         approvalStatus: status,
@@ -9431,7 +16147,7 @@ export default function App() {
   };
 
   const handleSetCompetitionTier = async (compId: string, tier: CompetitionListingTier) => {
-    if (!isAdmin) return;
+    if (!canModeratePanel) return;
     try {
       await updateDoc(doc(db, 'competitions', compId), {
         listingTier: tier,
@@ -9443,7 +16159,7 @@ export default function App() {
   };
 
   const handleModerateWardenProfile = async (userId: string, status: ApprovalStatus) => {
-    if (!isAdmin) return;
+    if (!canModeratePanel) return;
     try {
       await updateDoc(doc(db, 'warden_profiles', userId), {
         approvalStatus: status,
@@ -9561,7 +16277,41 @@ export default function App() {
     countryCode?: string;
     assocName?: string;
     note?: string;
+    lat?: number;
+    lng?: number;
   }) => {
+    if (isPresentationMode) {
+      const nowIso = new Date().toISOString();
+      const entry: WaterPresenceEntry = {
+        id: effectiveUid || 'demo_user',
+        ownerId: effectiveUid || 'demo_user',
+        displayName: effectiveDisplayName,
+        isOnWater: payload.isOnWater,
+        waterName: (payload.waterName || activeStation.river).trim().slice(0, 100),
+        city: payload.city?.trim().slice(0, 80),
+        countryCode: payload.countryCode?.trim().slice(0, 8),
+        assocName: payload.assocName?.trim().slice(0, 100),
+        note: payload.note?.trim().slice(0, 160),
+        lat: typeof payload.lat === 'number' && Number.isFinite(payload.lat) ? payload.lat : undefined,
+        lng: typeof payload.lng === 'number' && Number.isFinite(payload.lng) ? payload.lng : undefined,
+        updatedAtIso: nowIso,
+      };
+      setMyWaterPresence(entry);
+      try {
+        if (payload.isOnWater) {
+          localStorage.setItem(LOCAL_WATER_PRESENCE_KEY, JSON.stringify(entry));
+        } else {
+          localStorage.removeItem(LOCAL_WATER_PRESENCE_KEY);
+        }
+      } catch {
+        // ignore
+      }
+      setOnlineWaterEntries((prev) => {
+        const withoutMe = prev.filter((e) => e.ownerId !== entry.ownerId);
+        return payload.isOnWater ? [entry, ...withoutMe] : withoutMe;
+      });
+      return;
+    }
     if (!user) {
       setIsAuthModalOpen(true);
       return;
@@ -9578,13 +16328,99 @@ export default function App() {
     if (payload.countryCode?.trim()) docPayload.countryCode = payload.countryCode.trim().slice(0, 8);
     if (payload.assocName?.trim()) docPayload.assocName = payload.assocName.trim().slice(0, 100);
     if (payload.note?.trim()) docPayload.note = payload.note.trim().slice(0, 160);
-    if (payload.isOnWater) {
-      docPayload.expiresAt = Timestamp.fromMillis(Date.now() + 12 * 60 * 60 * 1000);
+    if (
+      payload.isOnWater &&
+      typeof payload.lat === 'number' &&
+      Number.isFinite(payload.lat) &&
+      payload.lat >= -90 &&
+      payload.lat <= 90 &&
+      typeof payload.lng === 'number' &&
+      Number.isFinite(payload.lng) &&
+      payload.lng >= -180 &&
+      payload.lng <= 180
+    ) {
+      docPayload.lat = Number(payload.lat.toFixed(5));
+      docPayload.lng = Number(payload.lng.toFixed(5));
     }
+    // No auto-expiry: On-Water stays active even after leaving the app until manually turned off
     try {
       await setDoc(doc(db, 'water_presence', user.uid), docPayload);
+      const optimisticEntry: WaterPresenceEntry = {
+        id: user.uid,
+        ownerId: user.uid,
+        displayName,
+        isOnWater: payload.isOnWater,
+        waterName: String(docPayload.waterName),
+        city: docPayload.city ? String(docPayload.city) : undefined,
+        countryCode: docPayload.countryCode ? String(docPayload.countryCode) : undefined,
+        assocName: docPayload.assocName ? String(docPayload.assocName) : undefined,
+        note: docPayload.note ? String(docPayload.note) : undefined,
+        lat: typeof docPayload.lat === 'number' ? docPayload.lat : undefined,
+        lng: typeof docPayload.lng === 'number' ? docPayload.lng : undefined,
+        updatedAtIso: new Date().toISOString(),
+      };
+      setMyWaterPresence(optimisticEntry);
+      try {
+        if (payload.isOnWater) {
+          localStorage.setItem(LOCAL_WATER_PRESENCE_KEY, JSON.stringify(optimisticEntry));
+        } else {
+          localStorage.removeItem(LOCAL_WATER_PRESENCE_KEY);
+        }
+      } catch {
+        // ignore
+      }
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, `water_presence/${user.uid}`);
+      throw error;
+    }
+  };
+
+  const handleSendOnWaterMessage = async (
+    recipient: { uid: string; displayName: string; waterName?: string },
+    text: string
+  ) => {
+    const cleanText = text.trim().slice(0, 500);
+    if (!cleanText) return;
+    if (isPresentationMode) {
+      const senderId = effectiveUid || 'demo_user';
+      if (senderId === recipient.uid) return;
+      const msg: OnWaterDirectMessage = {
+        id: makeSafeId('owm'),
+        participants: [senderId, recipient.uid],
+        senderId,
+        senderName: effectiveDisplayName,
+        recipientId: recipient.uid,
+        recipientName: recipient.displayName.slice(0, 80),
+        text: cleanText,
+        waterName: recipient.waterName?.slice(0, 100),
+        createdAtIso: new Date().toISOString(),
+      };
+      setDemoOnWaterMessages((prev) => [...prev, msg]);
+      return;
+    }
+    if (!user) {
+      setIsAuthModalOpen(true);
+      return;
+    }
+    if (recipient.uid === user.uid) return;
+    const msgId = makeSafeId('owm');
+    const senderName = (user.displayName || user.email?.split('@')[0] || 'Ribolovac').slice(0, 80);
+    const payload: Record<string, unknown> = {
+      participants: [user.uid, recipient.uid],
+      senderId: user.uid,
+      senderName,
+      recipientId: recipient.uid,
+      recipientName: (recipient.displayName || 'Ribolovac').trim().slice(0, 80),
+      text: cleanText,
+      createdAt: serverTimestamp(),
+    };
+    if (recipient.waterName?.trim()) {
+      payload.waterName = recipient.waterName.trim().slice(0, 100);
+    }
+    try {
+      await setDoc(doc(db, 'on_water_chats', msgId), payload);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, `on_water_chats/${msgId}`);
       throw error;
     }
   };
@@ -9595,6 +16431,22 @@ export default function App() {
     sectors: number
   ) => {
     const cleanSectors = Math.max(1, Math.min(10, Math.round(sectors)));
+    if (isPresentationMode) {
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        competitions: (prev.competitions || []).map((c) =>
+          c.id === compId
+            ? {
+                ...c,
+                pegDraw,
+                pegDrawSectors: cleanSectors,
+                pegDrawAtIso: new Date().toISOString(),
+              }
+            : c
+        ),
+      }));
+      return;
+    }
     if (!user) {
       setLocalCompetitions((prev) =>
         prev.map((c) =>
@@ -9725,6 +16577,7 @@ export default function App() {
     name: string;
     acronym?: string;
     countryCode: string;
+    region?: string;
     city: string;
     address: string;
     representativeName: string;
@@ -9735,7 +16588,43 @@ export default function App() {
     managedZones: string;
     description?: string;
     legalDeclarationAccepted: boolean;
+    registrationCode?: string;
   }) => {
+    if (isPresentationMode) {
+      if (!payload.legalDeclarationAccepted) {
+        throw new Error('Obavezno je prihvatiti pravnu izjavu.');
+      }
+      const fedId = makeSafeId('fed');
+      const nowIso = new Date().toISOString();
+      const demoFed: NationalFederation = {
+        id: fedId,
+        ownerId: effectiveUid || 'local',
+        name: payload.name.trim().slice(0, 120),
+        acronym: payload.acronym?.trim().slice(0, 24) || undefined,
+        countryCode: payload.countryCode.trim().slice(0, 8),
+        region: payload.region?.trim().slice(0, 80) || undefined,
+        city: payload.city.trim().slice(0, 80),
+        address: payload.address.trim().slice(0, 160),
+        representativeName: payload.representativeName.trim().slice(0, 100),
+        registrationNumber: payload.registrationNumber.trim().slice(0, 60),
+        phone: payload.phone.trim().slice(0, 40),
+        email: payload.email.trim().slice(0, 120),
+        website: payload.website?.trim().slice(0, 200) || undefined,
+        managedZones: payload.managedZones.trim().slice(0, 300),
+        description: payload.description?.trim().slice(0, 400) || undefined,
+        legalDeclarationAccepted: true,
+        approvalStatus: 'approved',
+        isPublicDirectory: true,
+        delegateUids: [],
+        delegates: [],
+        createdAtIso: nowIso,
+      };
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        federations: [demoFed, ...prev.federations],
+      }));
+      return;
+    }
     if (!user) {
       setIsAuthModalOpen(true);
       return;
@@ -9761,6 +16650,9 @@ export default function App() {
         throw new Error('Prethodni zahtev je nedavno odbijen. Novu prijavu možeš poslati nakon 7 dana.');
       }
     }
+    const validatedCode = payload.registrationCode?.trim()
+      ? await validateOrgRegistrationCode(payload.registrationCode, 'org_federation')
+      : null;
     const fedId = makeSafeId('fed');
     const docPayload: Record<string, unknown> = {
       ownerId: user.uid,
@@ -9775,16 +16667,33 @@ export default function App() {
       managedZones: payload.managedZones.trim().slice(0, 300),
       legalDeclarationAccepted: true,
       legalDeclarationAt: serverTimestamp(),
-      approvalStatus: isAdmin ? 'approved' : 'pending',
+      approvalStatus: isAdmin || validatedCode ? 'approved' : 'pending',
       isPublicDirectory: true,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
+    if (validatedCode) docPayload.registrationCodeUsed = validatedCode;
+    if (payload.region?.trim()) docPayload.region = payload.region.trim().slice(0, 80);
     if (payload.acronym?.trim()) docPayload.acronym = payload.acronym.trim().slice(0, 24);
     if (payload.website?.trim()) docPayload.website = payload.website.trim().slice(0, 200);
     if (payload.description?.trim()) docPayload.description = payload.description.trim().slice(0, 400);
     try {
-      await setDoc(doc(db, 'national_federations', fedId), docPayload);
+      const batch = writeBatch(db);
+      if (validatedCode) {
+        batch.update(doc(db, 'access_codes', validatedCode), {
+          status: 'used',
+          usedByUid: user.uid,
+          usedByEmail: (user.email || '').trim().toLowerCase().slice(0, 128),
+          usedTargetId: fedId,
+          usedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      batch.set(doc(db, 'national_federations', fedId), docPayload);
+      await batch.commit();
+      if (validatedCode) {
+        setAuthNotice('Nacionalni savez / Asocijacija je odmah odobren pomoću registracionog koda!');
+      }
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `national_federations/${fedId}`);
       throw error;
@@ -9792,7 +16701,7 @@ export default function App() {
   };
 
   const handleModerateNationalFederation = async (fedId: string, status: ApprovalStatus) => {
-    if (!isAdmin) return;
+    if (!canModeratePanel) return;
     try {
       await updateDoc(doc(db, 'national_federations', fedId), {
         approvalStatus: status,
@@ -9804,7 +16713,7 @@ export default function App() {
   };
 
   const handleDeleteNationalFederation = async (fedId: string) => {
-    if (!isAdmin) return;
+    if (!canModeratePanel) return;
     try {
       await deleteDoc(doc(db, 'national_federations', fedId));
     } catch (error) {
@@ -9818,6 +16727,7 @@ export default function App() {
     contactPerson: string;
     waterName: string;
     countryCode: string;
+    region?: string;
     city: string;
     address: string;
     registrationNumber?: string;
@@ -9826,7 +16736,43 @@ export default function App() {
     website?: string;
     description?: string;
     legalDeclarationAccepted: boolean;
+    registrationCode?: string;
   }) => {
+    if (isPresentationMode) {
+      if (!payload.legalDeclarationAccepted) {
+        throw new Error('Obavezno je prihvatiti pravnu izjavu.');
+      }
+      const orgId = makeSafeId('org');
+      const nowIso = new Date().toISOString();
+      const demoOrg: CommercialOrganizerProfile = {
+        id: orgId,
+        ownerId: effectiveUid || 'local',
+        organizationName: payload.organizationName.trim().slice(0, 120),
+        organizerKind: payload.organizerKind,
+        contactPerson: payload.contactPerson.trim().slice(0, 100),
+        waterName: payload.waterName.trim().slice(0, 100),
+        countryCode: payload.countryCode.trim().slice(0, 8),
+        region: payload.region?.trim().slice(0, 80) || undefined,
+        city: payload.city.trim().slice(0, 80),
+        address: payload.address.trim().slice(0, 160),
+        registrationNumber: payload.registrationNumber?.trim().slice(0, 60) || undefined,
+        phone: payload.phone.trim().slice(0, 40),
+        email: payload.email.trim().slice(0, 120),
+        website: payload.website?.trim().slice(0, 200) || undefined,
+        description: payload.description?.trim().slice(0, 400) || undefined,
+        legalDeclarationAccepted: true,
+        approvalStatus: 'approved',
+        isPublicDirectory: true,
+        delegateUids: [],
+        delegates: [],
+        createdAtIso: nowIso,
+      };
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        commercialOrgs: [demoOrg, ...prev.commercialOrgs],
+      }));
+      return;
+    }
     if (!user) {
       setIsAuthModalOpen(true);
       return;
@@ -9852,6 +16798,9 @@ export default function App() {
         throw new Error('Prethodni zahtev je nedavno odbijen. Novu prijavu možeš poslati nakon 7 dana.');
       }
     }
+    const validatedCode = payload.registrationCode?.trim()
+      ? await validateOrgRegistrationCode(payload.registrationCode, 'org_commercial')
+      : null;
     const orgId = makeSafeId('org');
     const docPayload: Record<string, unknown> = {
       ownerId: user.uid,
@@ -9866,18 +16815,35 @@ export default function App() {
       email: payload.email.trim().slice(0, 120),
       legalDeclarationAccepted: true,
       legalDeclarationAt: serverTimestamp(),
-      approvalStatus: isAdmin ? 'approved' : 'pending',
+      approvalStatus: isAdmin || validatedCode ? 'approved' : 'pending',
       isPublicDirectory: true,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
+    if (validatedCode) docPayload.registrationCodeUsed = validatedCode;
+    if (payload.region?.trim()) docPayload.region = payload.region.trim().slice(0, 80);
     if (payload.registrationNumber?.trim()) {
       docPayload.registrationNumber = payload.registrationNumber.trim().slice(0, 60);
     }
     if (payload.website?.trim()) docPayload.website = payload.website.trim().slice(0, 200);
     if (payload.description?.trim()) docPayload.description = payload.description.trim().slice(0, 400);
     try {
-      await setDoc(doc(db, 'commercial_organizers', orgId), docPayload);
+      const batch = writeBatch(db);
+      if (validatedCode) {
+        batch.update(doc(db, 'access_codes', validatedCode), {
+          status: 'used',
+          usedByUid: user.uid,
+          usedByEmail: (user.email || '').trim().toLowerCase().slice(0, 128),
+          usedTargetId: orgId,
+          usedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      batch.set(doc(db, 'commercial_organizers', orgId), docPayload);
+      await batch.commit();
+      if (validatedCode) {
+        setAuthNotice('Komercijalni revir / Organizator je odmah odobren pomoću registracionog koda!');
+      }
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `commercial_organizers/${orgId}`);
       throw error;
@@ -9885,7 +16851,7 @@ export default function App() {
   };
 
   const handleModerateCommercialOrganizer = async (orgId: string, status: ApprovalStatus) => {
-    if (!isAdmin) return;
+    if (!canModeratePanel) return;
     try {
       await updateDoc(doc(db, 'commercial_organizers', orgId), {
         approvalStatus: status,
@@ -9897,7 +16863,7 @@ export default function App() {
   };
 
   const handleDeleteCommercialOrganizer = async (orgId: string) => {
-    if (!isAdmin) return;
+    if (!canModeratePanel) return;
     try {
       await deleteDoc(doc(db, 'commercial_organizers', orgId));
     } catch (error) {
@@ -10010,6 +16976,328 @@ export default function App() {
     }
   };
 
+  // Primary-Admin-only presentation reset: wipes test entries from Firestore & localStorage
+  // while keeping admin/moderator roles, staff invites, app settings, stations, and fish calendar intact.
+  const handleResetTestDataForPresentation = async (options: {
+    personalLogs: boolean;
+    organizations: boolean;
+    marketplaceAndEvents: boolean;
+  }): Promise<{ deletedCount: number; failedGroups: string[] }> => {
+    if (!isPrimaryAdmin) {
+      throw new Error(
+        lang === 'sr'
+          ? 'Samo glavni administrator može očistiti testne podatke.'
+          : 'Only the primary administrator can reset test data.'
+      );
+    }
+
+    let deletedCount = 0;
+    const failedGroups: string[] = [];
+
+    const deleteDocsFromQuery = async (
+      qRef: ReturnType<typeof query> | ReturnType<typeof collection>,
+      label: string
+    ) => {
+      try {
+        const snap = await getDocs(qRef);
+        for (const d of snap.docs) {
+          try {
+            await deleteDoc(d.ref);
+            deletedCount += 1;
+          } catch {
+            // Continue deleting remaining docs even if one subdoc is protected
+          }
+        }
+      } catch {
+        failedGroups.push(label);
+      }
+    };
+
+    const safeDeleteDoc = async (ref: ReturnType<typeof doc>) => {
+      try {
+        await deleteDoc(ref);
+        deletedCount += 1;
+      } catch {
+        // Ignore non-existent or already-deleted doc
+      }
+    };
+
+    // 1. Personal test logs & local browser cache
+    if (options.personalLogs) {
+      if (user) {
+        const userSubcols = [
+          'catches',
+          'licenses',
+          'spots',
+          'feedings',
+          'gear',
+          'sessions',
+          'checklist',
+          'expenses',
+          'private_cameras',
+          'warden_patrol_logs',
+          'commercial_team_records',
+        ];
+        for (const sub of userSubcols) {
+          await deleteDocsFromQuery(collection(db, 'users', user.uid, sub), `users/${sub}`);
+        }
+      }
+
+      const personalKeys = [
+        LOCAL_CATCHES_KEY,
+        LOCAL_LICENSES_KEY,
+        LOCAL_SPOTS_KEY,
+        LOCAL_FEEDINGS_KEY,
+        LOCAL_GEAR_KEY,
+        LOCAL_SESSIONS_KEY,
+        LOCAL_CHECKLIST_KEY,
+        LOCAL_EXPENSES_KEY,
+        LOCAL_SONAR_KEY,
+        LOCAL_PRIVATE_CAMERAS_KEY,
+      ];
+      for (const k of personalKeys) {
+        try {
+          localStorage.removeItem(k);
+        } catch {
+          // ignore storage errors
+        }
+      }
+      setLocalCatches([]);
+      setLocalLicenses([]);
+      setLocalSpots([]);
+      setLocalFeedings([]);
+      setLocalGear([]);
+      setLocalSessions([]);
+      setLocalExpenses([]);
+      setLocalPrivateCameras([]);
+      setSonarTerrain(null);
+      setLocalChecklist(
+        getLocalizedChecklistLabels(lang).map((label, idx) => ({
+          id: `chk_def_${idx + 1}`,
+          label,
+          checked: false,
+        }))
+      );
+    }
+
+    // 2. Organizations, wardens, field reports, org books & org chats
+    if (options.organizations) {
+      if (user) {
+        await deleteDocsFromQuery(
+          collection(db, 'users', user.uid, 'memberships'),
+          'users/memberships'
+        );
+        await deleteDocsFromQuery(
+          collection(db, 'users', user.uid, 'warden_patrol_logs'),
+          'users/warden_patrol_logs'
+        );
+        await deleteDocsFromQuery(
+          collection(db, 'users', user.uid, 'commercial_team_records'),
+          'users/commercial_team_records'
+        );
+      }
+
+      // Associations + subcollections + org chats
+      try {
+        const assocSnap = await getDocs(
+          query(collection(db, 'associations'), where('isPublicDirectory', '==', true))
+        );
+        for (const aDoc of assocSnap.docs) {
+          const aid = aDoc.id;
+          await deleteDocsFromQuery(collection(db, 'associations', aid, 'members'), `assoc/${aid}/members`);
+          await deleteDocsFromQuery(collection(db, 'associations', aid, 'roster'), `assoc/${aid}/roster`);
+          await safeDeleteDoc(doc(db, 'associations', aid, 'secrets', 'join'));
+          await safeDeleteDoc(doc(db, 'associations', aid, 'feed', 'latest'));
+          await safeDeleteDoc(doc(db, 'associations', aid, 'water_reports', 'latest'));
+          await deleteDocsFromQuery(
+            collection(db, 'org_chats', 'association', 'rooms', aid, 'messages'),
+            `org_chats/association/${aid}`
+          );
+          await safeDeleteDoc(doc(db, 'org_chats', 'association', 'rooms', aid));
+          await safeDeleteDoc(aDoc.ref);
+        }
+      } catch {
+        failedGroups.push('associations');
+      }
+
+      // National federations + org chats
+      try {
+        const fedSnap = await getDocs(collection(db, 'national_federations'));
+        for (const fDoc of fedSnap.docs) {
+          await deleteDocsFromQuery(
+            collection(db, 'org_chats', 'federation', 'rooms', fDoc.id, 'messages'),
+            `org_chats/federation/${fDoc.id}`
+          );
+          await safeDeleteDoc(doc(db, 'org_chats', 'federation', 'rooms', fDoc.id));
+          await safeDeleteDoc(fDoc.ref);
+        }
+      } catch {
+        failedGroups.push('national_federations');
+      }
+
+      // Commercial organizers + org chats
+      try {
+        const orgSnap = await getDocs(collection(db, 'commercial_organizers'));
+        for (const oDoc of orgSnap.docs) {
+          await deleteDocsFromQuery(
+            collection(db, 'org_chats', 'commercial', 'rooms', oDoc.id, 'messages'),
+            `org_chats/commercial/${oDoc.id}`
+          );
+          await safeDeleteDoc(doc(db, 'org_chats', 'commercial', 'rooms', oDoc.id));
+          await safeDeleteDoc(oDoc.ref);
+        }
+      } catch {
+        failedGroups.push('commercial_organizers');
+      }
+
+      // Warden profiles (+ messages), directory & public reports
+      try {
+        const wpSnap = await getDocs(collection(db, 'warden_profiles'));
+        for (const wpDoc of wpSnap.docs) {
+          await deleteDocsFromQuery(
+            collection(db, 'warden_profiles', wpDoc.id, 'messages'),
+            `warden_profiles/${wpDoc.id}/messages`
+          );
+          await safeDeleteDoc(wpDoc.ref);
+        }
+      } catch {
+        failedGroups.push('warden_profiles');
+      }
+
+      await deleteDocsFromQuery(collection(db, 'warden_directory'), 'warden_directory');
+      await deleteDocsFromQuery(
+        query(collection(db, 'warden_reports'), where('isPublic', '==', true)),
+        'warden_reports'
+      );
+      await deleteDocsFromQuery(collection(db, 'association_invites'), 'association_invites');
+      await deleteDocsFromQuery(collection(db, 'org_book_records'), 'org_book_records');
+      await deleteDocsFromQuery(
+        query(collection(db, 'restricted_zones'), where('isActive', '==', true)),
+        'restricted_zones'
+      );
+      await deleteDocsFromQuery(collection(db, 'map_ramps'), 'map_ramps');
+      await deleteDocsFromQuery(collection(db, 'water_cameras'), 'water_cameras');
+      await deleteDocsFromQuery(collection(db, 'poaching_reports'), 'poaching_reports');
+      await deleteDocsFromQuery(collection(db, 'poaching_map_pins'), 'poaching_map_pins');
+
+      try {
+        localStorage.removeItem(LOCAL_WARDENS_KEY);
+      } catch {
+        // ignore
+      }
+      setLocalWardenReports([]);
+    }
+
+    // 3. Competitions, commercial waters, leagues, classifieds, sponsors, banners, forum, SOS & presence
+    if (options.marketplaceAndEvents) {
+      // Competitions + subcollections
+      try {
+        const compSnap = await getDocs(collection(db, 'competitions'));
+        for (const cDoc of compSnap.docs) {
+          const cid = cDoc.id;
+          await deleteDocsFromQuery(
+            collection(db, 'competitions', cid, 'report_photos'),
+            `competitions/${cid}/report_photos`
+          );
+          await deleteDocsFromQuery(
+            collection(db, 'competitions', cid, 'live_updates'),
+            `competitions/${cid}/live_updates`
+          );
+          try {
+            const regSnap = await getDocs(collection(db, 'competitions', cid, 'registrations'));
+            for (const rDoc of regSnap.docs) {
+              await safeDeleteDoc(
+                doc(db, 'competitions', cid, 'registrations', rDoc.id, 'private', 'contact')
+              );
+              await safeDeleteDoc(rDoc.ref);
+            }
+          } catch {
+            // ignore registration subcollection read error
+          }
+          await safeDeleteDoc(cDoc.ref);
+        }
+      } catch {
+        failedGroups.push('competitions');
+      }
+
+      await deleteDocsFromQuery(collection(db, 'competition_leagues'), 'competition_leagues');
+      await deleteDocsFromQuery(collection(db, 'competition_invitations'), 'competition_invitations');
+      await deleteDocsFromQuery(collection(db, 'competition_reports'), 'competition_reports');
+      await deleteDocsFromQuery(collection(db, 'commercial_waters'), 'commercial_waters');
+
+      // Classified ads + messages + reports
+      try {
+        const adSnap = await getDocs(collection(db, 'classified_ads'));
+        for (const adDoc of adSnap.docs) {
+          await deleteDocsFromQuery(
+            collection(db, 'classified_ads', adDoc.id, 'messages'),
+            `classified_ads/${adDoc.id}/messages`
+          );
+          await safeDeleteDoc(adDoc.ref);
+        }
+      } catch {
+        failedGroups.push('classified_ads');
+      }
+      await deleteDocsFromQuery(collection(db, 'classified_ad_reports'), 'classified_ad_reports');
+
+      // Tackle shops / sponsors + messages + reports + sponsor banners
+      try {
+        const shopSnap = await getDocs(collection(db, 'tackle_shops'));
+        for (const sDoc of shopSnap.docs) {
+          await deleteDocsFromQuery(
+            collection(db, 'tackle_shops', sDoc.id, 'messages'),
+            `tackle_shops/${sDoc.id}/messages`
+          );
+          await safeDeleteDoc(sDoc.ref);
+        }
+      } catch {
+        failedGroups.push('tackle_shops');
+      }
+      await deleteDocsFromQuery(collection(db, 'shop_ad_reports'), 'shop_ad_reports');
+      await deleteDocsFromQuery(collection(db, 'sponsor_banners'), 'sponsor_banners');
+
+      // Forum posts + replies
+      try {
+        const forumSnap = await getDocs(collection(db, 'forum_posts'));
+        for (const pDoc of forumSnap.docs) {
+          await deleteDocsFromQuery(
+            collection(db, 'forum_posts', pDoc.id, 'replies'),
+            `forum_posts/${pDoc.id}/replies`
+          );
+          await safeDeleteDoc(pDoc.ref);
+        }
+      } catch {
+        failedGroups.push('forum_posts');
+      }
+
+      await deleteDocsFromQuery(collection(db, 'sos_alerts'), 'sos_alerts');
+      await deleteDocsFromQuery(collection(db, 'water_presence'), 'water_presence');
+      await deleteDocsFromQuery(collection(db, 'ai_moderation_logs'), 'ai_moderation_logs');
+
+      const marketKeys = [
+        LOCAL_SHOPS_KEY,
+        LOCAL_CLASSIFIEDS_KEY,
+        LOCAL_WATERS_KEY,
+        LOCAL_COMPETITIONS_KEY,
+        LOCAL_REGISTRATIONS_KEY,
+      ];
+      for (const k of marketKeys) {
+        try {
+          localStorage.removeItem(k);
+        } catch {
+          // ignore
+        }
+      }
+      setLocalShops([]);
+      setLocalClassifieds([]);
+      setLocalWaters([]);
+      setLocalCompetitions([]);
+      setLocalRegistrations({});
+    }
+
+    return { deletedCount, failedGroups };
+  };
+
   // Delegate (Zamenici / Opunomoćena lica) management handlers
   const sanitizeDelegatesPayload = (delegates: EntityDelegate[]) => {
     const unique = new Map<string, EntityDelegate>();
@@ -10058,8 +17346,17 @@ export default function App() {
   };
 
   const handleUpdateAssociationDelegates = async (assocId: string, delegates: EntityDelegate[]) => {
-    if (!user) return;
     const { delegateUids, delegates: clean } = sanitizeDelegatesPayload(delegates);
+    if (isPresentationMode) {
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        associations: prev.associations.map((a) =>
+          a.id === assocId ? { ...a, delegateUids, delegates: clean } : a
+        ),
+      }));
+      return;
+    }
+    if (!user) return;
     try {
       await updateDoc(doc(db, 'associations', assocId), {
         delegateUids,
@@ -10075,8 +17372,17 @@ export default function App() {
   };
 
   const handleUpdateFederationDelegates = async (fedId: string, delegates: EntityDelegate[]) => {
-    if (!user) return;
     const { delegateUids, delegates: clean } = sanitizeDelegatesPayload(delegates);
+    if (isPresentationMode) {
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        federations: prev.federations.map((f) =>
+          f.id === fedId ? { ...f, delegateUids, delegates: clean } : f
+        ),
+      }));
+      return;
+    }
+    if (!user) return;
     try {
       await updateDoc(doc(db, 'national_federations', fedId), {
         delegateUids,
@@ -10092,8 +17398,17 @@ export default function App() {
   };
 
   const handleUpdateCommercialOrgDelegates = async (orgId: string, delegates: EntityDelegate[]) => {
-    if (!user) return;
     const { delegateUids, delegates: clean } = sanitizeDelegatesPayload(delegates);
+    if (isPresentationMode) {
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        commercialOrgs: prev.commercialOrgs.map((o) =>
+          o.id === orgId ? { ...o, delegateUids, delegates: clean } : o
+        ),
+      }));
+      return;
+    }
+    if (!user) return;
     try {
       await updateDoc(doc(db, 'commercial_organizers', orgId), {
         delegateUids,
@@ -10109,8 +17424,18 @@ export default function App() {
   };
 
   const handleUpdateWardenDelegates = async (delegates: EntityDelegate[]) => {
-    if (!user) return;
     const { delegateUids, delegates: clean } = sanitizeDelegatesPayload(delegates);
+    if (isPresentationMode) {
+      const uid = effectiveUid;
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        wardenProfiles: (prev.wardenProfiles || []).map((wp) =>
+          wp.ownerId === uid ? { ...wp, delegateUids, delegates: clean } : wp
+        ),
+      }));
+      return;
+    }
+    if (!user) return;
     try {
       await updateDoc(doc(db, 'warden_profiles', user.uid), {
         delegateUids,
@@ -10213,15 +17538,45 @@ export default function App() {
     orgName?: string;
     orgKind?: 'association' | 'federation' | 'warden';
   }) => {
+    if (isPresentationMode) {
+      const postId = makeSafeId('fpost');
+      const nowIso = new Date().toISOString();
+      const demoPost: ForumPost = {
+        id: postId,
+        room: payload.room,
+        authorId: 'local',
+        authorName: 'Demo tester',
+        title: payload.title.trim().slice(0, 120),
+        body: payload.body.trim().slice(0, 1200),
+        countryCode: payload.countryCode?.trim().slice(0, 8),
+        river: payload.riverName?.trim().slice(0, 80),
+        waterCondition: payload.waterCondition?.trim().slice(0, 60),
+        baitUsed: payload.baitUsed?.trim().slice(0, 100),
+        photoDataUrl: payload.photoDataUrl,
+        assocId: payload.assocId?.trim().slice(0, 128),
+        orgName: payload.orgName?.trim().slice(0, 100),
+        orgKind: payload.orgKind,
+        isLocked: false,
+        isActive: true,
+        replyCount: 0,
+        adminStatus: payload.room === 'pitanja_adminu' ? 'novo' : undefined,
+        createdAtIso: nowIso,
+      };
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        forumPosts: [demoPost, ...prev.forumPosts],
+      }));
+      return postId;
+    }
     if (!user) {
       setIsAuthModalOpen(true);
       throw new Error('Prijavi se na nalog da bi objavio na forumu.');
     }
     const canWritePublic = Boolean(
-      user.emailVerified || user.providerData.some((p) => p.providerId === 'facebook.com')
+      isAdmin || user.emailVerified
     );
     if (!canWritePublic) {
-      throw new Error('Potvrdi email adresu ili se prijavi putem Google/Facebook naloga.');
+      throw new Error('Potvrdi email adresu ili se prijavi putem Google (Gmail) naloga.');
     }
     if (myMuteUntilIso && !isAdmin) {
       throw new Error(
@@ -10292,6 +17647,31 @@ export default function App() {
     sector: string;
     countryCode: string;
   }) => {
+    if (isPresentationMode) {
+      const wardenDocId = makeSafeId('orgw');
+      const demoEntry: WardenDirectoryEntry = {
+        id: wardenDocId,
+        ownerId: effectiveUid || 'local',
+        role: 'ribocuvar',
+        fullName: payload.fullName.trim().slice(0, 80),
+        serviceOrAssocName: payload.orgName.trim().slice(0, 100),
+        countryCode: (payload.countryCode || activeAdCountryCode || 'RS').slice(0, 8),
+        river: payload.river.trim().slice(0, 80),
+        sector: payload.sector.trim().slice(0, 100),
+        badgeNumber: payload.badgeNumber?.trim().slice(0, 40) || undefined,
+        assocId: payload.orgType === 'association' ? payload.orgId : undefined,
+        registeredByOrgId: payload.orgId,
+        registeredByOrgType: payload.orgType,
+        registeredByOrgName: payload.orgName.trim().slice(0, 100),
+        isPublic: true,
+        createdAtIso: new Date().toISOString(),
+      };
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        wardenDirectory: [demoEntry, ...(prev.wardenDirectory || [])],
+      }));
+      return;
+    }
     if (!user) {
       setIsAuthModalOpen(true);
       return;
@@ -10327,6 +17707,13 @@ export default function App() {
   };
 
   const handleDeleteOrgWarden = async (wardenId: string) => {
+    if (isPresentationMode) {
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        wardenDirectory: (prev.wardenDirectory || []).filter((w) => w.id !== wardenId),
+      }));
+      return;
+    }
     if (!user) return;
     try {
       await deleteDoc(doc(db, 'warden_directory', wardenId));
@@ -10339,11 +17726,32 @@ export default function App() {
   const handleSaveOrgBookRecord = async (
     record: Omit<OrgBookRecord, 'id' | 'ownerId' | 'createdAtIso' | 'updatedAtIso'>
   ) => {
-    if (!user) return;
+    const activeUid = effectiveUid || user?.uid;
+    if (!activeUid) return;
     const recordId = makeSafeId('obk');
     const allowedUids = Array.from(
-      new Set([...(record.allowedUids || []), user.uid].filter((v) => /^[a-zA-Z0-9_-]{1,128}$/.test(v)))
+      new Set([...(record.allowedUids || []), activeUid].filter((v) => /^[a-zA-Z0-9_-]{1,128}$/.test(v)))
     ).slice(0, 15);
+    if (isPresentationMode) {
+      const nowIso = new Date().toISOString();
+      const demoRecord: OrgBookRecord = {
+        ...record,
+        id: recordId,
+        ownerId: activeUid,
+        orgName: record.orgName.trim().slice(0, 100),
+        title: record.title.trim().slice(0, 140),
+        entryDate: record.entryDate.slice(0, 40),
+        allowedUids,
+        createdAtIso: nowIso,
+        updatedAtIso: nowIso,
+      };
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        orgBookRecords: [demoRecord, ...(prev.orgBookRecords || [])],
+      }));
+      return;
+    }
+    if (!user) return;
     const docData: Record<string, unknown> = {
       orgId: record.orgId,
       orgKind: record.orgKind,
@@ -10402,6 +17810,16 @@ export default function App() {
       >
     >
   ) => {
+    if (isPresentationMode) {
+      const nowIso = new Date().toISOString();
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        orgBookRecords: (prev.orgBookRecords || []).map((rec) =>
+          rec.id === recordId ? { ...rec, ...patch, updatedAtIso: nowIso } : rec
+        ),
+      }));
+      return;
+    }
     if (!user) return;
     const updatePayload: Record<string, unknown> = {
       updatedAt: serverTimestamp(),
@@ -10442,6 +17860,13 @@ export default function App() {
   };
 
   const handleDeleteOrgBookRecord = async (recordId: string) => {
+    if (isPresentationMode) {
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        orgBookRecords: (prev.orgBookRecords || []).filter((r) => r.id !== recordId),
+      }));
+      return;
+    }
     if (!user) return;
     try {
       await deleteDoc(doc(db, 'org_book_records', recordId));
@@ -10563,10 +17988,10 @@ export default function App() {
     report: CompetitionOfficialReport,
     options?: { alsoFinish?: boolean; clearDraft?: boolean }
   ) => {
-    const publisherName = (user?.displayName || user?.email?.split('@')[0] || 'Organizator').slice(
-      0,
-      80
-    );
+    const publisherName = (
+      (isPresentationMode ? effectiveDisplayName : user?.displayName || user?.email?.split('@')[0]) ||
+      'Organizator'
+    ).slice(0, 80);
     const livePhotoCount = Math.min(
       10,
       Math.max(report.photoCount || 0, reportPhotosByComp[compId]?.length || 0)
@@ -10578,6 +18003,32 @@ export default function App() {
       publishedByName: publisherName,
     };
     const autoSummary = buildResultsSummaryFromReport(enrichedReport);
+
+    if (isPresentationMode) {
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        competitions: (prev.competitions || []).map((item) =>
+          item.id === compId
+            ? {
+                ...item,
+                officialReport: enrichedReport,
+                ...(options?.clearDraft ? { refereeDraftReport: undefined } : {}),
+                ...(options?.alsoFinish
+                  ? {
+                      liveStatus: 'finished' as CompetitionLiveStatus,
+                      liveFinishedAtIso: new Date().toISOString(),
+                      activeRefereeUids: [],
+                      activeReferees: [],
+                    }
+                  : {}),
+                resultsSummary: autoSummary || item.resultsSummary,
+                resultsUpdatedAtIso: new Date().toISOString(),
+              }
+            : item
+        ),
+      }));
+      return;
+    }
 
     if (user && isCloudCompetitionId(compId)) {
       const sanitized = sanitizeOfficialReportForFirestore(enrichedReport, publisherName);
@@ -10633,7 +18084,10 @@ export default function App() {
     compId: string,
     draft: CompetitionOfficialReport
   ) => {
-    const refereeName = (user?.displayName || user?.email?.split('@')[0] || 'Sudija').slice(0, 80);
+    const refereeName = (
+      (isPresentationMode ? effectiveDisplayName : user?.displayName || user?.email?.split('@')[0]) ||
+      'Sudija'
+    ).slice(0, 80);
     const livePhotoCount = Math.min(
       10,
       Math.max(draft.photoCount || 0, reportPhotosByComp[compId]?.length || 0)
@@ -10644,6 +18098,16 @@ export default function App() {
       publishedAtIso: new Date().toISOString(),
       publishedByName: refereeName,
     };
+
+    if (isPresentationMode) {
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        competitions: (prev.competitions || []).map((item) =>
+          item.id === compId ? { ...item, refereeDraftReport: enrichedDraft } : item
+        ),
+      }));
+      return;
+    }
 
     if (user && isCloudCompetitionId(compId)) {
       const sanitized = sanitizeOfficialReportForFirestore(enrichedDraft, refereeName);
@@ -10984,7 +18448,7 @@ export default function App() {
     compId: string,
     status: CompetitionLiveStatus
   ) => {
-    if (user && isCloudCompetitionId(compId)) {
+    if (!isPresentationMode && user && isCloudCompetitionId(compId)) {
       const payload: Record<string, unknown> = {
         liveStatus: status,
         updatedAt: serverTimestamp(),
@@ -11005,24 +18469,28 @@ export default function App() {
         throw error;
       }
     } else {
-      setLocalCompetitions((prev) =>
-        prev.map((item) =>
-          item.id === compId
-            ? {
-                ...item,
-                liveStatus: status,
-                ...(status === 'live' ? { liveStartedAtIso: new Date().toISOString() } : {}),
-                ...(status === 'finished'
-                  ? {
-                      liveFinishedAtIso: new Date().toISOString(),
-                      activeRefereeUids: [],
-                      activeReferees: [],
-                    }
-                  : {}),
-              }
-            : item
-        )
-      );
+      const applyPatch = (item: FishingCompetition): FishingCompetition =>
+        item.id === compId
+          ? {
+              ...item,
+              liveStatus: status,
+              ...(status === 'live' ? { liveStartedAtIso: new Date().toISOString() } : {}),
+              ...(status === 'finished'
+                ? {
+                    liveFinishedAtIso: new Date().toISOString(),
+                    activeRefereeUids: [],
+                    activeReferees: [],
+                  }
+                : {}),
+            }
+          : item;
+      if (isPresentationMode) {
+        setPresentationSandbox((prev) => ({
+          ...prev,
+          competitions: prev.competitions.map(applyPatch),
+        }));
+      }
+      setLocalCompetitions((prev) => prev.map(applyPatch));
     }
   };
 
@@ -11030,33 +18498,174 @@ export default function App() {
     compId: string,
     referees: CompetitionReferee[]
   ) => {
-    const cleanList = referees.slice(0, 2).map((r) => ({
-      uid: r.uid.trim(),
-      displayName: r.displayName.trim().slice(0, 80),
-      roleLabel: (r.roleLabel || 'Glavni sudija').trim().slice(0, 40),
-      assignedAtIso: r.assignedAtIso || new Date().toISOString(),
-    }));
+    const makeSudCode = () => {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      const seg = () =>
+        Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+      return `SUD-${seg()}-${seg()}`;
+    };
+    const cleanList: CompetitionReferee[] = referees.slice(0, 6).map((r) => {
+      const code = (r.refereeCode || makeSudCode()).trim().toUpperCase().slice(0, 32);
+      const item: CompetitionReferee = {
+        uid: r.uid.trim(),
+        displayName: r.displayName.trim().slice(0, 80),
+        roleLabel: (r.roleLabel || 'Glavni sudija').trim().slice(0, 40),
+        assignedAtIso: r.assignedAtIso || new Date().toISOString(),
+        refereeCode: code,
+      };
+      if (r.claimedByUid) item.claimedByUid = r.claimedByUid;
+      return item;
+    });
     const cleanUids = cleanList.map((r) => r.uid);
 
-    if (user && isCloudCompetitionId(compId)) {
+    if (!isPresentationMode && user && isCloudCompetitionId(compId)) {
       try {
         await updateDoc(doc(db, 'competitions', compId), {
           activeRefereeUids: cleanUids,
           activeReferees: cleanList,
           updatedAt: serverTimestamp(),
         });
+        // Persist unique referee_codes docs so appointed referees can claim their slot with SUD code
+        for (const r of cleanList) {
+          if (!r.refereeCode || r.claimedByUid) continue;
+          const codeRef = doc(db, 'competitions', compId, 'referee_codes', r.refereeCode);
+          const existingSnap = await getDoc(codeRef).catch(() => null);
+          if (!existingSnap || !existingSnap.exists()) {
+            const roleKey =
+              r.roleLabel?.toLowerCase().includes('sektor') ||
+              r.roleLabel?.toLowerCase().includes('pomoć')
+                ? 'sektorski_sudija'
+                : 'glavni_sudija';
+            await setDoc(codeRef, {
+              compId,
+              code: r.refereeCode,
+              refereeName: r.displayName,
+              role: roleKey,
+              status: 'active',
+              createdBy: user.uid,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          }
+        }
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, `competitions/${compId}`);
         throw error;
       }
     } else {
-      setLocalCompetitions((prev) =>
-        prev.map((item) =>
-          item.id === compId
-            ? { ...item, activeRefereeUids: cleanUids, activeReferees: cleanList }
-            : item
-        )
+      const applyPatch = (item: FishingCompetition): FishingCompetition =>
+        item.id === compId
+          ? { ...item, activeRefereeUids: cleanUids, activeReferees: cleanList }
+          : item;
+      if (isPresentationMode) {
+        setPresentationSandbox((prev) => ({
+          ...prev,
+          competitions: prev.competitions.map(applyPatch),
+        }));
+      }
+      setLocalCompetitions((prev) => prev.map(applyPatch));
+    }
+  };
+
+  const handleClaimCompetitionRefereeCode = async (
+    compId: string,
+    rawCode: string
+  ): Promise<string> => {
+    const cleanCode = rawCode.trim().toUpperCase();
+    if (!cleanCode) throw new Error('Unesi jedinstveni sudijski kod (SUD-XXXX-XXXX).');
+
+    if (isPresentationMode) {
+      const targetUid = effectiveUid || 'demo_referee';
+      const comp = (presentationSandbox.competitions || []).find((c) => c.id === compId);
+      const refs = comp?.activeReferees || [];
+      const matchIdx = refs.findIndex((r) => (r.refereeCode || '').toUpperCase() === cleanCode);
+      if (matchIdx === -1) {
+        throw new Error('Sudijski kod nije pronađen na ovom takmičenju.');
+      }
+      const nextRefs = refs.map((r, idx) =>
+        idx === matchIdx
+          ? { ...r, uid: targetUid, claimedByUid: targetUid, displayName: effectiveDisplayName }
+          : r
       );
+      const nextUids = Array.from(new Set(nextRefs.map((r) => r.uid)));
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        competitions: prev.competitions.map((c) =>
+          c.id === compId ? { ...c, activeReferees: nextRefs, activeRefereeUids: nextUids } : c
+        ),
+      }));
+      return 'Sudijski kod je uspešno aktiviran! Sada imaš pun sudijski pristup ovom takmičenju.';
+    }
+
+    if (!user) {
+      setIsAuthModalOpen(true);
+      throw new Error('Prijavi se da bi aktivirao sudijski kod.');
+    }
+
+    const codeRef = doc(db, 'competitions', compId, 'referee_codes', cleanCode);
+    const compRef = doc(db, 'competitions', compId);
+    const [codeSnap, compSnap] = await Promise.all([getDoc(codeRef), getDoc(compRef)]);
+    if (!codeSnap.exists()) {
+      throw new Error('Sudijski kod ne postoji za ovo takmičenje. Proveri kod kod organizatora.');
+    }
+    const codeData = codeSnap.data();
+    if (codeData.status !== 'active') {
+      throw new Error('Ovaj sudijski kod je već iskorišćen.');
+    }
+    if (!compSnap.exists()) {
+      throw new Error('Takmičenje nije pronađeno.');
+    }
+    const compData = compSnap.data();
+    const existingRefs: CompetitionReferee[] = Array.isArray(compData.activeReferees)
+      ? (compData.activeReferees as CompetitionReferee[])
+      : [];
+    const claimerName = (user.displayName || user.email?.split('@')[0] || String(codeData.refereeName || 'Sudija')).slice(0, 80);
+
+    let matched = false;
+    const nextRefs: CompetitionReferee[] = existingRefs.slice(0, 6).map((r) => {
+      if ((r.refereeCode || '').toUpperCase() === cleanCode) {
+        matched = true;
+        return {
+          ...r,
+          uid: user.uid,
+          claimedByUid: user.uid,
+          displayName: r.displayName || claimerName,
+        };
+      }
+      return r;
+    });
+    if (!matched && nextRefs.length < 6) {
+      nextRefs.push({
+        uid: user.uid,
+        claimedByUid: user.uid,
+        displayName: String(codeData.refereeName || claimerName).slice(0, 80),
+        roleLabel: codeData.role === 'sektorski_sudija' ? 'Sudija sektora' : 'Glavni sudija',
+        assignedAtIso: new Date().toISOString(),
+        refereeCode: cleanCode,
+      });
+    }
+    const nextUids = Array.from(new Set(nextRefs.map((r) => r.uid))).slice(0, 6);
+
+    const batch = writeBatch(db);
+    batch.update(codeRef, {
+      status: 'claimed',
+      claimedByUid: user.uid,
+      claimedByName: claimerName,
+      claimedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.update(compRef, {
+      activeRefereeUids: nextUids,
+      activeReferees: nextRefs,
+      lastClaimedRefereeCode: cleanCode,
+      updatedAt: serverTimestamp(),
+    });
+    try {
+      await batch.commit();
+      return 'Sudijski kod je uspešno aktiviran! Sada možeš unositi merenja, fotografije i izveštaj.';
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `competitions/${compId}`);
+      throw error;
     }
   };
 
@@ -11069,6 +18678,7 @@ export default function App() {
       sectorOrPeg?: string;
       photoDataUrl?: string;
       authorRole: 'organizer' | 'delegate' | 'referee' | 'admin';
+      authorNameOverride?: string;
     }
   ) => {
     const visibility = payload.kind === 'internal_incident' ? 'internal' : 'public';
@@ -11078,7 +18688,7 @@ export default function App() {
     if (!cleanMessage) throw new Error('Poruka ne može biti prazna.');
 
     // Public live updates go through the AI moderator to enforce clean, factual language
-    if (visibility === 'public' && user) {
+    if (!isPresentationMode && visibility === 'public' && user) {
       await handleModerateTextWithAi(
         'takmicenja_diskusija',
         `${cleanTitle ? `${cleanTitle}\n` : ''}${cleanMessage}`
@@ -11086,15 +18696,17 @@ export default function App() {
     }
 
     const updateId = makeSafeId('clive');
-    const authorName = (user?.displayName || user?.email?.split('@')[0] || 'Organizator').slice(
-      0,
-      80
-    );
+    const authorName = (
+      payload.authorNameOverride?.trim() ||
+      (isPresentationMode
+        ? effectiveDisplayName
+        : user?.displayName || user?.email?.split('@')[0] || 'Organizator')
+    ).slice(0, 80);
     const currentPublicCount = (liveUpdatesByComp[compId] || []).filter(
       (u) => u.visibility === 'public'
     ).length;
 
-    if (user && isCloudCompetitionId(compId)) {
+    if (!isPresentationMode && user && isCloudCompetitionId(compId)) {
       const docData: Record<string, unknown> = {
         compId,
         kind: payload.kind,
@@ -11140,7 +18752,7 @@ export default function App() {
         message: cleanMessage,
         sectorOrPeg: cleanSector || undefined,
         photoDataUrl: payload.photoDataUrl,
-        authorId: user?.uid || 'local',
+        authorId: effectiveUid || 'local',
         authorName,
         authorRole: payload.authorRole,
         createdAtIso: new Date().toISOString(),
@@ -11150,13 +18762,17 @@ export default function App() {
         [compId]: [localItem, ...(prev[compId] || [])],
       }));
       if (visibility === 'public') {
-        setLocalCompetitions((prev) =>
-          prev.map((item) =>
-            item.id === compId
-              ? { ...item, liveUpdatesCount: (item.liveUpdatesCount || 0) + 1 }
-              : item
-          )
-        );
+        const incPatch = (item: FishingCompetition): FishingCompetition =>
+          item.id === compId
+            ? { ...item, liveUpdatesCount: (item.liveUpdatesCount || 0) + 1 }
+            : item;
+        if (isPresentationMode) {
+          setPresentationSandbox((prev) => ({
+            ...prev,
+            competitions: prev.competitions.map(incPatch),
+          }));
+        }
+        setLocalCompetitions((prev) => prev.map(incPatch));
       }
     }
   };
@@ -11168,7 +18784,7 @@ export default function App() {
       (u) => u.id !== updateId && u.visibility === 'public'
     ).length;
 
-    if (user && isCloudCompetitionId(compId)) {
+    if (!isPresentationMode && user && isCloudCompetitionId(compId)) {
       try {
         await deleteDoc(doc(db, 'competitions', compId, 'live_updates', updateId));
         if (removed?.visibility === 'public') {
@@ -11191,11 +18807,20 @@ export default function App() {
         [compId]: (prev[compId] || []).filter((u) => u.id !== updateId),
       }));
       if (removed?.visibility === 'public') {
-        setLocalCompetitions((prev) =>
-          prev.map((item) =>
-            item.id === compId ? { ...item, liveUpdatesCount: nextPublicCount } : item
-          )
-        );
+        if (isPresentationMode) {
+          setPresentationSandbox((prev) => ({
+            ...prev,
+            competitions: (prev.competitions || []).map((item) =>
+              item.id === compId ? { ...item, liveUpdatesCount: nextPublicCount } : item
+            ),
+          }));
+        } else {
+          setLocalCompetitions((prev) =>
+            prev.map((item) =>
+              item.id === compId ? { ...item, liveUpdatesCount: nextPublicCount } : item
+            )
+          );
+        }
       }
     }
   };
@@ -11214,7 +18839,7 @@ export default function App() {
       '',
       update.message,
       '',
-      `Prati ceo tok takmičenja uživo u sekciji Vode & Kupovi.`,
+      `Prati ceo tok takmičenja uživo u sekciji Takmičenja i kupovi.`,
     ].filter((l, idx) => l !== '' || idx === 2 || idx === 4);
 
     await handleCreateForumPost({
@@ -11281,7 +18906,7 @@ export default function App() {
     if (photos.length > 0) {
       lines.push('');
       lines.push(
-        `📷 Kompletna galerija (${photos.length} slika) dostupna u sekciji Vode & Kupovi.`
+        `📷 Kompletna galerija (${photos.length} slika) dostupna u sekciji Takmičenja i kupovi.`
       );
     }
 
@@ -11344,15 +18969,38 @@ export default function App() {
   }, []);
 
   const handleAddForumReply = async (post: ForumPost, rawBody: string) => {
+    if (isPresentationMode) {
+      const replyId = makeSafeId('frep');
+      const nowIso = new Date().toISOString();
+      const demoReply: ForumReply = {
+        id: replyId,
+        postId: post.id,
+        authorId: 'local',
+        authorName: 'Demo tester',
+        body: rawBody.trim().slice(0, 600),
+        createdAtIso: nowIso,
+      };
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        forumReplies: {
+          ...prev.forumReplies,
+          [post.id]: [...(prev.forumReplies[post.id] || []), demoReply],
+        },
+        forumPosts: prev.forumPosts.map((p) =>
+          p.id === post.id ? { ...p, replyCount: (p.replyCount || 0) + 1 } : p
+        ),
+      }));
+      return;
+    }
     if (!user) {
       setIsAuthModalOpen(true);
       throw new Error('Prijavi se na nalog da bi odgovorio.');
     }
     const canWritePublic = Boolean(
-      user.emailVerified || user.providerData.some((p) => p.providerId === 'facebook.com')
+      isAdmin || user.emailVerified
     );
     if (!canWritePublic) {
-      throw new Error('Potvrdi email adresu ili se prijavi putem Google/Facebook naloga.');
+      throw new Error('Potvrdi email adresu ili se prijavi putem Google (Gmail) naloga.');
     }
     if (myMuteUntilIso && !isAdmin) {
       throw new Error(
@@ -11384,6 +19032,13 @@ export default function App() {
   };
 
   const handleDeleteForumPost = async (postId: string) => {
+    if (isPresentationMode) {
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        forumPosts: prev.forumPosts.filter((p) => p.id !== postId),
+      }));
+      return;
+    }
     if (!user) return;
     try {
       await deleteDoc(doc(db, 'forum_posts', postId));
@@ -11393,6 +19048,16 @@ export default function App() {
   };
 
   const handleDeleteForumReply = async (postId: string, replyId: string) => {
+    if (isPresentationMode) {
+      setPresentationSandbox((prev) => ({
+        ...prev,
+        forumReplies: {
+          ...prev.forumReplies,
+          [postId]: (prev.forumReplies[postId] || []).filter((r) => r.id !== replyId),
+        },
+      }));
+      return;
+    }
     if (!user) return;
     try {
       await deleteDoc(doc(db, 'forum_posts', postId, 'replies', replyId));
@@ -11412,7 +19077,7 @@ export default function App() {
     postId: string,
     patch: { adminStatus?: ForumAdminStatus; adminReply?: string; isLocked?: boolean }
   ) => {
-    if (!user || !isAdmin) return;
+    if (!user || !canModeratePanel) return;
     const updatePayload: Record<string, unknown> = {
       updatedAt: serverTimestamp(),
     };
@@ -11434,6 +19099,52 @@ export default function App() {
     }
   };
 
+  const handleCreateChatAnnouncement = async (payload: {
+    title: string;
+    body: string;
+    countryCode: string;
+    audiences: ChatAnnouncementAudience[];
+    severity: ChatAnnouncementSeverity;
+  }) => {
+    if (!user || !isAdmin) return;
+    const cleanTitle = payload.title.trim().slice(0, 120);
+    const cleanBody = payload.body.trim().slice(0, 600);
+    const cleanCountry = (payload.countryCode || 'ALL').trim().toUpperCase().slice(0, 8);
+    const cleanAudiences = Array.from(
+      new Set<ChatAnnouncementAudience>(payload.audiences.length > 0 ? payload.audiences : ['all'])
+    ).slice(0, 6);
+    if (cleanTitle.length < 2 || cleanBody.length < 2) {
+      throw new Error('Naslov i tekst obaveštenja moraju imati najmanje 2 znaka.');
+    }
+    const id = makeSafeId('ann');
+    try {
+      await setDoc(doc(db, 'chat_announcements', id), {
+        title: cleanTitle,
+        body: cleanBody,
+        countryCode: cleanCountry,
+        audiences: cleanAudiences,
+        severity: payload.severity,
+        isActive: true,
+        authorEmail: (user.email || SUPER_ADMIN_EMAIL).trim().slice(0, 128),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `chat_announcements/${id}`);
+      throw error;
+    }
+  };
+
+  const handleDeleteChatAnnouncement = async (announcementId: string) => {
+    if (!user || !isAdmin) return;
+    try {
+      await deleteDoc(doc(db, 'chat_announcements', announcementId));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `chat_announcements/${announcementId}`);
+      throw error;
+    }
+  };
+
   const handleDeleteAiModerationLog = async (logId: string) => {
     if (!user || !isAdmin) return;
     try {
@@ -11448,6 +19159,11 @@ export default function App() {
     question: string,
     contextSummary: string
   ): Promise<{ answer: string; remaining: number; limit: number }> => {
+    if (!isAdmin && appSettings.killSwitchAi) {
+      throw new Error(
+        'Savet AI je privremeno pauziran od strane administratora radi kontrole troškova ili održavanja.'
+      );
+    }
     if (!user) {
       setIsAuthModalOpen(true);
       throw new Error('Prijavi se na nalog da bi koristio AI pomoćnika.');
@@ -11484,43 +19200,299 @@ export default function App() {
     return Array.from(map.values());
   }, [cloudLeagues, localLeagues]);
 
+  const displayedAssociations = useMemo(() => {
+    if (isPresentationMode) {
+      return [...(presentationSandbox.associations || [])];
+    }
+    const memberIds = new Set(memberships.map((m) => m.assocId));
+    return associations.filter(
+      (a) =>
+        enabledCountrySet.has((a.countryCode || 'RS').toUpperCase()) ||
+        (user && (a.ownerId === user.uid || Boolean(a.delegateUids?.includes(user.uid)))) ||
+        memberIds.has(a.id)
+    );
+  }, [associations, presentationSandbox.associations, isPresentationMode, enabledCountrySet, user, memberships]);
+
   const displayedNationalFederations = useMemo(() => {
+    if (isPresentationMode) {
+      return [...(presentationSandbox.federations || [])];
+    }
     const map = new Map<string, NationalFederation>();
     for (const f of cloudNationalFederations) map.set(f.id, f);
     for (const f of myNationalFederations) map.set(f.id, f);
     for (const f of adminNationalFederations) map.set(f.id, f);
-    return Array.from(map.values());
-  }, [cloudNationalFederations, myNationalFederations, adminNationalFederations]);
+    return Array.from(map.values()).filter(
+      (f) =>
+        enabledCountrySet.has((f.countryCode || 'RS').toUpperCase()) ||
+        (user && (f.ownerId === user.uid || Boolean(f.delegateUids?.includes(user.uid))))
+    );
+  }, [
+    cloudNationalFederations,
+    myNationalFederations,
+    adminNationalFederations,
+    presentationSandbox.federations,
+    isPresentationMode,
+    enabledCountrySet,
+    user,
+  ]);
 
   const displayedCommercialOrganizers = useMemo(() => {
+    if (isPresentationMode) {
+      return [...(presentationSandbox.commercialOrgs || [])];
+    }
     const map = new Map<string, CommercialOrganizerProfile>();
     for (const o of cloudCommercialOrganizers) map.set(o.id, o);
     for (const o of myCommercialOrganizers) map.set(o.id, o);
     for (const o of adminCommercialOrganizers) map.set(o.id, o);
+    return Array.from(map.values()).filter(
+      (o) =>
+        enabledCountrySet.has((o.countryCode || 'RS').toUpperCase()) ||
+        (user && (o.ownerId === user.uid || Boolean(o.delegateUids?.includes(user.uid))))
+    );
+  }, [
+    cloudCommercialOrganizers,
+    myCommercialOrganizers,
+    adminCommercialOrganizers,
+    presentationSandbox.commercialOrgs,
+    isPresentationMode,
+    enabledCountrySet,
+    user,
+  ]);
+
+  const displayedWardenDirectory = useMemo(
+    () =>
+      isPresentationMode ? [...(presentationSandbox.wardenDirectory || [])] : wardenDirectory,
+    [isPresentationMode, presentationSandbox.wardenDirectory, wardenDirectory]
+  );
+
+  const effectiveWardenProfile = useMemo(() => {
+    if (!isPresentationMode) return myWardenProfile;
+    // Strictly match the active demo persona (owner or explicitly assigned delegate)
+    const uid = activeDemoPersona.uid;
+    const matched = (presentationSandbox.wardenProfiles || []).find(
+      (wp) =>
+        wp.ownerId === uid ||
+        Boolean(wp.delegateUids?.includes(uid)) ||
+        (wp.delegates || []).some((d) => d.uid === uid)
+    );
+    return matched || null;
+  }, [
+    isPresentationMode,
+    presentationSandbox.wardenProfiles,
+    activeDemoPersona.uid,
+    myWardenProfile,
+  ]);
+
+  const displayedRestrictedZones = useMemo(
+    () =>
+      isPresentationMode ? [...(presentationSandbox.restrictedZones || [])] : restrictedZones,
+    [isPresentationMode, presentationSandbox.restrictedZones, restrictedZones]
+  );
+
+  const displayedMapRamps = useMemo(
+    () => (isPresentationMode ? [...(presentationSandbox.mapRamps || [])] : mapRamps),
+    [isPresentationMode, presentationSandbox.mapRamps, mapRamps]
+  );
+
+  const displayedPoachingReports = useMemo(
+    () =>
+      isPresentationMode ? [...(presentationSandbox.poachingReports || [])] : poachingReports,
+    [isPresentationMode, presentationSandbox.poachingReports, poachingReports]
+  );
+
+  const displayedPoachingMapPins = useMemo(
+    () => (isPresentationMode ? [...(presentationSandbox.poachingPins || [])] : poachingMapPins),
+    [isPresentationMode, presentationSandbox.poachingPins, poachingMapPins]
+  );
+
+  const displayedForumPosts = useMemo(
+    () =>
+      isPresentationMode
+        ? [...presentationSandbox.forumPosts, ...forumPosts]
+        : forumPosts,
+    [isPresentationMode, presentationSandbox.forumPosts, forumPosts]
+  );
+
+  const displayedForumRepliesByPost = useMemo(() => {
+    if (!isPresentationMode) return forumRepliesByPost;
+    const merged: Record<string, ForumReply[]> = { ...forumRepliesByPost };
+    for (const [postId, replies] of Object.entries(presentationSandbox.forumReplies)) {
+      merged[postId] = [...(merged[postId] || []), ...replies];
+    }
+    return merged;
+  }, [isPresentationMode, forumRepliesByPost, presentationSandbox.forumReplies]);
+
+  const effectiveMemberships = useMemo<UserMembership[]>(() => {
+    if (!isPresentationMode) return memberships;
+    const uid = activeDemoPersona.uid;
+    const joinedIds = new Set(presentationSandbox.joinedAssocIdsByUid?.[uid] || []);
+    const byId = new Map<string, UserMembership>();
+    for (const a of presentationSandbox.associations || []) {
+      const isOwner = a.ownerId === uid;
+      const isDel =
+        Boolean(a.delegateUids?.includes(uid)) ||
+        (a.delegates || []).some((d) => d.uid === uid);
+      const isPrimaryOrg = activeDemoPersona.orgId === a.id;
+      const isJoined = joinedIds.has(a.id);
+      if (isOwner || isDel || isPrimaryOrg || isJoined) {
+        byId.set(a.id, {
+          assocId: a.id,
+          assocName: a.name,
+          river: a.river,
+          role:
+            isOwner || isDel || (isPrimaryOrg && activeDemoPersona.roleType !== 'angler')
+              ? 'admin'
+              : 'member',
+        });
+      }
+    }
+    return Array.from(byId.values());
+  }, [
+    isPresentationMode,
+    memberships,
+    activeDemoPersona,
+    presentationSandbox.associations,
+    presentationSandbox.joinedAssocIdsByUid,
+  ]);
+
+  // Keep selectedAssocId automatically synced whenever memberships change (including switching demo personas)
+  useEffect(() => {
+    setSelectedAssocId((prev) =>
+      prev && effectiveMemberships.some((m) => m.assocId === prev)
+        ? prev
+        : effectiveMemberships[0]?.assocId || ''
+    );
+  }, [effectiveMemberships]);
+
+  const displayedAssociationRoster = useMemo<AssociationRosterEntry[]>(
+    () =>
+      isPresentationMode
+        ? presentationSandbox.rosterByAssoc?.[selectedAssocId] || []
+        : associationRoster,
+    [isPresentationMode, presentationSandbox.rosterByAssoc, selectedAssocId, associationRoster]
+  );
+
+  const displayedAssociationInvites = useMemo<AssociationInviteCode[]>(
+    () =>
+      isPresentationMode
+        ? presentationSandbox.invitesByAssoc?.[selectedAssocId] || []
+        : associationInvites,
+    [isPresentationMode, presentationSandbox.invitesByAssoc, selectedAssocId, associationInvites]
+  );
+
+  const displayedAssocMembers = useMemo<AssociationMemberInfo[]>(() => {
+    if (!isPresentationMode) return assocMembers;
+    return DEMO_ANGLER_PERSONAS.map((p) => ({
+      assocId: selectedAssocId || activeDemoPersona.orgId || 'demo-assoc-1',
+      userId: p.uid,
+      displayName: p.displayName,
+      role: 'member',
+    }));
+  }, [isPresentationMode, assocMembers, selectedAssocId, activeDemoPersona.orgId]);
+
+  const competitionMemberCandidates = useMemo(() => {
+    const map = new Map<string, { uid: string; displayName: string; subtitle?: string }>();
+    for (const m of displayedAssocMembers) {
+      if (m.userId && m.displayName && !map.has(m.userId)) {
+        map.set(m.userId, {
+          uid: m.userId,
+          displayName: m.displayName,
+          subtitle: m.role === 'admin' ? 'Uprava' : 'Registrovani član',
+        });
+      }
+    }
+    for (const r of displayedAssociationRoster) {
+      const uid = r.linkedUserId || `roster_${r.id}`;
+      if (r.fullName && !map.has(uid)) {
+        map.set(uid, {
+          uid,
+          displayName: r.fullName,
+          subtitle: r.permitNumber ? `Dozvola · ${r.permitNumber}` : 'Spisak članova',
+        });
+      }
+    }
     return Array.from(map.values());
-  }, [cloudCommercialOrganizers, myCommercialOrganizers, adminCommercialOrganizers]);
+  }, [displayedAssocMembers, displayedAssociationRoster]);
+
+  const displayedOrgBookRecords = useMemo(
+    () => (isPresentationMode ? presentationSandbox.orgBookRecords || [] : orgBookRecords),
+    [isPresentationMode, presentationSandbox.orgBookRecords, orgBookRecords]
+  );
+
+  const displayedOrgFriendships = useMemo(
+    () => (isPresentationMode ? presentationSandbox.orgFriendships : orgFriendships),
+    [isPresentationMode, presentationSandbox.orgFriendships, orgFriendships]
+  );
+
+  const displayedOrgAllianceMessages = useMemo(
+    () => (isPresentationMode ? presentationSandbox.orgAllianceMessages : orgAllianceMessages),
+    [isPresentationMode, presentationSandbox.orgAllianceMessages, orgAllianceMessages]
+  );
+
+  const displayedOrgAccessCodes = useMemo(
+    () => (isPresentationMode ? presentationSandbox.orgAccessCodes : accessCodes),
+    [isPresentationMode, presentationSandbox.orgAccessCodes, accessCodes]
+  );
+
+  const effectiveRegisteredMembersCount = useMemo(() => {
+    if (isPresentationMode) {
+      return Math.max(ALL_PRESENTATION_PERSONAS.length, 16);
+    }
+    return Math.max(publicRegisteredMembersCount, user ? 1 : 0);
+  }, [isPresentationMode, publicRegisteredMembersCount, user]);
+
+  const approvedOrgsCount = useMemo(() => {
+    const aCount = associations.filter((a) => a.approvalStatus === 'approved').length;
+    const fCount = adminNationalFederations.filter((f) => f.approvalStatus === 'approved').length;
+    const cCount = adminCommercialOrganizers.filter((o) => o.approvalStatus === 'approved').length;
+    const wCount = adminWardenProfiles.filter((w) => w.approvalStatus === 'approved').length;
+    return aCount + fCount + cCount + wCount;
+  }, [associations, adminNationalFederations, adminCommercialOrganizers, adminWardenProfiles]);
 
   const pendingModerationCount = useMemo(() => {
-    if (!isAdmin) return 0;
-    const pendingAssocs = associations.filter((a) => a.approvalStatus === 'pending').length;
+    if (!canModeratePanel) return 0;
+    const pendingAssocs = associations.filter(
+      (a) => a.approvalStatus === 'pending' && canModerateCountry(a.countryCode)
+    ).length;
     const pendingFeds = adminNationalFederations.filter(
-      (f) => (f.approvalStatus || 'pending') === 'pending'
+      (f) => (f.approvalStatus || 'pending') === 'pending' && canModerateCountry(f.countryCode)
     ).length;
     const pendingOrgs = adminCommercialOrganizers.filter(
-      (o) => (o.approvalStatus || 'pending') === 'pending'
+      (o) => (o.approvalStatus || 'pending') === 'pending' && canModerateCountry(o.countryCode)
     ).length;
     const pendingShops = adminCloudShops.filter(
-      (s) => (s.adApprovalStatus || 'pending') === 'pending'
+      (s) => (s.adApprovalStatus || 'pending') === 'pending' && canModerateCountry(s.countryCode)
     ).length;
     const pendingComps = adminCloudCompetitions.filter(
-      (comp) => (comp.approvalStatus || 'pending') === 'pending'
+      (comp) => (comp.approvalStatus || 'pending') === 'pending' && canModerateCountry(comp.countryCode)
     ).length;
     const pendingWardens = adminWardenProfiles.filter(
-      (w) => (w.approvalStatus || 'pending') === 'pending'
+      (w) => (w.approvalStatus || 'pending') === 'pending' && canModerateCountry(w.countryCode)
     ).length;
-    const openAdReports = adminClassifiedReports.filter((r) => r.status === 'open').length;
-    const openShopReports = adminShopReports.filter((r) => r.status === 'open').length;
-    const openCompReports = adminCompetitionReports.filter((r) => r.status === 'open').length;
+    const pendingAds = pendingClassifieds.filter((a) => canModerateCountry(a.countryCode)).length;
+    const pendingWaterCams = adminCloudWaterCameras.filter(
+      (cam) => (cam.approvalStatus || 'pending') === 'pending' && canModerateCountry(cam.countryCode)
+    ).length;
+    const openAdReports = isAdmin
+      ? adminClassifiedReports.filter((r) => r.status === 'open').length
+      : 0;
+    const openShopReports = isAdmin
+      ? adminShopReports.filter((r) => r.status === 'open').length
+      : 0;
+    const openCompReports = isAdmin
+      ? adminCompetitionReports.filter((r) => r.status === 'open').length
+      : 0;
+    const pendingOrgCodeReqs = isAdmin
+      ? orgCodeRequests.filter((r) => r.status === 'pending').length
+      : 0;
+    const pendingPartnerAccs = isAdmin
+      ? allUserProfiles.filter((u) => u.approvalStatus === 'pending_approval').length
+      : 0;
+    const pendingPayments = paymentSubmissions.filter((p) => p.status === 'pending').length;
+    const pendingYoutubers = adminYoutuberProfiles.filter(
+      (y) => y.status === 'pending' || Boolean(y.pendingChannelUrl)
+    ).length;
+    const openYtReports = adminYoutuberReports.filter((r) => r.status === 'open').length;
     return (
       pendingAssocs +
       pendingFeds +
@@ -11528,21 +19500,65 @@ export default function App() {
       pendingShops +
       pendingComps +
       pendingWardens +
+      pendingAds +
+      pendingWaterCams +
       openAdReports +
       openShopReports +
-      openCompReports
+      openCompReports +
+      pendingOrgCodeReqs +
+      pendingPartnerAccs +
+      pendingPayments +
+      pendingYoutubers +
+      openYtReports
     );
   }, [
+    canModeratePanel,
     isAdmin,
+    canModerateCountry,
     associations,
     adminNationalFederations,
     adminCommercialOrganizers,
     adminCloudShops,
+    orgCodeRequests,
     adminCloudCompetitions,
     adminWardenProfiles,
+    pendingClassifieds,
+    adminCloudWaterCameras,
     adminClassifiedReports,
     adminShopReports,
     adminCompetitionReports,
+    allUserProfiles,
+    paymentSubmissions,
+    adminYoutuberProfiles,
+    adminYoutuberReports,
+  ]);
+
+  // Unified 30-Day Free Trial + Annual Premium Access Calculation
+  const trialDaysLeft = useMemo(() => {
+    if (!myUserProfile?.trialEndsAtMs) return 0;
+    const diff = myUserProfile.trialEndsAtMs - Date.now();
+    return diff > 0 ? Math.ceil(diff / (24 * 60 * 60 * 1000)) : 0;
+  }, [myUserProfile?.trialEndsAtMs]);
+
+  const hasPremiumAccess = useMemo(() => {
+    if (isPresentationMode) return true;
+    if (!user) return false;
+    if (isAdmin || canModeratePanel) return true;
+    if (myUserProfile?.premiumPermanent) return true;
+    if (userPremiumUntilMs !== null && userPremiumUntilMs > Date.now()) return true;
+    if (myUserProfile?.trialEndsAtMs) {
+      return myUserProfile.trialEndsAtMs > Date.now();
+    }
+    // Graceful fallback while profile loads or for legacy accounts without trialEndsAt
+    return true;
+  }, [
+    isPresentationMode,
+    user,
+    isAdmin,
+    canModeratePanel,
+    myUserProfile?.premiumPermanent,
+    myUserProfile?.trialEndsAtMs,
+    userPremiumUntilMs,
   ]);
 
   const combinedClassifiedMessagesByAd = useMemo(
@@ -11601,12 +19617,21 @@ export default function App() {
   );
   const waterAlertEval = regionalWaterAlertEval.level;
 
-  // Phase C: Auto-open direct PWA install guide when launched from QR code (?install=1)
+  // Public deep link to phone install modal (?install=1) when scanning QR code
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
       if (params.get('install') === '1') {
-        setIsMobileModalOpen(true);
+        const isStandalone =
+          window.matchMedia('(display-mode: standalone)').matches ||
+          (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+        if (!isStandalone) {
+          setIsMobileModalOpen(true);
+        }
+        params.delete('install');
+        const nextQuery = params.toString();
+        const nextUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash}`;
+        window.history.replaceState({}, '', nextUrl);
       }
     } catch {
       // ignore invalid URL search
@@ -11615,17 +19640,17 @@ export default function App() {
 
   // Phase C/E: Organizations the current user is authorized to manage (for Organization Books & Forum official posting)
   const manageableOrgOptions = useMemo<ManageableOrgOption[]>(() => {
-    if (!user) return [];
-    const uid = user.uid;
+    const uid = effectiveUid;
+    if (!uid) return [];
     const out: ManageableOrgOption[] = [];
-    associations.forEach((a) => {
+    displayedAssociations.forEach((a) => {
       if (a.approvalStatus !== 'approved') return;
       const delegates = (a.delegates || []).map((d) => ({
         uid: d.uid,
         displayName: d.displayName,
       }));
       const isDel = delegates.some((d) => d.uid === uid);
-      if (a.ownerId === uid || isDel || isAdmin) {
+      if (a.ownerId === uid || isDel || effectiveIsAdmin) {
         out.push({
           orgId: a.id,
           orgKind: 'association',
@@ -11644,7 +19669,7 @@ export default function App() {
         displayName: d.displayName,
       }));
       const isDel = delegates.some((d) => d.uid === uid);
-      if (f.ownerId === uid || isDel || isAdmin) {
+      if (f.ownerId === uid || isDel || effectiveIsAdmin) {
         out.push({
           orgId: f.id,
           orgKind: 'federation',
@@ -11663,7 +19688,7 @@ export default function App() {
         displayName: d.displayName,
       }));
       const isDel = delegates.some((d) => d.uid === uid);
-      if (c.ownerId === uid || isDel || isAdmin) {
+      if (c.ownerId === uid || isDel || effectiveIsAdmin) {
         out.push({
           orgId: c.id,
           orgKind: 'commercial',
@@ -11675,48 +19700,51 @@ export default function App() {
         });
       }
     });
-    if (myWardenProfile && myWardenProfile.approvalStatus === 'approved') {
-      const delegates = (myWardenProfile.delegates || []).map((d) => ({
+    if (effectiveWardenProfile && effectiveWardenProfile.approvalStatus === 'approved') {
+      const delegates = (effectiveWardenProfile.delegates || []).map((d) => ({
         uid: d.uid,
         displayName: d.displayName,
       }));
-      const ownerUid = myWardenProfile.ownerId || uid;
+      const ownerUid = effectiveWardenProfile.ownerId || uid;
       out.push({
         orgId: ownerUid,
         orgKind: 'warden',
-        orgName: myWardenProfile.serviceOrAssocName || myWardenProfile.fullName,
+        orgName: effectiveWardenProfile.serviceOrAssocName || effectiveWardenProfile.fullName,
         orgOwnerId: ownerUid,
         allowedUids: Array.from(new Set([ownerUid, ...delegates.map((d) => d.uid)])).slice(0, 15),
         userRole: ownerUid === uid ? 'predsednik' : 'zamenik',
         delegates,
       });
     }
-    delegatedWardenProfiles.forEach((wp) => {
-      if (wp.approvalStatus !== 'approved') return;
-      const ownerUid = wp.ownerId || wp.id;
-      if (out.some((o) => o.orgKind === 'warden' && o.orgId === ownerUid)) return;
-      const delegates = (wp.delegates || []).map((d) => ({
-        uid: d.uid,
-        displayName: d.displayName,
-      }));
-      out.push({
-        orgId: ownerUid,
-        orgKind: 'warden',
-        orgName: wp.serviceOrAssocName || wp.fullName,
-        orgOwnerId: ownerUid,
-        allowedUids: Array.from(new Set([ownerUid, ...delegates.map((d) => d.uid)])).slice(0, 15),
-        userRole: 'zamenik',
-        delegates,
+    if (!isPresentationMode) {
+      delegatedWardenProfiles.forEach((wp) => {
+        if (wp.approvalStatus !== 'approved') return;
+        const ownerUid = wp.ownerId || wp.id;
+        if (out.some((o) => o.orgKind === 'warden' && o.orgId === ownerUid)) return;
+        const delegates = (wp.delegates || []).map((d) => ({
+          uid: d.uid,
+          displayName: d.displayName,
+        }));
+        out.push({
+          orgId: ownerUid,
+          orgKind: 'warden',
+          orgName: wp.serviceOrAssocName || wp.fullName,
+          orgOwnerId: ownerUid,
+          allowedUids: Array.from(new Set([ownerUid, ...delegates.map((d) => d.uid)])).slice(0, 15),
+          userRole: 'zamenik',
+          delegates,
+        });
       });
-    });
+    }
     return out;
   }, [
-    user,
-    isAdmin,
-    associations,
+    effectiveUid,
+    effectiveIsAdmin,
+    isPresentationMode,
+    displayedAssociations,
     displayedNationalFederations,
     displayedCommercialOrganizers,
-    myWardenProfile,
+    effectiveWardenProfile,
     delegatedWardenProfiles,
   ]);
 
@@ -11741,6 +19769,40 @@ export default function App() {
     }
     return Array.from(ids);
   }, [memberships, associations, user]);
+
+  const userAnnouncementAudiences = useMemo<ChatAnnouncementAudience[]>(() => {
+    if (!user) return [];
+    const uid = user.uid;
+    const set = new Set<ChatAnnouncementAudience>(['members']);
+    const hasAssocOrFed =
+      memberships.length > 0 ||
+      associations.some(
+        (a) => a.ownerId === uid || (a.delegates || []).some((d) => d.uid === uid)
+      ) ||
+      displayedNationalFederations.some(
+        (f) => f.ownerId === uid || (f.delegates || []).some((d) => d.uid === uid)
+      );
+    if (hasAssocOrFed) set.add('associations');
+    const hasOrganizer = displayedCommercialOrganizers.some(
+      (o) => o.ownerId === uid || (o.delegates || []).some((d) => d.uid === uid)
+    );
+    if (hasOrganizer) set.add('organizers');
+    const hasSponsor = displayedCustomShops.some((s) => s.ownerId === uid);
+    if (hasSponsor) set.add('sponsors');
+    if (myWardenProfile?.approvalStatus === 'approved' || delegatedWardenProfiles.length > 0) {
+      set.add('wardens');
+    }
+    return Array.from(set);
+  }, [
+    user,
+    memberships,
+    associations,
+    displayedNationalFederations,
+    displayedCommercialOrganizers,
+    displayedCustomShops,
+    myWardenProfile?.approvalStatus,
+    delegatedWardenProfiles.length,
+  ]);
 
   // Phase C/E: Subscribe to private org_book_records ONLY for authorized org presidents, deputies, and admin
   useEffect(() => {
@@ -11855,13 +19917,252 @@ export default function App() {
     };
   }, [user, isAdmin, manageableOrgOptions.length]);
 
-  // 7 Primary Navigation Sections (ordered per Phase B spec: Prognoza, Mape, Dnevnik, Vode & Kupovi, Organizacije, Oglasi, Oglasi firmi)
+  // Hide "Organizacije" completely for regular anglers (including Demo angler persona)
+  const canSeeOrganizationsTab = useMemo(() => {
+    if (isAdmin || canModeratePanel) return true;
+    if (isPresentationMode) {
+      return activeDemoPersona.roleType !== 'angler';
+    }
+    if (!user) return false;
+    const role = myUserProfile?.accountRole || 'angler';
+    if (role !== 'angler') return true;
+    return (
+      manageableOrgOptions.length > 0 ||
+      myCloudShops.length > 0 ||
+      Boolean(myYoutuberProfile)
+    );
+  }, [
+    isAdmin,
+    canModeratePanel,
+    isPresentationMode,
+    activeDemoPersona.roleType,
+    user,
+    myUserProfile?.accountRole,
+    manageableOrgOptions.length,
+    myCloudShops.length,
+    myYoutuberProfile,
+  ]);
+
+  useEffect(() => {
+    if (!canSeeOrganizationsTab && (activeTab === 'udruzenje' || activeTab === 'ribocuvari')) {
+      setActiveTab('prognoza');
+    }
+  }, [canSeeOrganizationsTab, activeTab]);
+
+  // Real-time New Classified Ad alerts (sound + vibration + clickable toast + phone notification)
+  const seenClassifiedIdsRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (cloudClassifieds.length === 0) return;
+    if (seenClassifiedIdsRef.current === null) {
+      seenClassifiedIdsRef.current = new Set(cloudClassifieds.map((a) => a.id));
+      return;
+    }
+    const seen = seenClassifiedIdsRef.current;
+    const newlyArrived = cloudClassifieds.filter(
+      (a) =>
+        !seen.has(a.id) &&
+        a.isActive !== false &&
+        !a.isDeleted &&
+        (!user || a.ownerId !== user.uid)
+    );
+    cloudClassifieds.forEach((a) => seen.add(a.id));
+    if (newlyArrived.length === 0) return;
+    if (isAlertsPaused(alertSettings) || alertSettings.muteClassifiedAlerts) return;
+
+    const latest = newlyArrived[0];
+    const priceLabel =
+      latest.priceRsd > 0
+        ? `${latest.priceRsd.toLocaleString(locale)} ${latest.currency || 'RSD'}`
+        : lang === 'sr'
+          ? 'Dogovor'
+          : 'Negotiable';
+    const title =
+      lang === 'sr' ? `Novi mali oglas: ${latest.title}` : `New classified ad: ${latest.title}`;
+    const subtitle = [priceLabel, latest.city].filter(Boolean).join(' · ');
+
+    playAlertSound('classified', alertSettings);
+    setLiveAlertToast({
+      id: `cls-${latest.id}`,
+      kind: 'classified',
+      title,
+      subtitle,
+      targetTab: 'oglasi',
+    });
+    sendSystemNotification(title, subtitle, `efh-classified-${latest.id}`, () => {
+      setActiveTab('oglasi');
+    });
+  }, [cloudClassifieds, user, alertSettings, lang, locale]);
+
+  // Real-time On-Water incoming direct chat message alerts
+  const seenOnWaterMsgIdsRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!user || onWaterMessages.length === 0) return;
+    if (seenOnWaterMsgIdsRef.current === null) {
+      seenOnWaterMsgIdsRef.current = new Set(onWaterMessages.map((msg) => msg.id));
+      return;
+    }
+    const seen = seenOnWaterMsgIdsRef.current;
+    const newlyReceived = onWaterMessages.filter(
+      (msg) => !seen.has(msg.id) && msg.recipientId === user.uid && msg.senderId !== user.uid
+    );
+    onWaterMessages.forEach((msg) => seen.add(msg.id));
+    if (newlyReceived.length === 0) return;
+    if (isAlertsPaused(alertSettings) || alertSettings.muteOnWaterChatAlerts) return;
+
+    const latest = newlyReceived[newlyReceived.length - 1];
+    const title =
+      lang === 'sr'
+        ? `Poruka „Na vodi“: ${latest.senderName}`
+        : `On-Water chat: ${latest.senderName}`;
+    const subtitle = latest.text.slice(0, 90);
+
+    playAlertSound('chat', alertSettings);
+    setLiveAlertToast({
+      id: `chat-${latest.id}`,
+      kind: 'chat',
+      title,
+      subtitle,
+      targetTab: 'prognoza',
+    });
+    sendSystemNotification(title, subtitle, `efh-chat-${latest.id}`, () => {
+      setActiveTab('prognoza');
+    });
+  }, [onWaterMessages, user, alertSettings, lang]);
+
+  // Auto-dismiss live alert toast after 7 seconds
+  useEffect(() => {
+    if (!liveAlertToast) return;
+    const timer = window.setTimeout(() => setLiveAlertToast(null), 7000);
+    return () => window.clearTimeout(timer);
+  }, [liveAlertToast]);
+
+  // Mobile Hardware/Swipe Back Button (Trougao): step back through modals & tabs instead of exiting app immediately
+  const tabHistoryRef = useRef<ActiveTab[]>([]);
+  const prevTabRef = useRef<ActiveTab>(activeTab);
+  const backExitArmedUntilRef = useRef<number>(0);
+  const isPoppingHistoryRef = useRef<boolean>(false);
+  const modalStateRef = useRef({
+    headerSosOpen: false,
+    isMobileModalOpen: false,
+    phoneShowcaseOpen: false,
+    premiumModalOpen: false,
+    isSafetyModalOpen: false,
+    isAdminModalOpen: false,
+    isAuthModalOpen: false,
+    isAddCatchOpen: false,
+    isFieldModeOpen: false,
+    isOnboardingOpen: false,
+  });
+
+  modalStateRef.current = {
+    headerSosOpen,
+    isMobileModalOpen,
+    phoneShowcaseOpen,
+    premiumModalOpen,
+    isSafetyModalOpen,
+    isAdminModalOpen,
+    isAuthModalOpen,
+    isAddCatchOpen,
+    isFieldModeOpen,
+    isOnboardingOpen,
+  };
+
+  useEffect(() => {
+    if (prevTabRef.current !== activeTab) {
+      if (!isPoppingHistoryRef.current) {
+        tabHistoryRef.current = [...tabHistoryRef.current.slice(-14), prevTabRef.current];
+      }
+      isPoppingHistoryRef.current = false;
+      prevTabRef.current = activeTab;
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || isPhonePreviewFrame) return;
+    // Arm an initial sentinel entry so pressing Back on mobile stays inside the app
+    try {
+      window.history.pushState({ efhBackGuard: true }, '', window.location.href);
+    } catch {
+      // Ignore if restricted
+    }
+
+    const handlePopState = () => {
+      // 1. Let any open child modal (BreakDigest, Install guide, On-Water chat) intercept Back first
+      const closeChildEvt = new CustomEvent('efh:close-top-modal', { cancelable: true });
+      const childHandled = !window.dispatchEvent(closeChildEvt);
+      if (childHandled) {
+        try {
+          window.history.pushState({ efhBackGuard: true }, '', window.location.href);
+        } catch {
+          // ignore
+        }
+        return;
+      }
+
+      // 2. Close topmost App-level modal if open
+      const ms = modalStateRef.current;
+      if (ms.headerSosOpen) {
+        setHeaderSosOpen(false);
+      } else if (ms.isMobileModalOpen) {
+        setIsMobileModalOpen(false);
+      } else if (ms.phoneShowcaseOpen) {
+        setPhoneShowcaseOpen(false);
+      } else if (ms.premiumModalOpen) {
+        setPremiumModalOpen(false);
+      } else if (ms.isSafetyModalOpen) {
+        setIsSafetyModalOpen(false);
+      } else if (ms.isAdminModalOpen) {
+        setIsAdminModalOpen(false);
+      } else if (ms.isAuthModalOpen) {
+        setIsAuthModalOpen(false);
+      } else if (ms.isAddCatchOpen) {
+        setIsAddCatchOpen(false);
+      } else if (ms.isFieldModeOpen) {
+        setIsFieldModeOpen(false);
+      } else if (ms.isOnboardingOpen) {
+        setIsOnboardingOpen(false);
+      } else if (tabHistoryRef.current.length > 0) {
+        // 3. Step back to the previously visited tab
+        const prev = tabHistoryRef.current.pop()!;
+        isPoppingHistoryRef.current = true;
+        setActiveTab(prev);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else if (prevTabRef.current !== 'prognoza') {
+        // 4. Return to Home tab before ever exiting
+        isPoppingHistoryRef.current = true;
+        setActiveTab('prognoza');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        // 5. Already on Home with no open modals: require a second Back press within 2.5s to exit
+        const now = Date.now();
+        if (now <= backExitArmedUntilRef.current) {
+          return;
+        }
+        backExitArmedUntilRef.current = now + 2500;
+        setBackExitHintVisible(true);
+        window.setTimeout(() => setBackExitHintVisible(false), 2500);
+      }
+
+      try {
+        window.history.pushState({ efhBackGuard: true }, '', window.location.href);
+      } catch {
+        // ignore
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [isPhonePreviewFrame]);
+
+  // Primary Navigation Sections (Organizacije visible only to organization/partner/admin accounts)
   const navItems: { id: ActiveTab; label: string; icon: React.ReactNode }[] = [
     { id: 'prognoza', label: t.nav.prognoza, icon: <Compass className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" /> },
     { id: 'mape', label: t.nav.mape, icon: <MapIcon className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" /> },
     { id: 'dnevnik', label: t.nav.dnevnik, icon: <Fish className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" /> },
-    { id: 'takmicenja', label: lang === 'sr' ? 'Vode & Kupovi' : m.nav.takmicenja, icon: <Trophy className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" /> },
-    { id: 'udruzenje', label: c.navTabs.udruzenje, icon: <Users className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" /> },
+    { id: 'takmicenja', label: m.nav.takmicenja, icon: <Trophy className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" /> },
+    ...(canSeeOrganizationsTab
+      ? [{ id: 'udruzenje' as ActiveTab, label: c.navTabs.udruzenje, icon: <Users className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" /> }]
+      : []),
     { id: 'oglasi', label: m.nav.oglasi, icon: <Tag className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" /> },
     { id: 'firme', label: m.nav.firme, icon: <Store className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" /> },
   ];
@@ -11912,14 +20213,14 @@ export default function App() {
       case 'takmicenja':
         return {
           section: 'takmicenja',
-          title: 'Vode & Kupovi (sva takmičenja)',
+          title: 'Takmičenja i kupovi (sva takmičenja)',
           contextSummary: `Aktivnih takmičenja: ${displayedCompetitions.length}, privrednih voda: ${displayedWaters.length}.`,
         };
       case 'firme':
         return {
           section: 'firme',
-          title: 'Oglasi firmi i prodavnica',
-          contextSummary: `Država: ${activeAdCountryCode}, aktivnih prodavnica: ${displayedCustomShops.length}.`,
+          title: 'Sponzori sajta i pokrovitelji',
+          contextSummary: `Država: ${activeAdCountryCode}, aktivnih sponzora: ${displayedCustomShops.length}.`,
         };
       case 'oglasi':
         return {
@@ -11980,12 +20281,84 @@ export default function App() {
                 ? 'En agua'
                 : lang === 'it'
                   ? 'In pesca'
-                  : 'Field';
+                  : lang === 'pl'
+                    ? 'Nad wodą'
+                    : lang === 'nl'
+                      ? 'Aan water'
+                      : lang === 'ro'
+                        ? 'Pe apă'
+                        : 'Field';
 
   const offlinePendingCount = !user ? localCatches.length + localSpots.length : 0;
 
+  if (activeClientBan && !isAdmin) {
+    const expiryLabel =
+      activeClientBan.durationMode === 'permanent'
+        ? lang === 'sr'
+          ? 'Trajna zabrana pristupa'
+          : 'Permanent access suspension'
+        : activeClientBan.expiresAtIso
+          ? `${lang === 'sr' ? 'Suspenzija aktivna do:' : 'Suspension active until:'} ${new Date(
+              activeClientBan.expiresAtIso
+            ).toLocaleString(locale)}`
+          : lang === 'sr'
+            ? 'Privremena suspenzija (7 dana)'
+            : 'Temporary suspension (7 days)';
+    return (
+      <div className="min-h-screen bg-[#F7F8F5] text-[#141E19] flex items-center justify-center p-4">
+        <div className="w-full max-w-md rounded-2xl border border-[#FCA5A5] bg-white p-6 shadow-sm space-y-4 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[#FEF2F2] text-[#B91C1C]">
+            <ShieldAlert className="h-6 w-6" />
+          </div>
+          <h1 className="text-lg font-bold text-[#141E19]">
+            {lang === 'sr' ? 'Pristup platformi je ograničen' : 'Platform access restricted'}
+          </h1>
+          <p className="text-sm text-[#47554E]">
+            {lang === 'sr'
+              ? 'Ovaj nalog ili uređaj je trenutno pod bezbednosnom merom zbog kršenja pravila zajednice EuroFishHub.'
+              : 'This account or device is currently restricted under EuroFishHub community safety rules.'}
+          </p>
+          <div className="rounded-xl border border-[#FCA5A5]/60 bg-[#FEF2F2] px-3 py-2 text-xs font-semibold text-[#991B1B]">
+            {expiryLabel}
+          </div>
+          {user && (
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#DDE3DA] bg-white px-4 py-2 text-sm font-semibold text-[#141E19] hover:bg-[#F7F8F5]"
+            >
+              <LogOut className="h-4 w-4" />
+              {t.nav.signOut}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
+    <EnabledCountriesProvider enabledCountryCodes={enabledCountryCodes}>
     <div className="night-scope min-h-screen bg-[#F7F8F5] text-[#141E19] pb-40 lg:pb-24">
+      {(appSettings.appTierMode === 'demo' || isPresentationMode) && (
+        <div className="border-b border-[#D97706]/40 bg-[#FFFBEB] px-3 py-1.5 text-center text-xs font-bold text-[#92400E]">
+          <span className="inline-flex flex-wrap items-center justify-center gap-1.5">
+            <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#D97706]" aria-hidden="true" />
+            <span>
+              {lang === 'sr'
+                ? 'Sajt je u pripremi · DEMO mod — Slobodno testiraj sve funkcije'
+                : 'Site in preparation · DEMO mode — Test all features freely'}
+            </span>
+          </span>
+        </div>
+      )}
+      {appSettings.maintenanceBanner && (
+        <div className="border-b border-[#F59E0B]/40 bg-[#FFFBEB] px-3 py-2 text-center text-xs font-semibold text-[#92400E]">
+          <span className="inline-flex items-center gap-1.5">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#D97706]" aria-hidden="true" />
+            <span>{appSettings.maintenanceBanner}</span>
+          </span>
+        </div>
+      )}
       {/* Top Bar Contract: 3 zones */}
       <header className="sticky top-0 z-30 border-b border-[#DDE3DA] bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 lg:gap-4 px-3 sm:px-6">
@@ -11995,7 +20368,7 @@ export default function App() {
             className="flex items-center gap-2.5 text-left shrink-0"
           >
             <img
-              src="/src/assets/images/ribolovacki_duh_logo_1794861711636.jpg"
+              src={ribolovackiDuhLogoImg}
               alt={t.appName}
               referrerPolicy="no-referrer"
               className="h-9 w-9 rounded-xl object-cover border border-[#DDE3DA] shadow-xs"
@@ -12056,27 +20429,69 @@ export default function App() {
           </nav>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Mobile Top Header "+ Novi ulov" button (visible without horizontal scroll) */}
+            <button
+              type="button"
+              onClick={() => {
+                setEditingCatch(null);
+                setIsAddCatchOpen(true);
+              }}
+              aria-label={t.nav.newCatch}
+              className="inline-flex lg:hidden min-h-[38px] items-center gap-1 rounded-xl bg-[#D97706] px-2.5 py-1.5 text-xs font-bold text-white shadow-xs transition-colors hover:bg-[#B45309] whitespace-nowrap shrink-0"
+            >
+              <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{t.nav.newCatch}</span>
+            </button>
+            <span
+              title={
+                lang === 'sr'
+                  ? `Ukupno registrovanih članova na EuroFishHub: ${effectiveRegisteredMembersCount}`
+                  : `Total registered EuroFishHub members: ${effectiveRegisteredMembersCount}`
+              }
+              className="hidden xl:inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-2.5 py-1.5 text-xs font-semibold text-[#134E3A] whitespace-nowrap shrink-0"
+            >
+              <Users className="h-3.5 w-3.5 text-[#134E3A]" aria-hidden="true" />
+              <span>
+                {lang === 'sr' ? 'Članova:' : 'Members:'}{' '}
+                <strong className="font-mono font-bold text-[#141E19]">
+                  {effectiveRegisteredMembersCount}
+                </strong>
+              </span>
+            </span>
+
+            {!isPhonePreviewFrame && (
+              <PWAInstallButton
+                publicAppUrl={appSettings.publicAppUrl}
+                isPresentationMode={isPresentationMode}
+                onOpenPhonePreview={(mode = 'phone') => {
+                  setPhoneShowcaseMode(mode);
+                  setPhoneShowcaseOpen(true);
+                }}
+              />
+            )}
 
             <button
               type="button"
-              onClick={() => setIsMobileModalOpen(true)}
-              title={m.nav.mobileAppTooltip}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-2.5 py-1.5 text-xs font-semibold text-[#134E3A] hover:bg-[#EEF2EC] whitespace-nowrap shrink-0"
+              onClick={() => setIsSafetyModalOpen(true)}
+              title={
+                lang === 'sr'
+                  ? 'Bezbednost, čišćenje keša i GDPR brisanje naloga'
+                  : 'Security, diary-safe cache clear & GDPR account controls'
+              }
+              aria-label={lang === 'sr' ? 'Bezbednost i keš' : 'Security & cache'}
+              className="inline-flex min-h-[38px] items-center justify-center rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-2.5 py-1.5 text-xs font-semibold text-[#134E3A] hover:bg-[#EEF2EC] shrink-0"
             >
-              <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden xl:inline">{m.nav.mobileAppBtn}</span>
+              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
 
-            <PWAInstallButton />
-
-            {isAdmin && (
+            {canModeratePanel && (
               <button
                 type="button"
                 onClick={() => setIsAdminModalOpen(true)}
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#B45309] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#92400E] whitespace-nowrap shrink-0"
               >
                 <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{m.nav.adminBtn}</span>
+                <span>{isAdmin ? m.nav.adminBtn : 'Moderator'}</span>
                 {pendingModerationCount > 0 && (
                   <span className="rounded-md bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#92400E]">
                     {pendingModerationCount}
@@ -12092,39 +20507,193 @@ export default function App() {
               onChange={(e) => handleChangeLanguage(e.target.value as LanguageCode)}
               className="min-h-[38px] rounded-xl border border-[#DDE3DA] bg-white px-2 py-1.5 text-xs font-semibold text-[#141E19] hover:bg-[#F7F8F5] shrink-0 cursor-pointer"
             >
-              {LANGUAGES.map((l) => (
+              {activeLanguageOptions.map((l) => (
                 <option key={l.code} value={l.code}>
                   {l.shortLabel}
                 </option>
               ))}
             </select>
 
-            {user ? (
+            {user && !isPresentationMode && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => openPremiumModal(undefined, 'premium')}
+                  title={
+                    myUserProfile?.premiumPermanent
+                      ? 'Trajni VIP Premijum aktivan'
+                      : userPremiumUntilMs && userPremiumUntilMs > Date.now()
+                        ? `Premijum aktivan do ${new Date(userPremiumUntilMs).toLocaleDateString('sr-RS')}`
+                        : trialDaysLeft > 0
+                          ? `Probni period: još ${trialDaysLeft} dana — klikni za godišnji Premijum`
+                          : 'Pređi na godišnji Premium'
+                  }
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                    myUserProfile?.premiumPermanent || (userPremiumUntilMs && userPremiumUntilMs > Date.now())
+                      ? 'border-amber-400 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                      : !hasPremiumAccess
+                        ? 'border-[#D97706] bg-[#D97706] text-white hover:bg-[#B45309]'
+                        : 'border-[#DDE3DA] bg-[#F7F8F5] text-[#134E3A] hover:bg-[#EEF2EC]'
+                  }`}
+                >
+                  <Crown
+                    className={`h-3.5 w-3.5 ${
+                      !hasPremiumAccess ? 'text-white' : 'text-amber-600'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span className="hidden md:inline">
+                    {myUserProfile?.premiumPermanent || (userPremiumUntilMs && userPremiumUntilMs > Date.now())
+                      ? 'Premijum'
+                      : !hasPremiumAccess
+                        ? 'Pređi na Premium'
+                        : `Probni (${trialDaysLeft}d)`}
+                  </span>
+                </button>
+                {appSettings.donationsEnabled !== false && (
+                  <button
+                    type="button"
+                    onClick={() => openPremiumModal(undefined, 'donation')}
+                    title={lang === 'sr' ? 'Podrži razvoj EuroFishHub-a (donacija)' : 'Support EuroFishHub (donation)'}
+                    className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-2 py-1.5 text-xs font-semibold text-[#DC2626] hover:bg-[#FEF2F2] whitespace-nowrap shrink-0"
+                  >
+                    <Heart className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="hidden xl:inline">{lang === 'sr' ? 'Donacija' : 'Donate'}</span>
+                  </button>
+                )}
+              </>
+            )}
+
+            {isPresentationMode && (
               <button
                 type="button"
-                onClick={handleSignOut}
-                title={`${t.nav.accountSyncedTitle} ${user.email || user.displayName}`}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#141E19] hover:bg-[#F7F8F5] whitespace-nowrap shrink-0"
+                onClick={handleResetPresentationSandbox}
+                title={
+                  lang === 'sr'
+                    ? 'Demo test režim: sve registracije i objave su lokalne na ovom uređaju i ne menjaju pravi sajt. Klikni da resetuješ test unose.'
+                    : 'Demo sandbox: all test entries stay local and never modify the live site. Click to reset.'
+                }
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#134E3A]/30 bg-[#EEF2EC] px-2.5 py-1.5 text-xs font-bold text-[#134E3A] hover:bg-[#DDE6DF] whitespace-nowrap shrink-0"
               >
-                <LogOut className="h-3.5 w-3.5 text-[#134E3A]" aria-hidden="true" />
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 <span className="hidden sm:inline">
-                  {(user.displayName || '').split(' ')[0]} ·
+                  {lang === 'sr' ? 'Resetuj demo' : 'Reset demo'}
                 </span>
-                {t.nav.signOut}
               </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleSignIn}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#141E19] hover:bg-[#F7F8F5] whitespace-nowrap shrink-0"
-              >
-                <LogIn className="h-3.5 w-3.5 text-[#134E3A]" aria-hidden="true" />
-                {t.nav.signIn}
-              </button>
+            )}
+
+            {!isPresentationMode && (
+              user ? (
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  title={`${t.nav.accountSyncedTitle} ${user.email || user.displayName}`}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#141E19] hover:bg-[#F7F8F5] whitespace-nowrap shrink-0"
+                >
+                  <LogOut className="h-3.5 w-3.5 text-[#134E3A]" aria-hidden="true" />
+                  <span className="hidden sm:inline">
+                    {(user.displayName || '').split(' ')[0]} ·
+                  </span>
+                  {t.nav.signOut}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleSignIn}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#141E19] hover:bg-[#F7F8F5] whitespace-nowrap shrink-0"
+                >
+                  <LogIn className="h-3.5 w-3.5 text-[#134E3A]" aria-hidden="true" />
+                  {t.nav.signIn}
+                </button>
+              )
             )}
           </div>
         </div>
       </header>
+
+      {/* PRESENTATION TESTER PERSONA SWITCHER (ONLY IN ISOLATED PRESENTATION MODE; ADMIN PANEL REMAINS 100% LOCKED) */}
+      {isPresentationMode && !isPhonePreviewFrame && (
+        <div className="border-b border-[#134E3A]/20 bg-[#EEF2EC] px-3 py-2 sm:px-6">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#134E3A] px-2.5 py-1 text-[11px] font-bold text-white">
+                <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                PREZENTACIJA · TEST NALOG:
+              </span>
+              <select
+                aria-label="Izaberi demo test nalog"
+                value={activeDemoPersona.id}
+                onChange={(e) => setActiveDemoPersonaId(e.target.value)}
+                className="min-h-[34px] max-w-[340px] rounded-lg border border-[#134E3A]/35 bg-white px-2.5 py-1 text-xs font-bold text-[#141E19] focus:border-[#134E3A] focus:outline-none"
+              >
+                <optgroup label="Ribolovci (4 test naloga)">
+                  {ALL_PRESENTATION_PERSONAS.filter((p) => p.roleType === 'angler').map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.displayName} — {p.badgeLabel}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Organizacije (udruženja, savezi, reviri)">
+                  {ALL_PRESENTATION_PERSONAS.filter(
+                    (p) =>
+                      p.roleType === 'association' ||
+                      p.roleType === 'federation' ||
+                      p.roleType === 'commercial'
+                  ).map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.displayName} — {p.badgeLabel}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Ribočuvari (2 test naloga)">
+                  {DEMO_WARDEN_PERSONAS.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.displayName} — {p.badgeLabel}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Sudije za takmičenja (4 sudije)">
+                  {ALL_PRESENTATION_PERSONAS.filter((p) => p.roleType === 'referee').map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.displayName} — {p.badgeLabel}
+                    </option>
+                  ))}
+                </optgroup>
+              </select>
+              <span className="rounded-md bg-white/80 px-2 py-1 text-[11px] font-semibold text-[#134E3A]">
+                Aktivna uloga: {activeDemoPersona.badgeLabel}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#47554E]">
+              <button
+                type="button"
+                onClick={() => {
+                  setPhoneShowcaseMode('qr');
+                  setPhoneShowcaseOpen(true);
+                }}
+                className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg bg-[#134E3A] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#0F3F2F]"
+              >
+                <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
+                {lang === 'sr' ? 'QR kod za publiku' : 'Audience QR'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPhoneShowcaseMode('phone');
+                  setPhoneShowcaseOpen(true);
+                }}
+                className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-[#134E3A]/40 bg-white px-2.5 py-1 text-[11px] font-bold text-[#134E3A] hover:bg-[#DDE7E0]"
+              >
+                <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
+                {lang === 'sr' ? 'Prikaz na telefonu' : 'Phone view'}
+              </button>
+              <span className="hidden md:inline">
+                Lokalni sandbox · Članova: {effectiveRegisteredMembersCount}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
 
       <SosRadiusBanner
         alerts={sosAlerts}
@@ -12132,6 +20701,12 @@ export default function App() {
         currentUserId={user?.uid}
         isAdmin={isAdmin}
         onResolveSos={handleResolveSos}
+      />
+
+      {/* Active EU Main Patron Top Banner (50 EUR/mo + VAT) for active country or EU */}
+      <EuMainPatronBanner
+        requests={activeEuBillingRequests}
+        activeCountryCode={activeAdCountryCode}
       />
 
       {/* Main Content */}
@@ -12259,7 +20834,7 @@ export default function App() {
               {effectiveSubTab === 'prognoza' && (
                 <ConditionsView
                   station={activeStation}
-                  stations={stations}
+                  stations={enabledStations}
                   onSelectStation={handleSelectStation}
                   onPickManualCity={handlePickManualCity}
                   locationSourceMode={locationSourceMode}
@@ -12268,6 +20843,8 @@ export default function App() {
                   weatherLoading={weatherLoading}
                   weatherError={weatherError}
                   onRefreshWeather={loadWeather}
+                  onRefreshRhmz={handleRefreshRhmz}
+                  rhmzLoading={rhmzLoading}
                   onUseGps={handleUseGps}
                   gpsLoading={gpsLoading}
                   moon={moon}
@@ -12278,33 +20855,51 @@ export default function App() {
                   topWeatherAlert={weatherAlertsEval.alerts[0] || null}
                   nightRedMode={nightRedMode}
                   onToggleNightRed={() => setNightRedMode((v) => !v)}
-                  isSignedIn={!!user}
+                  isSignedIn={Boolean(user || isPresentationMode)}
                   onBroadcastSos={handleBroadcastSos}
                   reports={displayedReports}
                   shops={visibleAllShops}
                   feedings={displayedFeedings}
                   notificationPrefs={notificationPrefs}
+                  onToggleNotificationPref={handleToggleNotificationPref}
+                  alertSettings={alertSettings}
+                  onUpdateAlertSettings={handleUpdateAlertSettings}
+                  classifiedAds={displayedClassifieds}
+                  onJumpToClassifieds={() => {
+                    setActiveTab('oglasi');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
                   wardenReports={displayedWardenReports}
                   associationPosts={associationPosts}
-                  forumPosts={forumPosts}
+                  forumPosts={displayedForumPosts}
                   userAssocIds={userAssocIds}
                   onJumpToForumRoom={handleJumpToForumRoom}
                   onQuickPhotoCatch={handleQuickPhotoCatch}
-                  sponsorBanners={sponsorBanners}
-                  isAdmin={isAdmin}
+                  sponsorBanners={combinedSponsorBanners}
+                  isAdmin={effectiveIsAdmin}
                   onOpenAdmin={() => setIsAdminModalOpen(true)}
                   licenses={displayedLicenses}
                   favoriteSpecies={favoriteSpecies}
                   onOpenFieldMode={() => setIsFieldModeOpen(true)}
+                  onOpenPreTripChecklist={() => {
+                    setDiaryInitialSubTab('pakovanje');
+                    setDiarySubTabTrigger((n) => n + 1);
+                    setActiveTab('dnevnik');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
                   onOpenOnboarding={() => setIsOnboardingOpen(true)}
                   onboardingCompleted={onboardingCompleted}
-                  currentUserId={user?.uid}
-                  currentUserName={user?.displayName || 'Ribolovac'}
-                  primaryAssocName={memberships[0]?.assocName}
+                  currentUserId={effectiveUid}
+                  currentUserName={effectiveDisplayName}
+                  primaryAssocName={effectiveMemberships[0]?.assocName}
                   onSignIn={handleSignIn}
                   onlineWaterEntries={onlineWaterEntries}
                   myWaterPresence={myWaterPresence}
                   onToggleWaterPresence={handleToggleWaterPresence}
+                  onWaterMessages={isPresentationMode ? demoOnWaterMessages : onWaterMessages}
+                  onSendOnWaterMessage={handleSendOnWaterMessage}
+                  youtubers={activeYoutubers}
+                  onReportYoutuber={handleReportYoutuber}
                 />
               )}
 
@@ -12320,7 +20915,7 @@ export default function App() {
 
               {effectiveSubTab === 'vodostaj' && (
                 <RiversView
-                  stations={stations}
+                  stations={enabledStations}
                   activeStationId={activeStation.id}
                   onSelectStation={handleSelectStation}
                   onAddCustomStation={handleAddCustomStation}
@@ -12333,7 +20928,13 @@ export default function App() {
                 />
               )}
 
-              {effectiveSubTab === 'mesec' && <MoonSolunarView todayMoon={moon} />}
+              {effectiveSubTab === 'mesec' && (
+                <MoonSolunarView
+                  todayMoon={moon}
+                  hasPremiumAccess={hasPremiumAccess}
+                  onRequirePremium={(reason) => openPremiumModal(reason, 'premium')}
+                />
+              )}
 
               {effectiveSubTab === 'sta_loviti' && (
                 <WhatToFish7dView station={activeStation} weather={weather} />
@@ -12368,33 +20969,69 @@ export default function App() {
             competitions={displayedCompetitions}
             focusedCompetitionId={focusedCompetitionId}
             commercialWaters={displayedWaters}
-            sponsorBanners={sponsorBanners}
-            mapRamps={mapRamps}
+            sponsorBanners={combinedSponsorBanners}
+            mapRamps={displayedMapRamps}
             canManageRamps={Boolean(
-              isAdmin ||
-                myWardenProfile?.approvalStatus === 'approved' ||
-                associations.some((a) => a.ownerId === user?.uid)
+              effectiveIsAdmin ||
+                effectiveWardenProfile?.approvalStatus === 'approved' ||
+                manageableOrgOptions.some((o) => o.orgKind !== 'warden')
             )}
             onAddBoatRamp={handleSaveMapRamp}
             onDeleteBoatRamp={handleDeleteMapRamp}
             sonarTerrain={sonarTerrain}
             onSetSonarTerrain={setSonarTerrain}
-            restrictedZones={restrictedZones}
+            restrictedZones={displayedRestrictedZones}
             canManageRestrictedZones={Boolean(
-              isAdmin || myWardenProfile?.approvalStatus === 'approved'
+              effectiveIsAdmin || effectiveWardenProfile?.approvalStatus === 'approved'
             )}
             onSaveRestrictedZone={handleSaveRestrictedZone}
             onDeleteRestrictedZone={handleDeleteRestrictedZone}
-            poachingMapPins={poachingMapPins}
-            poachingReports={poachingReports}
-            canReviewPoaching={Boolean(isAdmin || myWardenProfile?.approvalStatus === 'approved')}
-            isSignedIn={!!user}
-            currentUserId={user?.uid}
+            poachingMapPins={displayedPoachingMapPins}
+            poachingReports={displayedPoachingReports}
+            canReviewPoaching={Boolean(
+              effectiveIsAdmin || effectiveWardenProfile?.approvalStatus === 'approved'
+            )}
+            isSignedIn={Boolean(user || isPresentationMode)}
+            currentUserId={effectiveUid}
             onSignIn={handleSignIn}
             onSubmitPoachingReport={handleSubmitPoachingReport}
             onMarkPoachingReviewed={handleMarkPoachingReviewed}
             onDeletePoachingReport={handleDeletePoachingReport}
+            privateCameras={displayedPrivateCameras}
+            waterCameras={displayedWaterCameras}
+            isAdmin={effectiveIsAdmin}
+            onSavePrivateCamera={handleSavePrivateCamera}
+            onDeletePrivateCamera={handleDeletePrivateCamera}
+            onSubmitWaterCamera={handleSubmitWaterCamera}
+            onDeleteWaterCamera={handleDeleteWaterCamera}
+            approvedUserOrgs={manageableOrgOptions
+              .filter((o) => o.orgKind !== 'warden')
+              .map((o) => ({
+                orgKind: o.orgKind as OrgChatEntityKind,
+                orgId: o.orgId,
+                orgName: o.orgName,
+              })) as ApprovedUserOrgOption[]}
+            lockedModules={(() => {
+              const isPrem = appSettings.appTierMode === 'premium';
+              const hasPrem =
+                isAdmin ||
+                isPresentationMode ||
+                !isPrem ||
+                (userPremiumUntilMs !== null && userPremiumUntilMs > Date.now());
+              const mods =
+                appSettings.premiumLockedModules && appSettings.premiumLockedModules.length > 0
+                  ? appSettings.premiumLockedModules
+                  : (['private_cameras', 'sonar', 'private_spots', 'advanced_diary'] as PremiumModuleKey[]);
+              return {
+                privateCameras: isPrem && !hasPrem && mods.includes('private_cameras'),
+                sonar: isPrem && !hasPrem && mods.includes('sonar'),
+                privateSpots: isPrem && !hasPrem && mods.includes('private_spots'),
+              };
+            })()}
+            onOpenCodeModal={() => openPremiumModal(undefined, 'premium')}
             initialLowerTab={mapInitialLowerTab}
+            hasPremiumAccess={hasPremiumAccess}
+            onRequirePremium={(reason) => openPremiumModal(reason, 'premium')}
           />
         )}
 
@@ -12432,15 +21069,18 @@ export default function App() {
               <AssociationsView
                 activeRiver={activeStation.river}
                 activeCountryCode={activeAdCountryCode}
-                currentUserId={user?.uid}
-                currentUserName={user?.displayName || 'Ribolovac'}
-                isSignedIn={!!user}
-                isAdmin={isAdmin}
+                myRegion={myRegion}
+                onChangeMyRegion={handleChangeMyRegion}
+                currentUserId={effectiveUid}
+                currentUserName={effectiveDisplayName}
+                isSignedIn={Boolean(user || isPresentationMode)}
+                isAdmin={effectiveIsAdmin}
+                isPresentationMode={isPresentationMode}
                 onSignIn={handleSignIn}
                 notificationPrefs={notificationPrefs}
                 onToggleNotificationPref={handleToggleNotificationPref}
-                associations={associations}
-                memberships={memberships}
+                associations={displayedAssociations}
+                memberships={effectiveMemberships}
                 selectedAssocId={selectedAssocId}
                 onSelectAssoc={setSelectedAssocId}
                 associationPosts={associationPosts}
@@ -12464,8 +21104,8 @@ export default function App() {
                   setCompetitionsSubTab('competitions');
                   setActiveTab('takmicenja');
                 }}
-                associationRoster={associationRoster}
-                associationInvites={associationInvites}
+                associationRoster={displayedAssociationRoster}
+                associationInvites={displayedAssociationInvites}
                 clubCompetitions={displayedCompetitions}
                 registrationsByComp={displayedRegistrationsByComp}
                 onSaveRosterEntry={handleSaveRosterEntry}
@@ -12473,12 +21113,12 @@ export default function App() {
                 onGenerateInviteForMember={handleGenerateInviteForMember}
                 onRevokeInvite={handleRevokeInvite}
                 onRedeemAssociationInvite={handleRedeemAssociationInvite}
-                assocMembers={assocMembers}
+                assocMembers={displayedAssocMembers}
                 onUpdateAssociationDelegates={handleUpdateAssociationDelegates}
                 onUpdateFederationDelegates={handleUpdateFederationDelegates}
                 onUpdateCommercialOrgDelegates={handleUpdateCommercialOrgDelegates}
-                wardenProfile={myWardenProfile}
-                wardenDirectory={wardenDirectory}
+                wardenProfile={effectiveWardenProfile}
+                wardenDirectory={displayedWardenDirectory}
                 onRegisterWardenProfile={handleRegisterWardenProfile}
                 onUpdateWardenDelegates={handleUpdateWardenDelegates}
                 initialRegTab={assocRegInitialTab}
@@ -12491,27 +21131,99 @@ export default function App() {
                 onOpenForumRoom={handleJumpToForumRoom}
                 onRegisterOrgWarden={handleRegisterOrgWarden}
                 onDeleteOrgWarden={handleDeleteOrgWarden}
-                registrationCenterVisibility={appSettings.registrationCenterVisibility}
+                registrationCenterVisibility={
+                  isPresentationMode ? 'all' : appSettings.registrationCenterVisibility
+                }
                 manageableOrgs={manageableOrgOptions}
-                orgBookRecords={orgBookRecords}
+                orgBookRecords={displayedOrgBookRecords}
                 onSaveOrgBookRecord={handleSaveOrgBookRecord}
                 onUpdateOrgBookRecord={handleUpdateOrgBookRecord}
                 onDeleteOrgBookRecord={handleDeleteOrgBookRecord}
                 wardenPatrolLogs={wardenPatrolLogs}
+                orgCodeRequests={orgCodeRequests}
+                orgAccessCodes={displayedOrgAccessCodes}
+                onSelfGenerateOrgCodes={handleSelfGenerateOrgCodes}
+                onSubmitOrgCodeRequest={handleSubmitOrgCodeRequest}
+                onSubmitCodeContactRequest={handleSubmitCodeContactRequest}
+                orgFriendships={displayedOrgFriendships}
+                orgAllianceMessages={displayedOrgAllianceMessages}
+                onSendOrgFriendshipRequest={handleSendOrgFriendshipRequest}
+                onRespondOrgFriendship={handleRespondOrgFriendship}
+                onRemoveOrgFriendship={handleRemoveOrgFriendship}
+                onSendOrgAllianceMessage={handleSendOrgAllianceMessage}
+                hasPremiumAccess={hasPremiumAccess}
+                onRequirePremium={(reason) => openPremiumModal(reason, 'premium')}
+                orgJoinCodes={orgJoinCodes}
+                onGenerateOrResetOrgJoinCode={handleGenerateOrResetOrgJoinCode}
+                myYoutuberProfile={myYoutuberProfile}
+                onApplyAsYoutuber={handleApplyAsYoutuber}
+                onUpdateYoutuberCard={handleUpdateYoutuberCard}
+                onRequestYoutuberUrlChange={handleRequestYoutuberUrlChange}
+                activeYoutubers={activeYoutubers}
+                approvedSponsors={displayedCustomShops.filter(
+                  (s) => s.adApprovalStatus === 'approved'
+                )}
+                onJoinOrgByCode={handleJoinOrgByCode}
+                sponsorManagePanel={
+                  <ShopsView
+                    viewMode="manage"
+                    activeStation={activeStation}
+                    allShops={displayedAllShops}
+                    customShops={displayedCustomShops}
+                    nearestShopResult={nearestShopResult}
+                    nearestShopsResult={nearestShopsResult}
+                    muteShopOffers={notificationPrefs.muteShopOffers}
+                    onToggleMuteOffers={() => handleToggleNotificationPref('muteShopOffers')}
+                    onFindNearestShop={handleFindNearestShop}
+                    onShowShopOnMap={handleShowShopOnMap}
+                    onDismissNearestShop={() => setNearestShopsResult(null)}
+                    onSaveShop={handleSaveShop}
+                    onUpdateShopOffer={handleUpdateShopOffer}
+                    onToggleShopAllowMessages={handleToggleShopAllowMessages}
+                    onModerateShopAd={handleModerateShopAd}
+                    onDeleteShop={handleDeleteShop}
+                    onReportShop={handleReportShopAd}
+                    onRequestShopVipBanner={handleRequestShopVipBanner}
+                    onTrackVipClick={handleTrackVipBannerClick}
+                    onViewSponsorAds={(shop) => {
+                      setClassifiedSponsorFilter({
+                        id: shop.id,
+                        name: shop.name,
+                        ownerId: shop.ownerId,
+                      });
+                      setActiveTab('oglasi');
+                    }}
+                    currentUserId={effectiveUid}
+                    isSignedIn={Boolean(user || isPresentationMode)}
+                    onSignIn={handleSignIn}
+                    messagesByShop={combinedShopMessagesByShop}
+                    onSubscribeMessages={handleSubscribeShopMessages}
+                    onSendMessage={handleSendShopMessage}
+                    sponsorBanners={combinedSponsorBanners}
+                    isAdmin={effectiveIsAdmin}
+                    onOpenAdmin={() => setIsAdminModalOpen(true)}
+                    activeCountryCode={activeAdCountryCode}
+                    myRegion={myRegion}
+                    onChangeMyRegion={handleChangeMyRegion}
+                    onRedeemSponsorCode={handleRedeemSponsorCode}
+                    onSubmitCodeContactRequest={handleSubmitCodeContactRequest}
+                  />
+                }
               />
             )}
 
             {activeTab === 'ribocuvari' && (
               <WardensView
                 activeRiver={activeStation.river}
-                currentUserId={user?.uid}
-                isSignedIn={!!user}
-                isAdmin={isAdmin}
+                currentUserId={effectiveUid}
+                isSignedIn={Boolean(user || isPresentationMode)}
+                isAdmin={effectiveIsAdmin}
+                isPresentationMode={isPresentationMode}
                 onSignIn={handleSignIn}
-                wardenProfile={myWardenProfile}
-                wardenDirectory={wardenDirectory}
-                associations={associations}
-                memberships={memberships}
+                wardenProfile={effectiveWardenProfile}
+                wardenDirectory={displayedWardenDirectory}
+                associations={displayedAssociations}
+                memberships={effectiveMemberships}
                 onRegisterWardenProfile={handleRegisterWardenProfile}
                 onOpenWardenRegistration={() => {
                   setAssocRegInitialTab('warden');
@@ -12526,14 +21238,14 @@ export default function App() {
                 messagesByWarden={combinedWardenMessagesByWarden}
                 onSubscribeMessages={handleSubscribeWardenMessages}
                 onSendMessage={handleSendWardenMessage}
-                poachingReports={poachingReports}
+                poachingReports={displayedPoachingReports}
                 onSubmitPoachingReport={handleSubmitPoachingReport}
                 onMarkPoachingReviewed={handleMarkPoachingReviewed}
                 onDeletePoachingReport={handleDeletePoachingReport}
                 wardenPatrolLogs={wardenPatrolLogs}
                 onAddWardenPatrolLog={handleAddWardenPatrolLog}
                 onDeleteWardenPatrolLog={handleDeleteWardenPatrolLog}
-                delegatedWardenProfiles={delegatedWardenProfiles}
+                delegatedWardenProfiles={isPresentationMode ? [] : delegatedWardenProfiles}
                 selectedStatsWardenUid={activeStatsWardenUid}
                 onSelectStatsWardenUid={setSelectedStatsWardenUid}
                 onUpdateWardenDelegates={handleUpdateWardenDelegates}
@@ -12555,17 +21267,22 @@ export default function App() {
             preselectedAssoc={preselectedClubForComp}
             onClearPreselectedAssoc={() => setPreselectedClubForComp(null)}
             activeCountryCode={activeAdCountryCode}
+            myRegion={myRegion}
+            onChangeMyRegion={handleChangeMyRegion}
             waters={displayedWaters}
             competitions={displayedCompetitions}
             invitations={displayedCompInvitations}
             registrationsByComp={displayedRegistrationsByComp}
-            memberships={memberships}
-            associations={associations}
+            memberships={effectiveMemberships}
+            associations={displayedAssociations}
             nationalFederations={displayedNationalFederations}
             commercialOrganizers={displayedCommercialOrganizers}
-            currentUserId={user?.uid}
-            isSignedIn={!!user}
-            isAdmin={isAdmin}
+            currentUserId={effectiveUid}
+            isSignedIn={Boolean(user || isPresentationMode)}
+            isAdmin={effectiveIsAdmin}
+            isPresentationMode={isPresentationMode}
+            demoReferees={isPresentationMode ? DEMO_REFEREE_PERSONAS : []}
+            memberCandidates={competitionMemberCandidates}
             onSignIn={handleSignIn}
             onOpenAdmin={() => setIsAdminModalOpen(true)}
             onOpenRegistrations={() => setActiveTab('udruzenje')}
@@ -12573,6 +21290,23 @@ export default function App() {
             onUpdateWater={handleUpdateWater}
             onToggleWaterActive={handleToggleWaterActive}
             onDeleteWater={handleDeleteWater}
+            focusedWaterId={focusedWaterId}
+            onClearFocusedWater={() => setFocusedWaterId(null)}
+            onRequestWaterPromo={handleRequestWaterPromo}
+            onSetWaterPromo={effectiveIsAdmin ? handleSetWaterPromo : undefined}
+            waterReservations={displayedWaterReservations}
+            onCreateWaterReservation={handleCreateWaterReservation}
+            onUpdateWaterReservationStatus={handleUpdateWaterReservationStatus}
+            onDeleteWaterReservation={handleDeleteWaterReservation}
+            waterReviewsByWater={displayedWaterReviewsByWater}
+            onLoadWaterReviews={handleLoadWaterReviews}
+            onSaveWaterReview={handleSaveWaterReview}
+            onDeleteWaterReview={handleDeleteWaterReview}
+            waterPrivateFeedback={displayedWaterPrivateFeedback}
+            onSendWaterPrivateFeedback={handleSendWaterPrivateFeedback}
+            onMarkWaterFeedbackRead={handleMarkWaterFeedbackRead}
+            onDeleteWaterPrivateFeedback={handleDeleteWaterPrivateFeedback}
+            onReportCommercialWater={handleReportCommercialWater}
             onCreateCompetition={handleCreateCompetition}
             onUpdateCompetition={handleUpdateCompetition}
             onToggleCompetitionActive={handleToggleCompetitionActive}
@@ -12582,7 +21316,7 @@ export default function App() {
             onShowCompetitionOnMap={handleShowCompetitionOnMap}
             onInviteAssociations={handleInviteAssociationsToCompetition}
             onRespondInvitation={handleRespondCompetitionInvitation}
-            sponsorBanners={sponsorBanners}
+            sponsorBanners={combinedSponsorBanners}
             onRegisterTeam={handleRegisterTeam}
             onDeleteRegistration={handleDeleteRegistration}
             onLoadRegistrations={handleLoadRegistrations}
@@ -12607,15 +21341,20 @@ export default function App() {
             onLoadCompetitionLiveUpdates={handleLoadCompetitionLiveUpdates}
             onSetCompetitionLiveStatus={handleSetCompetitionLiveStatus}
             onUpdateCompetitionReferees={handleUpdateCompetitionReferees}
+            onClaimCompetitionRefereeCode={handleClaimCompetitionRefereeCode}
             onCreateCompetitionLiveUpdate={handleCreateCompetitionLiveUpdate}
             onDeleteCompetitionLiveUpdate={handleDeleteCompetitionLiveUpdate}
             onShareLiveUpdateToForum={handleShareLiveUpdateToForum}
+            waterCameras={displayedWaterCameras}
+            onSubmitWaterCamera={handleSubmitWaterCamera}
+            onDonateCompetition={handleDonateCompetition}
           />
         )}
 
-        {/* SECTION 4: OGLASI FIRMI */}
+        {/* SECTION 4: SPONZORI SAJTA (ISKLJUČIVO OGLASNA TABLA) */}
         {activeTab === 'firme' && (
           <ShopsView
+            viewMode="billboard"
             activeStation={activeStation}
             allShops={displayedAllShops}
             customShops={displayedCustomShops}
@@ -12634,16 +21373,28 @@ export default function App() {
             onReportShop={handleReportShopAd}
             onRequestShopVipBanner={handleRequestShopVipBanner}
             onTrackVipClick={handleTrackVipBannerClick}
-            currentUserId={user?.uid}
-            isSignedIn={!!user}
+            onViewSponsorAds={(shop) => {
+              setClassifiedSponsorFilter({
+                id: shop.id,
+                name: shop.name,
+                ownerId: shop.ownerId,
+              });
+              setActiveTab('oglasi');
+            }}
+            currentUserId={effectiveUid}
+            isSignedIn={Boolean(user || isPresentationMode)}
             onSignIn={handleSignIn}
             messagesByShop={combinedShopMessagesByShop}
             onSubscribeMessages={handleSubscribeShopMessages}
             onSendMessage={handleSendShopMessage}
-            sponsorBanners={sponsorBanners}
-            isAdmin={isAdmin}
+            sponsorBanners={combinedSponsorBanners}
+            isAdmin={effectiveIsAdmin}
             onOpenAdmin={() => setIsAdminModalOpen(true)}
             activeCountryCode={activeAdCountryCode}
+            myRegion={myRegion}
+            onChangeMyRegion={handleChangeMyRegion}
+            onRedeemSponsorCode={handleRedeemSponsorCode}
+            onSubmitCodeContactRequest={handleSubmitCodeContactRequest}
           />
         )}
 
@@ -12651,19 +21402,33 @@ export default function App() {
         {activeTab === 'oglasi' && (
           <ClassifiedsView
             ads={displayedClassifieds}
-            currentUserId={user?.uid}
-            isSignedIn={!!user}
-            isAdmin={isAdmin}
+            crossCountryAds={allClassifiedsPool}
+            shops={displayedAllShops}
+            commercialWaters={displayedWaters}
+            onOpenCommercialWaters={handleOpenCommercialWaters}
+            onOpenSponsorsTab={() => setActiveTab('firme')}
+            currentUserId={effectiveUid}
+            isSignedIn={Boolean(user || isPresentationMode)}
+            isAdmin={isPresentationMode ? false : canModeratePanel}
             activeCountryCode={activeAdCountryCode}
+            myRegion={myRegion}
+            onChangeMyRegion={handleChangeMyRegion}
+            sponsorFilter={classifiedSponsorFilter}
+            onClearSponsorFilter={() => setClassifiedSponsorFilter(null)}
             messagesByAd={combinedClassifiedMessagesByAd}
             onSignIn={handleSignIn}
             onCreateAd={handleCreateClassified}
             onUpdateAd={handleUpdateClassified}
             onToggleAdActive={handleToggleClassifiedActive}
+            onRenewAd={handleRenewClassified}
+            onRateSeller={handleRateClassifiedSeller}
+            onModerateAd={handleModerateClassified}
             onDeleteAd={handleDeleteClassified}
             onReportAd={handleReportClassifiedAd}
             onSubscribeMessages={handleSubscribeClassifiedMessages}
             onSendMessage={handleSendClassifiedMessage}
+            hasPremiumAccess={hasPremiumAccess}
+            onRequirePremium={(reason) => openPremiumModal(reason, 'premium')}
           />
         )}
 
@@ -12719,7 +21484,7 @@ export default function App() {
                 sessions={displayedSessions}
                 defaultRiverName={activeStation.river}
                 defaultWeatherSummary={defaultWeatherSummary}
-                isSignedIn={!!user}
+                isSignedIn={Boolean(user || isPresentationMode)}
                 onSignIn={handleSignIn}
                 onAddCatch={() => {
                   setEditingCatch(null);
@@ -12737,6 +21502,7 @@ export default function App() {
                 onIncrementGearCatch={handleIncrementGearCatch}
                 onDeleteGear={handleDeleteGear}
                 onSaveSession={handleSaveSession}
+                onUpdateSession={handleUpdateSession}
                 onDeleteSession={handleDeleteSession}
                 expenses={displayedExpenses}
                 onAddExpense={handleAddExpense}
@@ -12751,6 +21517,29 @@ export default function App() {
                 onDeleteChecklistItem={handleDeleteChecklistItem}
                 onResetChecklist={handleResetChecklist}
                 activeCountryCode={activeAdCountryCode}
+                publicAppUrl={appSettings.publicAppUrl}
+                onExportDiaryBackup={handleExportDiaryBackup}
+                onImportDiaryBackup={handleImportDiaryBackup}
+                isAdvancedDiaryLocked={(() => {
+                  const isPrem = appSettings.appTierMode === 'premium';
+                  const hasPrem =
+                    isAdmin ||
+                    isPresentationMode ||
+                    !isPrem ||
+                    (userPremiumUntilMs !== null && userPremiumUntilMs > Date.now());
+                  const mods =
+                    appSettings.premiumLockedModules && appSettings.premiumLockedModules.length > 0
+                      ? appSettings.premiumLockedModules
+                      : (['private_cameras', 'sonar', 'private_spots', 'advanced_diary'] as PremiumModuleKey[]);
+                  return isPrem && !hasPrem && mods.includes('advanced_diary');
+                })()}
+                onOpenCodeModal={() => openPremiumModal(undefined, 'premium')}
+                licenses={displayedLicenses}
+                weather={weather}
+                initialSubTab={diaryInitialSubTab}
+                subTabTrigger={diarySubTabTrigger}
+                hasPremiumAccess={hasPremiumAccess}
+                onRequirePremium={(reason) => openPremiumModal(reason, 'premium')}
               />
             )}
 
@@ -12763,25 +21552,39 @@ export default function App() {
                 onDeleteLicense={handleDeleteLicense}
                 onAddExpense={handleAddExpense}
                 onDeleteExpense={handleDeleteExpense}
+                associations={displayedAssociations}
+                memberships={effectiveMemberships}
+                currentUserId={effectiveUid}
+                currentUserName={effectiveDisplayName}
+                isSignedIn={Boolean(user || isPresentationMode)}
+                isAdmin={effectiveIsAdmin}
+                onSignIn={handleSignIn}
+                onJoinAssociation={handleJoinAssociation}
+                onRedeemAssociationInvite={handleRedeemAssociationInvite}
+                onLeaveAssociation={handleLeaveAssociation}
               />
             )}
 
             {activeTab === 'forum' && (
               <ForumChatView
-                posts={forumPosts}
-                repliesByPost={forumRepliesByPost}
+                posts={displayedForumPosts}
+                repliesByPost={displayedForumRepliesByPost}
                 myRecentStrikesCount={myRecentStrikesCount}
                 muteUntilIso={myMuteUntilIso}
                 activeRiver={activeStation.river}
                 activeCountryCode={activeAdCountryCode}
-                currentUserId={user?.uid}
-                currentUserName={user?.displayName || 'Ribolovac'}
-                isSignedIn={!!user}
-                isAdmin={isAdmin}
+                currentUserId={effectiveUid}
+                currentUserName={effectiveDisplayName}
+                isSignedIn={Boolean(user || isPresentationMode)}
+                isAdmin={effectiveIsAdmin}
                 initialRoom={forumInitialRoom}
                 onConsumeInitialRoom={() => setForumInitialRoom(null)}
                 userAssocIds={userAssocIds}
                 postingOrgs={forumPostingOrgs}
+                announcements={chatAnnouncements}
+                userAudiences={userAnnouncementAudiences}
+                onCreateAnnouncement={effectiveIsAdmin ? handleCreateChatAnnouncement : undefined}
+                onDeleteAnnouncement={effectiveIsAdmin ? handleDeleteChatAnnouncement : undefined}
                 onSignIn={handleSignIn}
                 onCreatePost={async (payload) => {
                   await handleCreateForumPost(payload);
@@ -12802,7 +21605,7 @@ export default function App() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between text-xs text-[#5C6B63]">
           <div className="flex items-center gap-2.5">
             <img
-              src="/src/assets/images/ribolovacki_duh_logo_1794861711636.jpg"
+              src={ribolovackiDuhLogoImg}
               alt={t.appName}
               referrerPolicy="no-referrer"
               className="h-7 w-7 rounded-lg object-cover border border-[#DDE3DA]"
@@ -12813,31 +21616,31 @@ export default function App() {
               <span>{m.nav.footerHydroNote}</span>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setIsMobileModalOpen(true)}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-white px-3 py-1.5 text-xs font-semibold text-[#134E3A] hover:bg-[#EEF2EC]"
-            >
-              <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
-              {m.nav.footerMobileQr}
-            </button>
-          </div>
         </div>
       </footer>
 
-      {/* Fixed Bottom Ad Banner / Google AdSense / AdMob Slot */}
+      {/* Fixed Bottom Ad Banner / Mali oglasi "Odmor za dušu · Privredna jezera" Strip */}
       <div className="fixed bottom-16 left-0 right-0 z-30 border-t border-[#134E3A]/20 bg-white/95 backdrop-blur-md shadow-[0_-4px_16px_rgba(19,78,58,0.08)] lg:bottom-0">
-        <div className="mx-auto max-w-6xl px-3 py-1.5 sm:px-6">
-          <SponsorBannerSlot
-            compactFixed
-            banners={sponsorBanners}
-            activeCountryCode={activeAdCountryCode}
-            featuredCountryMode
-            isAdmin={isAdmin}
+        {activeTab === 'oglasi' ? (
+          <CommercialWaterBottomBar
+            waters={displayedWaters}
+            lang={lang}
+            isAdmin={effectiveIsAdmin}
+            onOpenWaters={handleOpenCommercialWaters}
             onOpenAdmin={() => setIsAdminModalOpen(true)}
           />
-        </div>
+        ) : (
+          <div className="mx-auto max-w-6xl px-3 py-1.5 sm:px-6">
+            <SponsorBannerSlot
+              compactFixed
+              banners={combinedSponsorBanners}
+              activeCountryCode={activeAdCountryCode}
+              featuredCountryMode
+              isAdmin={effectiveIsAdmin}
+              onOpenAdmin={() => setIsAdminModalOpen(true)}
+            />
+          </div>
+        )}
       </div>
 
       {/* Offline Banner + Local Pending Sync Counter */}
@@ -12851,58 +21654,45 @@ export default function App() {
         </div>
       )}
 
-      {/* Mobile Fixed Bottom 8-Slot Tab Bar (+ Novi ulov directly between Dnevnik & Vode) */}
+      {/* Mobile Fixed Bottom Tab Bar (6 or 7 slots cleanly; + Novi ulov lives in top header bar) */}
       <nav
         aria-label={t.nav.mainNavLabel}
         className="fixed bottom-0 left-0 right-0 z-40 border-t border-[#DDE3DA] bg-white/95 backdrop-blur-md lg:hidden"
       >
-        <div className="grid h-16 grid-cols-8 items-center gap-0.5 px-0.5 pb-safe">
+        <div
+          className={`grid h-16 items-center gap-0.5 px-1 pb-safe ${
+            navItems.length <= 6 ? 'grid-cols-6' : 'grid-cols-7'
+          }`}
+        >
           {navItems.map((item) => {
             const isCurrent = isNavItemActive(item.id);
             const isDiary = item.id === 'dnevnik';
             const isFirmAds = item.id === 'firme';
             const isClassifieds = item.id === 'oglasi';
             return (
-              <React.Fragment key={item.id}>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab(item.id)}
-                  className={`flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 transition-colors whitespace-nowrap ${
-                    isCurrent
-                      ? isFirmAds
-                        ? 'bg-[#B45309] font-bold text-white'
-                        : 'bg-[#134E3A] font-bold text-white'
-                      : isFirmAds
-                        ? 'bg-[#FEF3C7]/75 font-semibold text-[#92400E]'
-                        : isClassifieds
-                          ? 'bg-[#CCFBF1]/60 font-semibold text-[#115E59]'
-                          : isDiary
-                            ? 'bg-[#EEF2EC] font-semibold text-[#134E3A]'
-                            : 'text-[#5C6B63]'
-                  }`}
-                >
-                  {item.icon}
-                  <span className="truncate max-w-full text-[8.5px] leading-none tracking-tight">
-                    {item.label}
-                  </span>
-                </button>
-                {isDiary && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingCatch(null);
-                      setIsAddCatchOpen(true);
-                    }}
-                    aria-label={t.nav.newCatch}
-                    className="flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-xl bg-[#D97706] px-0.5 font-bold text-white shadow-xs transition-transform active:scale-95 whitespace-nowrap"
-                  >
-                    <Plus className="h-4 w-4" aria-hidden="true" />
-                    <span className="truncate max-w-full text-[8.5px] leading-none tracking-tight">
-                      {t.nav.shortCatch}
-                    </span>
-                  </button>
-                )}
-              </React.Fragment>
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 transition-colors whitespace-nowrap ${
+                  isCurrent
+                    ? isFirmAds
+                      ? 'bg-[#B45309] font-bold text-white'
+                      : 'bg-[#134E3A] font-bold text-white'
+                    : isFirmAds
+                      ? 'bg-[#FEF3C7]/75 font-semibold text-[#92400E]'
+                      : isClassifieds
+                        ? 'bg-[#CCFBF1]/60 font-semibold text-[#115E59]'
+                        : isDiary
+                          ? 'bg-[#EEF2EC] font-semibold text-[#134E3A]'
+                          : 'text-[#5C6B63]'
+                }`}
+              >
+                {item.icon}
+                <span className="truncate max-w-full text-[9px] leading-none tracking-tight">
+                  {item.label}
+                </span>
+              </button>
             );
           })}
         </div>
@@ -12936,6 +21726,8 @@ export default function App() {
         }}
         onSave={handleSaveCatch}
         onUpdate={handleUpdateCatch}
+        hasPremiumAccess={hasPremiumAccess}
+        onRequirePremium={(reason) => openPremiumModal(reason, 'premium')}
       />
 
       {/* One-Tap "Na vodi" Field Mode Overlay */}
@@ -12959,7 +21751,7 @@ export default function App() {
           });
         }}
         onOpenMap={() => setActiveTab('mape')}
-        isSignedIn={!!user}
+        isSignedIn={Boolean(user || isPresentationMode)}
         onBroadcastSos={handleBroadcastSos}
       />
 
@@ -12970,95 +21762,234 @@ export default function App() {
         initialCountryCode={activeAdCountryCode}
         initialStationId={activeStation.id}
         initialFavoriteSpecies={favoriteSpecies}
-        stations={stations}
+        stations={enabledStations}
         onComplete={handleCompleteOnboarding}
       />
 
-      {/* Multi-Provider Auth Modal */}
+      {/* Clean Multi-Provider Auth Modal (Google + Email/Password + Role Selector) */}
       <AuthModal
         isOpen={isAuthModalOpen}
-        onClose={() => setIsAuthModalOpen(false)}
+        onClose={() => {
+          setIsAuthModalOpen(false);
+        }}
+        defaultCountryCode={activeAdCountryCode}
         onGoogleLogin={handleGoogleLogin}
-        onFacebookLogin={handleFacebookLogin}
         onEmailLogin={handleEmailLogin}
         onEmailRegister={handleEmailRegister}
         onPasswordReset={handlePasswordReset}
-        onSendMagicLink={handleSendMagicLink}
+        onResendVerificationEmail={handleResendVerificationEmail}
+        onCheckEmailVerified={handleCheckEmailVerified}
+        currentUserEmail={user?.email}
+        currentUserEmailVerified={Boolean(
+          authVerifyTick >= 0 && (auth.currentUser?.emailVerified ?? user?.emailVerified)
+        )}
       />
 
-      {/* Super Admin Approval, Ad Durations, Delegated Admins & Partner Banner Modal */}
-      <AdminModerationModal
-        isOpen={isAdminModalOpen}
-        onClose={() => setIsAdminModalOpen(false)}
-        adminEmail={user?.email}
-        isPrimaryAdmin={isPrimaryAdmin}
-        delegatedAdmins={delegatedAdmins}
-        associations={associations}
-        nationalFederations={adminNationalFederations}
-        commercialOrganizers={adminCommercialOrganizers}
-        competitions={adminCloudCompetitions}
-        wardenProfiles={adminWardenProfiles}
-        shops={adminCloudShops}
-        sponsorBanners={sponsorBanners}
-        classifiedReports={adminClassifiedReports}
-        shopReports={adminShopReports}
-        competitionReports={adminCompetitionReports}
-        archivedClassifieds={adminArchivedClassifieds}
-        onModerateAssociation={handleModerateAssociation}
-        onDeleteAssociation={handleDeleteAssociation}
-        onModerateNationalFederation={handleModerateNationalFederation}
-        onDeleteNationalFederation={handleDeleteNationalFederation}
-        onModerateCommercialOrganizer={handleModerateCommercialOrganizer}
-        onDeleteCommercialOrganizer={handleDeleteCommercialOrganizer}
-        onModerateCompetition={handleModerateCompetition}
-        onSetCompetitionTier={handleSetCompetitionTier}
-        onDeleteCompetition={handleDeleteCompetition}
-        onModerateWardenProfile={handleModerateWardenProfile}
-        onModerateShopAd={handleModerateShopAd}
-        onSetShopVipBanner={handleSetShopVipBanner}
-        onDeleteShop={handleDeleteShop}
-        onAddDelegatedAdmin={handleAddDelegatedAdmin}
-        onRemoveDelegatedAdmin={handleRemoveDelegatedAdmin}
-        onSaveSponsorBanner={handleSaveSponsorBanner}
-        onToggleSponsorBanner={handleToggleSponsorBanner}
-        onDeleteSponsorBanner={handleDeleteSponsorBanner}
-        onUpdateClassifiedReportStatus={handleUpdateClassifiedReportStatus}
-        onDeleteClassifiedReport={handleDeleteClassifiedReport}
-        onUpdateShopReportStatus={handleUpdateShopReportStatus}
-        onDeleteShopReport={handleDeleteShopReport}
-        onUpdateCompetitionReportStatus={handleUpdateCompetitionReportStatus}
-        onDeleteCompetitionReport={handleDeleteCompetitionReport}
-        onSoftDeleteClassifiedAd={handleDeleteClassified}
-        onPurgeExpiredClassified={handlePurgeExpiredClassified}
-        aiModerationLogs={adminAiModerationLogs}
-        onDeleteAiModerationLog={handleDeleteAiModerationLog}
-        restrictedZones={restrictedZones}
-        onSaveRestrictedZone={handleSaveRestrictedZone}
-        onDeleteRestrictedZone={handleDeleteRestrictedZone}
-        mapRamps={mapRamps}
-        onSaveMapRamp={handleSaveMapRamp}
-        onDeleteMapRamp={handleDeleteMapRamp}
-        poachingReports={poachingReports}
-        onMarkPoachingReviewed={handleMarkPoachingReviewed}
-        onDeletePoachingReport={handleDeletePoachingReport}
-        commercialWaters={displayedWaters}
-        onToggleWaterActive={handleToggleWaterActive}
-        onDeleteWater={handleDeleteWater}
-        leagues={displayedLeagues}
-        onDeleteLeague={handleDeleteLeague}
-        forumPosts={forumPosts}
-        onAdminUpdateForumPost={handleAdminUpdateForumPost}
-        onDeleteForumPost={handleDeleteForumPost}
-        appSettings={appSettings}
-        onUpdateAppSettings={handleUpdateAppSettings}
-        onDownloadSite={handleDownloadSite}
-        downloadingSiteMode={downloadingSiteMode}
+      {/* Admin & Country Moderator Panel */}
+      {!isPresentationMode && canModeratePanel && (
+        <AdminModerationModal
+          isOpen={isAdminModalOpen}
+          onClose={() => setIsAdminModalOpen(false)}
+          adminEmail={user?.email}
+          isPrimaryAdmin={isPrimaryAdmin}
+          isFullAdmin={isAdmin}
+          moderatorCountries={moderatorCountries}
+          delegatedAdmins={delegatedAdmins}
+          countryModerators={countryModerators}
+          staffInvites={staffInvites}
+          associations={associations}
+          nationalFederations={adminNationalFederations}
+          commercialOrganizers={adminCommercialOrganizers}
+          competitions={adminCloudCompetitions}
+          wardenProfiles={adminWardenProfiles}
+          shops={adminCloudShops}
+          sponsorBanners={sponsorBanners}
+          classifiedReports={adminClassifiedReports}
+          shopReports={adminShopReports}
+          competitionReports={adminCompetitionReports}
+          waterReports={adminWaterReports}
+          archivedClassifieds={adminArchivedClassifieds}
+          pendingClassifieds={pendingClassifieds}
+          onModerateClassified={handleModerateClassified}
+          onModerateAssociation={handleModerateAssociation}
+          onDeleteAssociation={handleDeleteAssociation}
+          onModerateNationalFederation={handleModerateNationalFederation}
+          onDeleteNationalFederation={handleDeleteNationalFederation}
+          onModerateCommercialOrganizer={handleModerateCommercialOrganizer}
+          onDeleteCommercialOrganizer={handleDeleteCommercialOrganizer}
+          onModerateCompetition={handleModerateCompetition}
+          onSetCompetitionTier={handleSetCompetitionTier}
+          onDeleteCompetition={handleDeleteCompetition}
+          onModerateWardenProfile={handleModerateWardenProfile}
+          onModerateShopAd={handleModerateShopAd}
+          onSetShopVipBanner={handleSetShopVipBanner}
+          onDeleteShop={handleDeleteShop}
+          onAddDelegatedAdmin={handleAddDelegatedAdmin}
+          onRemoveDelegatedAdmin={handleRemoveDelegatedAdmin}
+          onGenerateStaffInvite={handleGenerateStaffInvite}
+          onRevokeStaffInvite={handleRevokeStaffInvite}
+          onRemoveCountryModerator={handleRemoveCountryModerator}
+          onOpenPhoneQrModal={isAdmin ? () => setIsMobileModalOpen(true) : undefined}
+          onSaveSponsorBanner={handleSaveSponsorBanner}
+          onToggleSponsorBanner={handleToggleSponsorBanner}
+          onDeleteSponsorBanner={handleDeleteSponsorBanner}
+          onUpdateClassifiedReportStatus={handleUpdateClassifiedReportStatus}
+          onDeleteClassifiedReport={handleDeleteClassifiedReport}
+          onUpdateShopReportStatus={handleUpdateShopReportStatus}
+          onDeleteShopReport={handleDeleteShopReport}
+          onUpdateCompetitionReportStatus={handleUpdateCompetitionReportStatus}
+          onDeleteCompetitionReport={handleDeleteCompetitionReport}
+          onUpdateWaterReportStatus={handleUpdateWaterReportStatus}
+          onDeleteWaterReport={handleDeleteWaterReport}
+          onSoftDeleteClassifiedAd={handleDeleteClassified}
+          onPurgeExpiredClassified={handlePurgeExpiredClassified}
+          aiModerationLogs={adminAiModerationLogs}
+          onDeleteAiModerationLog={handleDeleteAiModerationLog}
+          restrictedZones={restrictedZones}
+          onSaveRestrictedZone={handleSaveRestrictedZone}
+          onDeleteRestrictedZone={handleDeleteRestrictedZone}
+          mapRamps={mapRamps}
+          onSaveMapRamp={handleSaveMapRamp}
+          onDeleteMapRamp={handleDeleteMapRamp}
+          poachingReports={poachingReports}
+          onMarkPoachingReviewed={handleMarkPoachingReviewed}
+          onDeletePoachingReport={handleDeletePoachingReport}
+          waterCameras={adminCloudWaterCameras}
+          onModerateWaterCamera={handleModerateWaterCamera}
+          onDeleteWaterCamera={handleDeleteWaterCamera}
+          commercialWaters={displayedWaters}
+          onToggleWaterActive={handleToggleWaterActive}
+          onDeleteWater={handleDeleteWater}
+          onSetWaterPromo={isAdmin ? handleSetWaterPromo : undefined}
+          leagues={displayedLeagues}
+          onDeleteLeague={handleDeleteLeague}
+          forumPosts={forumPosts}
+          onAdminUpdateForumPost={handleAdminUpdateForumPost}
+          onDeleteForumPost={handleDeleteForumPost}
+          appSettings={appSettings}
+          onUpdateAppSettings={handleUpdateAppSettings}
+          onDownloadSite={handleDownloadSite}
+          downloadingSiteMode={downloadingSiteMode}
+          onUpdateCompetitionSponsors={handleAdminUpdateCompetitionSponsors}
+          securityBans={securityBans}
+          securityAuditLogs={securityAuditLogs}
+          onCreateSecurityBan={handleCreateSecurityBan}
+          onRevokeSecurityBan={handleRevokeSecurityBan}
+          onGetAuthToken={async () => (user ? user.getIdToken() : null)}
+          onResetTestDataForPresentation={
+            isPrimaryAdmin ? handleResetTestDataForPresentation : undefined
+          }
+          accessCodes={accessCodes}
+          orgCodeRequests={orgCodeRequests}
+          codeContactRequests={codeContactRequests}
+          registeredMembersCount={effectiveRegisteredMembersCount}
+          onGenerateAccessCodes={handleGenerateAccessCodes}
+          onApproveOrgCodeRequest={handleApproveOrgCodeRequest}
+          onRejectOrgCodeRequest={handleRejectOrgCodeRequest}
+          onApproveCodeContactRequest={handleApproveCodeContactRequest}
+          onRejectCodeContactRequest={handleRejectCodeContactRequest}
+          onRevokeAccessCode={handleRevokeAccessCode}
+          userProfiles={allUserProfiles}
+          privateContacts={allPrivateContacts}
+          paymentSubmissions={paymentSubmissions}
+          youtuberProfiles={adminYoutuberProfiles}
+          youtuberReports={adminYoutuberReports}
+          youtuberAuditLogs={adminYoutuberAuditLogs}
+          onApproveUserAccount={handleApprovePartnerAccount}
+          onRejectUserAccount={handleRejectPartnerAccount}
+          onApprovePayment={handleApprovePayment}
+          onRejectPayment={handleRejectPayment}
+          onApproveYoutuber={handleApproveYoutuber}
+          onRejectYoutuber={handleRejectYoutuber}
+          onApproveYoutuberUrlChange={handleApproveYoutuberUrlChange}
+          onRejectYoutuberUrlChange={handleRejectYoutuberUrlChange}
+          onWarnYoutuber={handleWarnYoutuber}
+          onDisableYoutuber={handleDisableYoutuber}
+          onRestoreYoutuber={handleRestoreYoutuber}
+          onDeleteYoutuberPermanently={handleDeleteYoutuberPermanently}
+          onResolveYoutuberReport={handleResolveYoutuberReport}
+          euBillingRequests={adminEuBillingRequests}
+          euDonations={adminEuDonations}
+          onModerateEuRequest={handleModerateEuBillingRequest}
+        />
+      )}
+
+      {/* Admin-Only Mobile QR Direct PWA Install Modal */}
+      {!isPresentationMode && isAdmin && (
+        <MobileAndPlayModal
+          isOpen={isMobileModalOpen}
+          onClose={() => setIsMobileModalOpen(false)}
+          publicAppUrl={appSettings.publicAppUrl}
+        />
+      )}
+
+      {/* Presentation & Live Site QR + Interactive Phone Showcase Modal */}
+      {!isPhonePreviewFrame && (
+        <PhoneShowcaseModal
+          isOpen={phoneShowcaseOpen}
+          initialMode={phoneShowcaseMode}
+          onClose={() => setPhoneShowcaseOpen(false)}
+          publicAppUrl={appSettings.publicAppUrl}
+          isPresentationMode={isPresentationMode}
+          currentTab={activeTab}
+        />
+      )}
+
+      {/* Annual Premium, NBS IPS QR Serbia Bank, EU Polar.sh, Donations & VIP Free Code Modal */}
+      <PremiumUpgradeModal
+        isOpen={premiumModalOpen}
+        onClose={() => setPremiumModalOpen(false)}
+        initialTab={premiumModalTab}
+        reasonMessage={premiumModalReason}
+        isSignedIn={!!user}
+        userId={user?.uid}
+        accountRole={myUserProfile?.accountRole || 'angler'}
+        countryCode={myUserProfile?.preferredCountryCode || activeAdCountryCode || 'RS'}
+        userEmail={user?.email}
+        userName={myUserProfile?.displayName || user?.displayName}
+        siteSettings={appSettings}
+        trialDaysLeft={trialDaysLeft}
+        hasActivePremium={hasPremiumAccess}
+        premiumUntilMs={userPremiumUntilMs}
+        premiumPermanent={Boolean(myUserProfile?.premiumPermanent)}
+        onOpenAuth={() => {
+          setPremiumModalOpen(false);
+          setIsAuthModalOpen(true);
+        }}
+        onGetAuthToken={async () => (user ? user.getIdToken() : null)}
+        onSubmitBankPayment={handleSubmitBankPayment}
+        onRedeemFreeCode={handleRedeemStaffAccessCode}
+        euBillingRequests={myEuBillingRequests}
+        onStartPolarCheckout={handleStartPolarCheckout}
+        onSubmitEuRequest={handleSubmitEuBillingRequest}
       />
 
-      {/* Mobile QR Direct PWA Install Modal */}
-      <MobileAndPlayModal
-        isOpen={isMobileModalOpen}
-        onClose={() => setIsMobileModalOpen(false)}
+      {/* User Security, Profile, Org Code, YouTuber Application & ZZPL / GDPR Deletion Modal */}
+      <AccountSafetyModal
+        open={isSafetyModalOpen}
+        onClose={() => setIsSafetyModalOpen(false)}
+        isSignedIn={!!user}
+        userEmail={user?.email}
+        accountRole={myUserProfile?.accountRole}
+        approvalStatus={myUserProfile?.approvalStatus}
+        trialDaysLeft={trialDaysLeft}
+        hasActivePremium={hasPremiumAccess}
+        premiumPermanent={Boolean(myUserProfile?.premiumPermanent)}
+        premiumUntilMs={userPremiumUntilMs}
+        joinedOrgName={myUserProfile?.joinedOrgName}
+        joinedOrgCode={myUserProfile?.joinedOrgCode}
+        privatePhone={myPrivateContact?.phone}
+        myYoutuberProfile={myYoutuberProfile}
+        defaultCountryCode={activeAdCountryCode}
+        onOpenPremiumModal={(tab) => {
+          setIsSafetyModalOpen(false);
+          openPremiumModal(undefined, tab || 'premium');
+        }}
+        onJoinOrgByCode={handleJoinOrgByCode}
+        onApplyAsYoutuber={handleApplyAsYoutuber}
+        onRedeemAccessCode={handleRedeemStaffAccessCode}
+        onExportDiaryBackup={handleExportDiaryBackup}
+        onDeleteAccountGdpr={handleDeleteAccountGdpr}
       />
 
       {/* Global Header Emergency SOS Modal */}
@@ -13080,7 +22011,58 @@ export default function App() {
         isSignedIn={!!user}
         onSignIn={handleSignIn}
         onAskAssistant={handleAskAiAssistant}
+        hasPremiumAccess={hasPremiumAccess}
+        onRequirePremium={(reason) => openPremiumModal(reason, 'premium')}
       />
+
+      {/* Live Alert Toast (New Classified Ads & On-Water Direct Chat) */}
+      {liveAlertToast && (
+        <div className="fixed bottom-24 left-1/2 z-[110] w-[calc(100%-1.5rem)] max-w-md -translate-x-1/2 lg:bottom-16">
+          <div className="flex items-center justify-between gap-2.5 rounded-2xl border border-[#134E3A]/35 bg-[#141E19] px-4 py-3 text-white shadow-2xl">
+            <button
+              type="button"
+              onClick={() => {
+                const target = liveAlertToast.targetTab;
+                setLiveAlertToast(null);
+                setActiveTab(target);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="min-w-0 flex-1 text-left"
+            >
+              <p className="text-xs font-bold text-[#FDE68A] truncate">{liveAlertToast.title}</p>
+              {liveAlertToast.subtitle && (
+                <p className="mt-0.5 text-[11px] text-white/85 truncate">
+                  {liveAlertToast.subtitle}
+                </p>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setLiveAlertToast(null)}
+              aria-label="Zatvori"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white hover:bg-white/20"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Double-Back Exit Hint */}
+      {backExitHintVisible && (
+        <div
+          role="status"
+          className="fixed bottom-24 left-1/2 z-[115] -translate-x-1/2 rounded-2xl bg-[#141E19]/95 px-4 py-2.5 text-xs font-bold text-white shadow-xl whitespace-nowrap"
+        >
+          {lang === 'sr'
+            ? 'Pritisni još jednom Nazad za izlaz'
+            : 'Press Back once more to exit'}
+        </div>
+      )}
+
+      {/* Autopilot Service Worker New Version Toast */}
+      {!isPresentationMode && <PwaUpdateBanner />}
     </div>
+    </EnabledCountriesProvider>
   );
 }

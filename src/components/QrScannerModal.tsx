@@ -10,7 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
-import { FishingLicense, LanguageCode } from '../types/fishing';
+import { FishingLicense, LangRecord } from '../types/fishing';
 
 export interface ParsedQrLicense {
   rawText: string;
@@ -29,8 +29,7 @@ interface QrScannerModalProps {
   onSaveDirectly: (license: Omit<FishingLicense, 'id'>) => Promise<void>;
 }
 
-const QR_UI: Record<
-  LanguageCode,
+const QR_UI: LangRecord<
   {
     title: string;
     subtitle: string;
@@ -307,7 +306,7 @@ export function parseLicenseQrPayload(rawText: string): ParsedQrLicense {
     }
   }
 
-  // 3. Key-value lines (e.g. Ribolovački Duh format: No:, Holder:, Area:, Valid:)
+  // 3. Key-value lines (e.g. EuroFishHub format: No:, Holder:, Area:, Valid:)
   const lines = clean.split(/[\r\n;|]+/).map((l) => l.trim()).filter(Boolean);
   for (const line of lines) {
     const match = line.match(/^([^:=]+)\s*[:=]\s*(.+)$/);
@@ -351,7 +350,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
   onSaveDirectly,
 }) => {
   const { lang } = useI18n();
-  const ui = QR_UI[lang] || QR_UI.sr;
+  const ui = QR_UI[lang] || QR_UI.en;
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);

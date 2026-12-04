@@ -1,11 +1,15 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import riverDawnBannerImg from '../assets/images/river_dawn_banner_1794822528607.jpg';
 import {
   Activity,
   AlertCircle,
+  BellOff,
+  ClipboardCheck,
   Cloud,
   CloudLightning,
   Compass,
   Droplets,
+  Info,
   Loader2,
   MapPin,
   Navigation,
@@ -20,6 +24,7 @@ import {
 import { checkCatchCompliance } from '../data/fishingRegulations';
 import { useI18n } from '../i18n/I18nContext';
 import { getPhaseBText } from '../i18n/phaseBTranslations';
+import { WHAT_TO_FISH_DISCLAIMER } from './WhatToFish7dView';
 import {
   translateClarity,
   translatePressureTrend,
@@ -34,6 +39,7 @@ import {
 } from '../services/europeanRiversService';
 import {
   AssociationPost,
+  ClassifiedAd,
   EuropeRegion,
   FeedingLog,
   FishingLicense,
@@ -43,6 +49,7 @@ import {
   LanguageCode,
   MoonPhaseInfo,
   NotificationPrefs,
+  OnWaterDirectMessage,
   PrognozaSubTab,
   RiverReport,
   RiverStation,
@@ -54,7 +61,15 @@ import {
   WeatherAlertItem,
   WeatherAlertSeverity,
   WeatherSnapshot,
+  YoutuberProfile,
 } from '../types/fishing';
+import {
+  AlertSettings,
+  DEFAULT_ALERT_SETTINGS,
+  isAlertsPaused,
+  playAlertSound,
+  sendSystemNotification,
+} from '../utils/alertAudio';
 import { computeHourlyFishActivity, getWeatherCodeLabel } from '../utils/moonAndFishing';
 import { BreakDigestModal } from './BreakDigestModal';
 import { HourlyBarometerWeatherDiagram } from './EnvironmentalDiagrams';
@@ -74,6 +89,8 @@ interface ConditionsViewProps {
   weatherLoading: boolean;
   weatherError: string | null;
   onRefreshWeather: () => void;
+  onRefreshRhmz?: () => void | Promise<void>;
+  rhmzLoading?: boolean;
   onUseGps: () => void;
   gpsLoading: boolean;
   moon: MoonPhaseInfo;
@@ -95,6 +112,11 @@ interface ConditionsViewProps {
   shops: TackleShop[];
   feedings: FeedingLog[];
   notificationPrefs: NotificationPrefs;
+  onToggleNotificationPref?: (key: keyof NotificationPrefs) => void;
+  alertSettings?: AlertSettings;
+  onUpdateAlertSettings?: (patch: Partial<AlertSettings>) => void;
+  classifiedAds?: ClassifiedAd[];
+  onJumpToClassifieds?: () => void;
   wardenReports: WardenReport[];
   associationPosts: AssociationPost[];
   forumPosts?: ForumPost[];
@@ -107,6 +129,7 @@ interface ConditionsViewProps {
   licenses?: FishingLicense[];
   favoriteSpecies?: string[];
   onOpenFieldMode?: () => void;
+  onOpenPreTripChecklist?: () => void;
   onOpenOnboarding?: () => void;
   onboardingCompleted?: boolean;
   currentUserId?: string;
@@ -122,7 +145,16 @@ interface ConditionsViewProps {
     countryCode?: string;
     assocName?: string;
     note?: string;
+    lat?: number;
+    lng?: number;
   }) => Promise<void>;
+  onWaterMessages?: OnWaterDirectMessage[];
+  onSendOnWaterMessage?: (
+    recipient: { uid: string; displayName: string; waterName?: string },
+    text: string
+  ) => Promise<void>;
+  youtubers?: YoutuberProfile[];
+  onReportYoutuber?: (yt: YoutuberProfile, reason: string) => Promise<void>;
 }
 
 const FIELD_QUICK_COPY: Record<
@@ -137,6 +169,9 @@ const FIELD_QUICK_COPY: Record<
   fr: { fieldModeBtn: 'Mode pêche', setupBtn: 'Réglage rapide' },
   es: { fieldModeBtn: 'En el agua', setupBtn: 'Ajuste rápido' },
   it: { fieldModeBtn: 'In pesca', setupBtn: 'Setup rapido' },
+  pl: { fieldModeBtn: 'Nad wodą', setupBtn: 'Szybka konfiguracja' },
+  nl: { fieldModeBtn: 'Aan het water', setupBtn: 'Snelle setup' },
+  ro: { fieldModeBtn: 'Pe apă', setupBtn: 'Configurare rapidă' },
   other: { fieldModeBtn: 'On-Water Mode', setupBtn: 'Quick Setup' },
 };
 
@@ -162,6 +197,9 @@ const WATER_TYPE_LABELS: Record<
   fr: { river: 'Fleuve', tributary: 'Affluent', lake: 'Lac', canal: 'Canal', tributaryOf: 'Affluent de', depthLabel: 'Prof. moy.', targetDepth: 'Profondeur cible', presentation: 'Présentation', topBaits: 'Meilleurs appâts' },
   es: { river: 'Río', tributary: 'Afluente', lake: 'Lago', canal: 'Canal', tributaryOf: 'Afluente de', depthLabel: 'Prof. media', targetDepth: 'Profundidad objetivo', presentation: 'Presentación', topBaits: 'Top cebos' },
   it: { river: 'Fiume', tributary: 'Affluente', lake: 'Lago', canal: 'Canale', tributaryOf: 'Affluente di', depthLabel: 'Prof. media', targetDepth: 'Profondità target', presentation: 'Presentazione', topBaits: 'Top esche' },
+  pl: { river: 'Rzeka', tributary: 'Dopływ', lake: 'Jezioro', canal: 'Kanał', tributaryOf: 'Dopływ rzeki', depthLabel: 'Śr. głębokość', targetDepth: 'Głębokość docelowa', presentation: 'Prezentacja', topBaits: 'Najlepsze przynęty' },
+  nl: { river: 'Rivier', tributary: 'Zijrivier', lake: 'Meer', canal: 'Kanaal', tributaryOf: 'Zijrivier van', depthLabel: 'Gem. diepte', targetDepth: 'Doeldiepte', presentation: 'Presentatie', topBaits: 'Top aas' },
+  ro: { river: 'Râu', tributary: 'Afluent', lake: 'Lac', canal: 'Canal', tributaryOf: 'Afluent al', depthLabel: 'Adâncime medie', targetDepth: 'Adâncime țintă', presentation: 'Prezentare', topBaits: 'Momeli de top' },
   other: { river: 'River', tributary: 'Tributary', lake: 'Lake', canal: 'Canal', tributaryOf: 'Tributary of', depthLabel: 'Avg depth', targetDepth: 'Target depth', presentation: 'Presentation', topBaits: 'Top baits' },
 };
 
@@ -184,6 +222,8 @@ export const ConditionsView: React.FC<ConditionsViewProps> = ({
   weatherLoading,
   weatherError,
   onRefreshWeather,
+  onRefreshRhmz,
+  rhmzLoading = false,
   onUseGps,
   gpsLoading,
   moon,
@@ -200,6 +240,11 @@ export const ConditionsView: React.FC<ConditionsViewProps> = ({
   shops,
   feedings,
   notificationPrefs,
+  onToggleNotificationPref,
+  alertSettings = DEFAULT_ALERT_SETTINGS,
+  onUpdateAlertSettings,
+  classifiedAds = [],
+  onJumpToClassifieds,
   wardenReports,
   associationPosts,
   forumPosts = [],
@@ -210,6 +255,7 @@ export const ConditionsView: React.FC<ConditionsViewProps> = ({
   isAdmin = false,
   onOpenAdmin,
   onOpenFieldMode,
+  onOpenPreTripChecklist,
   onOpenOnboarding,
   currentUserId,
   currentUserName,
@@ -218,12 +264,62 @@ export const ConditionsView: React.FC<ConditionsViewProps> = ({
   onlineWaterEntries = [],
   myWaterPresence = null,
   onToggleWaterPresence,
+  onWaterMessages = [],
+  onSendOnWaterMessage,
+  youtubers = [],
+  onReportYoutuber,
 }) => {
   const { t, lang } = useI18n();
   const pb = getPhaseBText(lang);
   const wl = WATER_TYPE_LABELS[lang] || WATER_TYPE_LABELS.en;
   const fq = FIELD_QUICK_COPY[lang] || FIELD_QUICK_COPY.en;
   const [breakDigestOpen, setBreakDigestOpen] = useState(false);
+
+  const alertsPaused = isAlertsPaused(alertSettings);
+  const hasWaterLevelSurge = Math.abs(station.delta24hCm) >= 25;
+  const showWeatherAlertBanner =
+    !alertsPaused &&
+    !alertSettings.muteWeatherAlerts &&
+    (weatherAlertSeverity === 'red' || weatherAlertSeverity === 'orange') &&
+    Boolean(topWeatherAlert);
+  const showWaterLevelAlertBanner =
+    !alertsPaused && !alertSettings.muteWaterLevelAlerts && hasWaterLevelSurge;
+
+  const lastSoundedWeatherKeyRef = useRef<string>('');
+  const lastSoundedWaterKeyRef = useRef<string>('');
+
+  // Sound + phone notification when severe weather warning appears (deduplicated per station + title)
+  useEffect(() => {
+    if (!showWeatherAlertBanner || !topWeatherAlert) return;
+    const key = `${station.id}:${weatherAlertSeverity}:${topWeatherAlert.title}`;
+    if (lastSoundedWeatherKeyRef.current === key) return;
+    lastSoundedWeatherKeyRef.current = key;
+    playAlertSound('warning', alertSettings);
+    sendSystemNotification(
+      `${topWeatherAlert.title} · ${station.river}`,
+      topWeatherAlert.anglerAdvice,
+      `efh-weather-${station.id}`
+    );
+  }, [showWeatherAlertBanner, topWeatherAlert, weatherAlertSeverity, station.id, station.river, alertSettings]);
+
+  // Sound + phone notification when rapid water level change >= 25 cm/24h is detected
+  useEffect(() => {
+    if (!showWaterLevelAlertBanner) return;
+    const key = `${station.id}:${station.delta24hCm}`;
+    if (lastSoundedWaterKeyRef.current === key) return;
+    lastSoundedWaterKeyRef.current = key;
+    playAlertSound('warning', alertSettings);
+    const deltaLabel = station.delta24hCm > 0 ? `+${station.delta24hCm}` : `${station.delta24hCm}`;
+    sendSystemNotification(
+      lang === 'sr'
+        ? `Upozorenje na vodostaj: ${station.river} (${station.station})`
+        : `Water level alert: ${station.river} (${station.station})`,
+      lang === 'sr'
+        ? `Nagli ${station.delta24hCm > 0 ? 'porast' : 'pad'} vodostaja: ${deltaLabel} cm / 24h (trenutno ${station.waterLevelCm} cm).`
+        : `Rapid water level ${station.delta24hCm > 0 ? 'rise' : 'drop'}: ${deltaLabel} cm / 24h (${station.waterLevelCm} cm).`,
+      `efh-water-${station.id}`
+    );
+  }, [showWaterLevelAlertBanner, station.id, station.delta24hCm, station.river, station.station, station.waterLevelCm, lang, alertSettings]);
 
   const [cityQuery, setCityQuery] = useState('');
   const [citySearching, setCitySearching] = useState(false);
@@ -335,7 +431,7 @@ export const ConditionsView: React.FC<ConditionsViewProps> = ({
       {/* Top River Hero Banner with Location Selector */}
       <section className="relative overflow-hidden rounded-2xl bg-[#134E3A] text-white shadow-sm">
         <img
-          src="/src/assets/images/river_dawn_banner_1794822528607.jpg"
+          src={riverDawnBannerImg}
           alt={`${station.river} ${station.station}`}
           referrerPolicy="no-referrer"
           className="absolute inset-0 h-full w-full object-cover opacity-55"
@@ -357,7 +453,7 @@ export const ConditionsView: React.FC<ConditionsViewProps> = ({
               {t.conditions.heroTitle}
             </h1>
             <p className="text-sm leading-relaxed text-[#E4EFE9]">{t.conditions.heroSubtitle}</p>
-            {(onOpenFieldMode || onOpenOnboarding) && (
+            {(onOpenFieldMode || onOpenPreTripChecklist || onOpenOnboarding) && (
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 {onOpenFieldMode && (
                   <button
@@ -367,6 +463,16 @@ export const ConditionsView: React.FC<ConditionsViewProps> = ({
                   >
                     <Zap className="h-3.5 w-3.5" aria-hidden="true" />
                     {fq.fieldModeBtn}
+                  </button>
+                )}
+                {onOpenPreTripChecklist && (
+                  <button
+                    type="button"
+                    onClick={onOpenPreTripChecklist}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/30 bg-white/15 px-3 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-white/25 whitespace-nowrap shrink-0"
+                  >
+                    <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                    {lang === 'sr' ? 'Dan pre pecanja' : 'Pre-Trip List'}
                   </button>
                 )}
                 {onOpenOnboarding && (
@@ -499,8 +605,8 @@ export const ConditionsView: React.FC<ConditionsViewProps> = ({
         </div>
       </section>
 
-      {/* Compact Severe Storm Alert Banner (ONLY on red/orange weather danger -> jumps to Vreme) */}
-      {(weatherAlertSeverity === 'red' || weatherAlertSeverity === 'orange') && topWeatherAlert && (
+      {/* Compact Severe Storm Alert Banner (respects muteWeatherAlerts & Pause) */}
+      {showWeatherAlertBanner && topWeatherAlert && (
         <div
           role="alert"
           className={`flex flex-col gap-2.5 rounded-2xl border-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between ${
@@ -528,17 +634,74 @@ export const ConditionsView: React.FC<ConditionsViewProps> = ({
               <p className="mt-0.5 opacity-90">{topWeatherAlert.anglerAdvice}</p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => jumpToSubTab('vreme')}
-            className={`inline-flex min-h-[38px] items-center justify-center rounded-xl px-3.5 text-xs font-bold text-white whitespace-nowrap shrink-0 ${
-              weatherAlertSeverity === 'red'
-                ? 'bg-red-600 hover:bg-red-700'
-                : 'bg-orange-600 hover:bg-orange-700'
-            }`}
-          >
-            {pb.stormBannerCta}
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => jumpToSubTab('vreme')}
+              className={`inline-flex min-h-[38px] items-center justify-center rounded-xl px-3.5 text-xs font-bold text-white whitespace-nowrap ${
+                weatherAlertSeverity === 'red'
+                  ? 'bg-red-600 hover:bg-red-700'
+                  : 'bg-orange-600 hover:bg-orange-700'
+              }`}
+            >
+              {pb.stormBannerCta}
+            </button>
+            {onUpdateAlertSettings && (
+              <button
+                type="button"
+                onClick={() => onUpdateAlertSettings({ muteWeatherAlerts: true })}
+                title={lang === 'sr' ? 'Isključi upozorenja na vreme' : 'Mute weather alerts'}
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-current/25 bg-white/80 px-2.5 text-xs font-semibold text-current hover:bg-white whitespace-nowrap"
+              >
+                <BellOff className="h-3.5 w-3.5" aria-hidden="true" />
+                {lang === 'sr' ? 'Isključi' : 'Mute'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Rapid Water Level Change Alert Banner (respects muteWaterLevelAlerts & Pause) */}
+      {showWaterLevelAlertBanner && (
+        <div
+          role="alert"
+          className="flex flex-col gap-2.5 rounded-2xl border-2 border-[#0284C7]/60 bg-[#F0F9FF] px-4 py-3 text-[#0C4A6E] sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex items-start gap-2.5 text-xs">
+            <Waves className="mt-0.5 h-5 w-5 shrink-0 text-[#0284C7]" aria-hidden="true" />
+            <div>
+              <p className="font-bold">
+                {lang === 'sr'
+                  ? `Upozorenje na naglu promenu vodostaja · ${station.river} (${station.station})`
+                  : `Rapid Water Level Alert · ${station.river} (${station.station})`}
+              </p>
+              <p className="mt-0.5 opacity-90">
+                {lang === 'sr'
+                  ? `Vodostaj je ${station.delta24hCm > 0 ? `porastao za +${station.delta24hCm} cm` : `opao za ${station.delta24hCm} cm`} u poslednja 24h (trenutno ${station.waterLevelCm} cm). Proveri obalu i pribor.`
+                  : `Water level changed by ${station.delta24hCm > 0 ? `+${station.delta24hCm}` : station.delta24hCm} cm in the last 24h (now ${station.waterLevelCm} cm).`}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => jumpToSubTab('vodostaj')}
+              className="inline-flex min-h-[38px] items-center justify-center rounded-xl bg-[#0284C7] px-3.5 text-xs font-bold text-white hover:bg-[#0369A1] whitespace-nowrap"
+            >
+              {lang === 'sr' ? 'Vodostaj' : 'Water level'}
+            </button>
+            {onUpdateAlertSettings && (
+              <button
+                type="button"
+                onClick={() => onUpdateAlertSettings({ muteWaterLevelAlerts: true })}
+                title={lang === 'sr' ? 'Isključi upozorenja na vodostaj' : 'Mute water level alerts'}
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-[#0284C7]/30 bg-white/80 px-2.5 text-xs font-semibold text-[#0C4A6E] hover:bg-white whitespace-nowrap"
+              >
+                <BellOff className="h-3.5 w-3.5" aria-hidden="true" />
+                {lang === 'sr' ? 'Isključi' : 'Mute'}
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -551,12 +714,14 @@ export const ConditionsView: React.FC<ConditionsViewProps> = ({
         </div>
       )}
 
-      {/* LINE 1: Na vodi sam (On-Water Presence) */}
+      {/* LINE 1: Na vodi sam (On-Water 15km GPS Radar + Direct Chat) */}
       {onToggleWaterPresence && (
         <OnWaterPresenceBar
           activeWaterLabel={`${station.river} — ${station.station}`}
           activeCity={station.station}
           activeCountryCode={activeCountryCode || station.countryCode || 'RS'}
+          stationLat={station.lat}
+          stationLng={station.lng}
           currentUserId={currentUserId}
           currentUserName={currentUserName}
           primaryAssocName={primaryAssocName}
@@ -565,6 +730,8 @@ export const ConditionsView: React.FC<ConditionsViewProps> = ({
           onlineEntries={onlineWaterEntries}
           myPresence={myWaterPresence}
           onTogglePresence={onToggleWaterPresence}
+          onWaterMessages={onWaterMessages}
+          onSendOnWaterMessage={onSendOnWaterMessage}
         />
       )}
 
@@ -624,13 +791,30 @@ export const ConditionsView: React.FC<ConditionsViewProps> = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => jumpToSubTab('vodostaj')}
-          className="inline-flex min-h-[38px] items-center justify-center rounded-xl border border-[#134E3A]/30 bg-[#F7F8F5] px-3.5 text-xs font-bold text-[#134E3A] hover:bg-[#EEF2EC] whitespace-nowrap shrink-0"
-        >
-          {pb.openWaterTab}
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onRefreshRhmz && (
+            <button
+              type="button"
+              onClick={() => onRefreshRhmz()}
+              disabled={rhmzLoading}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-white px-3 text-xs font-semibold text-[#134E3A] hover:bg-[#EEF2EC] disabled:opacity-60 whitespace-nowrap shrink-0"
+              title={lang === 'sr' ? 'Osveži vodostaj voda' : 'Refresh water level'}
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${rhmzLoading ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              {lang === 'sr' ? 'Osveži' : 'Refresh'}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => jumpToSubTab('vodostaj')}
+            className="inline-flex min-h-[38px] items-center justify-center rounded-xl border border-[#134E3A]/30 bg-[#F7F8F5] px-3.5 text-xs font-bold text-[#134E3A] hover:bg-[#EEF2EC] whitespace-nowrap shrink-0"
+          >
+            {pb.openWaterTab}
+          </button>
+        </div>
       </section>
 
       {/* LINE 4: 3-Column TODAY-ONLY Overview: Barometar | Vodostaj | Mesečeve mene */}
@@ -638,7 +822,7 @@ export const ConditionsView: React.FC<ConditionsViewProps> = ({
         {/* Card 1: Barometar & Vreme danas */}
         <article className="flex flex-col justify-between rounded-2xl border border-[#DDE3DA] bg-white p-5">
           <div>
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-[#47554E]">
                 {t.conditions.barometerAndWeather} ({t.conditions.today})
               </h2>
@@ -650,7 +834,33 @@ export const ConditionsView: React.FC<ConditionsViewProps> = ({
                       ? t.conditions.cityWord
                       : t.conditions.stationWord}
                 </span>
-                <Cloud className="h-4 w-4 text-[#134E3A]" aria-hidden="true" />
+                <button
+                  type="button"
+                  onClick={onRefreshWeather}
+                  disabled={weatherLoading}
+                  title={
+                    weather?.fetchedAt
+                      ? `${lang === 'sr' ? 'Osveži barometar i vreme · poslednje' : 'Refresh barometer & weather · last'} ${new Date(weather.fetchedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                      : lang === 'sr'
+                        ? 'Osveži barometar i vreme'
+                        : 'Refresh barometer & weather'
+                  }
+                  className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-[#DDE3DA] bg-[#F7F8F5] px-2 py-1 text-[11px] font-semibold text-[#134E3A] hover:bg-[#EEF2EC] disabled:opacity-60 whitespace-nowrap"
+                >
+                  <RefreshCw
+                    className={`h-3 w-3 ${weatherLoading ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>{lang === 'sr' ? 'Osveži' : 'Refresh'}</span>
+                  {weather?.fetchedAt && (
+                    <span className="font-mono text-[10px] text-[#5C6B63]">
+                      {new Date(weather.fetchedAt).toLocaleTimeString([], {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </span>
+                  )}
+                </button>
               </div>
             </div>
 
@@ -714,7 +924,7 @@ export const ConditionsView: React.FC<ConditionsViewProps> = ({
         {/* Card 2: Vodostaj danas (strictly today, no 7d diagram) */}
         <article className="flex flex-col justify-between rounded-2xl border border-[#DDE3DA] bg-white p-5">
           <div>
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-[#47554E]">
                 {t.conditions.waterLevelAndTemp} ({t.conditions.today})
               </h2>
@@ -722,7 +932,23 @@ export const ConditionsView: React.FC<ConditionsViewProps> = ({
                 <span className="rounded-md bg-[#EEF2EC] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#134E3A]">
                   {station.dataSource?.includes('RHMZ') ? 'RHMZ' : t.conditions.stationWord}
                 </span>
-                <Waves className="h-4 w-4 text-[#134E3A]" aria-hidden="true" />
+                {onRefreshRhmz ? (
+                  <button
+                    type="button"
+                    onClick={() => onRefreshRhmz()}
+                    disabled={rhmzLoading}
+                    title={lang === 'sr' ? 'Osveži vodostaj voda' : 'Refresh river level'}
+                    className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-[#DDE3DA] bg-[#F7F8F5] px-2 py-1 text-[11px] font-semibold text-[#134E3A] hover:bg-[#EEF2EC] disabled:opacity-60 whitespace-nowrap"
+                  >
+                    <RefreshCw
+                      className={`h-3 w-3 ${rhmzLoading ? 'animate-spin' : ''}`}
+                      aria-hidden="true"
+                    />
+                    <span>{lang === 'sr' ? 'Osveži' : 'Refresh'}</span>
+                  </button>
+                ) : (
+                  <Waves className="h-4 w-4 text-[#134E3A]" aria-hidden="true" />
+                )}
               </div>
             </div>
 
@@ -929,6 +1155,14 @@ export const ConditionsView: React.FC<ConditionsViewProps> = ({
           </button>
         </div>
 
+        <div
+          role="note"
+          className="flex items-start gap-2.5 rounded-2xl border border-[#DDE3DA] bg-[#F7F8F5] px-4 py-3 text-xs leading-relaxed text-[#47554E]"
+        >
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#134E3A]" aria-hidden="true" />
+          <p>{WHAT_TO_FISH_DISCLAIMER[lang] || WHAT_TO_FISH_DISCLAIMER.sr}</p>
+        </div>
+
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {recommendations.map((rec, index) => {
             const compliance = checkCatchCompliance(
@@ -1049,6 +1283,18 @@ export const ConditionsView: React.FC<ConditionsViewProps> = ({
         }}
         feedings={feedings}
         notificationPrefs={notificationPrefs}
+        onToggleNotificationPref={onToggleNotificationPref}
+        alertSettings={alertSettings}
+        onUpdateAlertSettings={onUpdateAlertSettings}
+        classifiedAds={classifiedAds}
+        onJumpToClassifieds={() => {
+          setBreakDigestOpen(false);
+          onJumpToClassifieds?.();
+        }}
+        activeCountryCode={activeCountryCode || station.countryCode || 'RS'}
+        youtubers={youtubers}
+        isSignedIn={isSignedIn}
+        onReportYoutuber={onReportYoutuber}
       />
     </div>
   );

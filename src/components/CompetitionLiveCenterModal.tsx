@@ -6,8 +6,10 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  Copy,
   FileText,
   Flag,
+  KeyRound,
   Lock,
   MapPin,
   MessageSquare,
@@ -31,11 +33,25 @@ import {
   CompetitionLiveUpdateKind,
   CompetitionReferee,
   FishingCompetition,
+  PresentationDemoPersona,
 } from '../types/fishing';
 import { compressImageFile } from '../utils/imageUtils';
 import { CompetitionSponsorStrip } from './CompetitionSponsorStrip';
 
-export const MAX_COMPETITION_REFEREES = 2;
+export const MAX_COMPETITION_REFEREES = 6;
+
+function generateUniqueRefereeCode(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const part = () =>
+    Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+  return `SUD-${part()}-${part()}`;
+}
+
+export interface CompetitionMemberCandidate {
+  uid: string;
+  displayName: string;
+  subtitle?: string;
+}
 
 interface CompetitionLiveCenterModalProps {
   comp: FishingCompetition;
@@ -57,6 +73,7 @@ interface CompetitionLiveCenterModalProps {
       sectorOrPeg?: string;
       photoDataUrl?: string;
       authorRole: 'organizer' | 'delegate' | 'referee' | 'admin';
+      authorNameOverride?: string;
     }
   ) => Promise<void>;
   onDeleteLiveUpdate: (compId: string, updateId: string) => Promise<void>;
@@ -65,6 +82,10 @@ interface CompetitionLiveCenterModalProps {
     comp: FishingCompetition,
     update: CompetitionLiveUpdate
   ) => Promise<void>;
+  onClaimRefereeCode?: (compId: string, code: string) => Promise<string>;
+  isSignedIn?: boolean;
+  demoReferees?: PresentationDemoPersona[];
+  memberCandidates?: CompetitionMemberCandidate[];
 }
 
 const STATUS_META: Record<
@@ -169,22 +190,33 @@ export const CompetitionLiveCenterModal: React.FC<CompetitionLiveCenterModalProp
   onDeleteLiveUpdate,
   onOpenReportModal,
   onShareLiveUpdateToForum,
+  onClaimRefereeCode,
+  isSignedIn = false,
+  demoReferees,
+  memberCandidates = [],
 }) => {
   const hasControlAccess = canManage || isActiveReferee;
   const liveStatus: CompetitionLiveStatus = comp.liveStatus || 'scheduled';
   const [activeTab, setActiveTab] = useState<'feed' | 'control'>(
     hasControlAccess && initialTab === 'control' ? 'control' : 'feed'
   );
+  const [claimCodeInput, setClaimCodeInput] = useState('');
+  const [claimingCode, setClaimingCode] = useState(false);
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
   // Status change & finish confirmation
   const [statusBusy, setStatusBusy] = useState(false);
   const [confirmFinishOpen, setConfirmFinishOpen] = useState(false);
 
-  // Referee assignment form (Organizer / Delegate / Admin only)
-  const [refUidInput, setRefUidInput] = useState('');
+  // Referee assignment form (Organizer / Delegate / Admin only — NO code/UID required)
+  const [refSelectedUid, setRefSelectedUid] = useState('');
   const [refNameInput, setRefNameInput] = useState('');
-  const [refRoleInput, setRefRoleInput] = useState('Glavni sudija');
+  const [refRoleInput, setRefRoleInput] = useState<string>(
+    (comp.activeReferees?.length || 0) === 0 ? 'Sudija 1' : 'Sudija 2'
+  );
   const [refBusy, setRefBusy] = useState(false);
+  // Active checked referee slot (ticking Sudija 1 / Sudija 2 lets them fill updates & reports)
+  const [checkedRefereeUid, setCheckedRefereeUid] = useState<string | null>(null);
 
   // Quick live update composer
   const [kind, setKind] = useState<CompetitionLiveUpdateKind>('weighing');
@@ -234,6 +266,32 @@ export const CompetitionLiveCenterModal: React.FC<CompetitionLiveCenterModalProp
   );
 
   const activeReferees = comp.activeReferees || [];
+  const checkedReferee = useMemo(
+    () => activeReferees.find((r) => r.uid === checkedRefereeUid) || null,
+    [activeReferees, checkedRefereeUid]
+  );
+
+  const combinedCandidates = useMemo(() => {
+    const map = new Map<string, CompetitionMemberCandidate>();
+    for (const c of memberCandidates) {
+      if (c.uid && c.displayName && !map.has(c.uid)) {
+        map.set(c.uid, c);
+      }
+    }
+    if (demoReferees) {
+      for (const dr of demoReferees) {
+        if (dr.uid && dr.displayName && !map.has(dr.uid)) {
+          map.set(dr.uid, {
+            uid: dr.uid,
+            displayName: dr.displayName,
+            subtitle: dr.badgeLabel,
+          });
+        }
+      }
+    }
+    return Array.from(map.values());
+  }, [memberCandidates, demoReferees]);
+
   const canPostUpdatesNow =
     canManage || (isActiveReferee && (liveStatus === 'live' || liveStatus === 'weighing'));
 
@@ -248,6 +306,7 @@ export const CompetitionLiveCenterModal: React.FC<CompetitionLiveCenterModalProp
     try {
       await onSetLiveStatus(comp.id, next);
       setConfirmFinishOpen(false);
+      if (next === 'finished') setCheckedRefereeUid(null);
       setSuccessMsg(
         next === 'live'
           ? 'Takmičenje je pokrenuto — sada je UŽIVO na listi takmičenja!'
@@ -269,44 +328,64 @@ export const CompetitionLiveCenterModal: React.FC<CompetitionLiveCenterModalProp
     setErrorMsg(null);
     setSuccessMsg(null);
 
-    const uid = refUidInput.trim();
     const displayName = refNameInput.trim();
-    if (!uid || !/^[a-zA-Z0-9_-]{6,128}$/.test(uid)) {
-      setErrorMsg(
-        'Unesi ispravan korisnički kod (UID) sudije (sudija ga može kopirati iz svog Naloga/Profila).'
-      );
-      return;
-    }
     if (!displayName) {
-      setErrorMsg('Unesi ime i prezime sudije.');
+      setErrorMsg('Izaberi sudiju sa spiska članova ili upiši njegovo ime i prezime.');
       return;
     }
     if (activeReferees.length >= MAX_COMPETITION_REFEREES) {
       setErrorMsg(`Možeš dodeliti najviše ${MAX_COMPETITION_REFEREES} sudije po takmičenju.`);
       return;
     }
-    if (activeReferees.some((r) => r.uid === uid)) {
-      setErrorMsg('Ovaj korisnik je već dodat kao sudija na ovom takmičenju.');
+
+    const matchedByName = combinedCandidates.find(
+      (c) => c.displayName.trim().toLowerCase() === displayName.toLowerCase()
+    );
+    const slug = displayName
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 24);
+    const resolvedUid =
+      refSelectedUid.trim() ||
+      matchedByName?.uid ||
+      `ref_${slug || 'sudija'}_${Date.now().toString(36)}`;
+
+    if (
+      activeReferees.some(
+        (r) =>
+          r.uid === resolvedUid ||
+          r.displayName.trim().toLowerCase() === displayName.toLowerCase()
+      )
+    ) {
+      setErrorMsg('Ovaj sudija je već upisan u registar ovog takmičenja.');
       return;
     }
 
+    const fallbackSlotLabel = `Sudija ${activeReferees.length + 1}`;
+    const assignedCode = generateUniqueRefereeCode();
     const nextList: CompetitionReferee[] = [
       ...activeReferees,
       {
-        uid,
+        uid: resolvedUid,
         displayName: displayName.slice(0, 80),
-        roleLabel: refRoleInput.trim().slice(0, 40) || 'Glavni sudija',
+        roleLabel: refRoleInput.trim().slice(0, 40) || fallbackSlotLabel,
         assignedAtIso: new Date().toISOString(),
+        refereeCode: assignedCode,
       },
     ];
 
     setRefBusy(true);
     try {
       await onUpdateReferees(comp.id, nextList);
-      setRefUidInput('');
+      setRefSelectedUid('');
       setRefNameInput('');
+      setRefRoleInput(`Sudija ${nextList.length + 1}`);
+      setCheckedRefereeUid(resolvedUid);
       setSuccessMsg(
-        `Sudija ${displayName} je dodat. Imaće pristup Kontrolnoj sobi dok takmičenje traje (U toku / Završno merenje).`
+        `Sudija ${displayName} (${refRoleInput.trim() || fallbackSlotLabel}) je dodat sa jedinstvenim kodom ${assignedCode}. Pošalji mu kod da odmah otključa sudijske opcije.`
       );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Greška pri dodavanju sudije.');
@@ -322,6 +401,9 @@ export const CompetitionLiveCenterModal: React.FC<CompetitionLiveCenterModalProp
     try {
       const nextList = activeReferees.filter((r) => r.uid !== uidToRemove);
       await onUpdateReferees(comp.id, nextList);
+      if (checkedRefereeUid === uidToRemove) {
+        setCheckedRefereeUid(nextList[0]?.uid || null);
+      }
       setSuccessMsg('Sudija je uklonjen sa ovog takmičenja.');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Greška pri uklanjanju sudije.');
@@ -368,7 +450,10 @@ export const CompetitionLiveCenterModal: React.FC<CompetitionLiveCenterModalProp
         message: message.trim(),
         sectorOrPeg: sectorOrPeg.trim() || undefined,
         photoDataUrl,
-        authorRole: authorRoleForCurrentUser,
+        authorRole: checkedReferee ? 'referee' : authorRoleForCurrentUser,
+        authorNameOverride: checkedReferee
+          ? `${checkedReferee.displayName} (${checkedReferee.roleLabel || 'Sudija'})`
+          : undefined,
       });
       setTitle('');
       setSectorOrPeg('');
@@ -515,6 +600,41 @@ export const CompetitionLiveCenterModal: React.FC<CompetitionLiveCenterModalProp
                 )}
               </button>
             )}
+
+            {/* Quick social sharing bar (Facebook / TikTok / YouTube / Copy link) */}
+            <div className="ml-auto flex flex-wrap items-center gap-1.5">
+              <a
+                href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(
+                  typeof window !== 'undefined' ? window.location.href : 'https://eurofishhub.com'
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[34px] items-center rounded-lg bg-[#1877F2] px-2.5 text-[11px] font-bold text-white hover:opacity-90"
+              >
+                Facebook
+              </a>
+              <button
+                type="button"
+                onClick={async () => {
+                  const u = typeof window !== 'undefined' ? window.location.href : '';
+                  try {
+                    await navigator.clipboard.writeText(`${comp.title} (UŽIVO) — ${u}`);
+                    setSuccessMsg('Link takmičenja kopiran za TikTok / YouTube opis!');
+                  } catch {
+                    // ignore
+                  }
+                }}
+                className="inline-flex min-h-[34px] items-center rounded-lg bg-[#111827] px-2.5 text-[11px] font-bold text-white hover:opacity-90"
+              >
+                TikTok / YouTube link
+              </button>
+            </div>
+          </div>
+
+          {/* Practical on-water Live streaming tips */}
+          <div className="rounded-xl border border-[#DDE3DA] bg-white px-3 py-2 text-[11px] text-[#47554E]">
+            <strong className="text-[#134E3A]">Praktične smernice na vodi:</strong>{' '}
+            Stabilniji mobilni internet ili 4G ruter na obali · Power bank (min. 10.000 mAh) · Zaštita telefona od direktnog sunca i kiše tokom vaganja i prenosa.
           </div>
         </div>
 
@@ -553,6 +673,59 @@ export const CompetitionLiveCenterModal: React.FC<CompetitionLiveCenterModalProp
                   </p>
                 )}
               </div>
+
+              {/* Referee Unique Code Claim Bar (for appointed referees to unlock full referee panel) */}
+              {!canManage && !isActiveReferee && liveStatus !== 'finished' && onClaimRefereeCode && isSignedIn && (
+                <div className="rounded-xl border border-[#134E3A]/30 bg-[#ECFDF5]/60 p-3.5 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <KeyRound className="h-4 w-4 text-[#134E3A] shrink-0" aria-hidden="true" />
+                    <div>
+                      <p className="text-xs font-bold text-[#141E19]">
+                        Imenovan si za sudiju na ovom takmičenju?
+                      </p>
+                      <p className="text-[11px] text-[#36443D]">
+                        Unesi jedinstveni sudijski kod (SUD-...) od organizatora da otključaš unos merenja, fotografija i izveštaja uživo.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <input
+                      type="text"
+                      value={claimCodeInput}
+                      onChange={(e) => setClaimCodeInput(e.target.value.toUpperCase())}
+                      placeholder="SUD-XXXX-XXXX"
+                      className="min-h-[38px] flex-1 rounded-xl border border-[#DDE3DA] bg-white px-3 font-mono text-xs uppercase text-[#141E19] focus:border-[#134E3A] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={claimingCode || !claimCodeInput.trim()}
+                      onClick={async () => {
+                        setErrorMsg(null);
+                        setSuccessMsg(null);
+                        setClaimingCode(true);
+                        try {
+                          const msg = await onClaimRefereeCode(comp.id, claimCodeInput.trim());
+                          setClaimCodeInput('');
+                          setSuccessMsg(msg);
+                          setActiveTab('control');
+                        } catch (err) {
+                          setErrorMsg(
+                            err instanceof Error
+                              ? err.message
+                              : 'Sudijski kod nije važeći ili je već iskorišćen.'
+                          );
+                        } finally {
+                          setClaimingCode(false);
+                        }
+                      }}
+                      className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-[#134E3A] px-4 text-xs font-bold text-white hover:bg-[#0F3F2F] disabled:opacity-50 whitespace-nowrap"
+                    >
+                      <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                      {claimingCode ? 'Provera...' : 'Aktiviraj sudijski kod'}
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {comp.officialReport && (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#D97706]/40 bg-[#FEF3C7]/45 px-4 py-3 text-xs">
@@ -775,17 +948,17 @@ export const CompetitionLiveCenterModal: React.FC<CompetitionLiveCenterModalProp
                 </section>
               )}
 
-              {/* 2. Temporary Referee Assignment — Organizer / Delegate / Admin ONLY */}
+              {/* 2. Referee Assignment with Unique Per-Referee Code (SUD-XXXX-XXXX) */}
               {canManage && (
                 <section className="rounded-xl border border-[#134E3A]/25 bg-[#EEF2EC]/45 p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h3 className="flex items-center gap-1.5 font-display text-sm font-bold text-[#134E3A]">
                         <UserPlus className="h-4 w-4" aria-hidden="true" />
-                        2. Sudija na obali (do {MAX_COMPETITION_REFEREES} privremene sudije)
+                        2. Registar sudija i jedinstveni sudijski kodovi (do {MAX_COMPETITION_REFEREES} sudija)
                       </h3>
                       <p className="text-[11px] text-[#36443D]">
-                        Sudija može slati Live javljanja, interne zapisnike, slike (do 10) i popuniti <strong>nacrt</strong> zvaničnog izveštaja <strong>samo dok takmičenje traje</strong>. Pravo zvanične objave zadržavaš ti, a po završetku sudija se automatski briše.
+                        Kada imenuješ sudiju, sistem mu automatski generiše <strong>jedinstveni sudijski kod (SUD-...)</strong>. Pošalji mu kod — čim ga unese u ovo takmičenje, otključava mu se kompletan sudijski panel (merenja, fotografije, beleške i izveštaj).
                       </p>
                     </div>
                     <span className="rounded-lg bg-white px-2.5 py-1 text-xs font-bold text-[#134E3A] border border-[#DDE3DA] tabular-nums">
@@ -795,36 +968,102 @@ export const CompetitionLiveCenterModal: React.FC<CompetitionLiveCenterModalProp
 
                   {activeReferees.length > 0 && (
                     <div className="space-y-2">
-                      {activeReferees.map((r) => (
-                        <div
-                          key={r.uid}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DDE3DA] bg-white px-3.5 py-2.5 text-xs"
-                        >
-                          <div>
-                            <p className="font-bold text-[#141E19]">
-                              {r.displayName}{' '}
-                              <span className="rounded bg-[#EEF2EC] px-1.5 py-0.5 text-[10px] font-bold text-[#134E3A]">
-                                {r.roleLabel || 'Sudija'}
-                              </span>
-                            </p>
-                            <p className="font-mono text-[10px] text-[#5C6B63]">UID: {r.uid}</p>
-                          </div>
-                          <button
-                            type="button"
-                            disabled={refBusy}
-                            onClick={() => handleRemoveReferee(r.uid)}
-                            className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2.5 text-[11px] font-semibold text-[#991B1B] hover:bg-[#FEE2E2] disabled:opacity-50"
+                      {activeReferees.map((r, idx) => {
+                        const isChecked = checkedRefereeUid === r.uid;
+                        const slotLabel = r.roleLabel || `Sudija ${idx + 1}`;
+                        const isClaimed = Boolean(r.claimedByUid) || !r.uid.startsWith('ref_');
+                        return (
+                          <div
+                            key={r.uid}
+                            className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs transition-colors ${
+                              isChecked
+                                ? 'border-[#134E3A] bg-[#ECFDF5] shadow-2xs'
+                                : 'border-[#DDE3DA] bg-white'
+                            }`}
                           >
-                            <Trash2 className="h-3 w-3" aria-hidden="true" />
-                            Ukloni sudiju
-                          </button>
-                        </div>
-                      ))}
+                            <label className="flex flex-1 items-center gap-2.5 cursor-pointer min-w-[200px]">
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={(e) =>
+                                  setCheckedRefereeUid(e.target.checked ? r.uid : null)
+                                }
+                                className="h-4 w-4 rounded accent-[#134E3A]"
+                              />
+                              <div>
+                                <p className="font-bold text-[#141E19] flex flex-wrap items-center gap-1.5">
+                                  <span className="rounded bg-[#134E3A] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                                    {slotLabel}
+                                  </span>
+                                  <span>{r.displayName}</span>
+                                  <span
+                                    className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                                      isClaimed
+                                        ? 'bg-emerald-100 text-emerald-800'
+                                        : 'bg-amber-100 text-amber-900'
+                                    }`}
+                                  >
+                                    {isClaimed ? 'Aktivan sudija' : 'Čeka aktivaciju kodom'}
+                                  </span>
+                                </p>
+                                {r.refereeCode && (
+                                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                                    <span className="inline-flex items-center gap-1 rounded-md border border-[#134E3A]/30 bg-[#F7F8F5] px-2 py-0.5 font-mono text-[11px] font-bold text-[#134E3A]">
+                                      <KeyRound className="h-3 w-3" aria-hidden="true" />
+                                      {r.refereeCode}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={(ev) => {
+                                        ev.preventDefault();
+                                        ev.stopPropagation();
+                                        if (navigator.clipboard && r.refereeCode) {
+                                          navigator.clipboard.writeText(r.refereeCode).catch(() => {});
+                                          setCopiedCode(r.refereeCode);
+                                          window.setTimeout(() => setCopiedCode(null), 2000);
+                                        }
+                                      }}
+                                      className="inline-flex items-center gap-1 rounded-md border border-[#DDE3DA] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#36443D] hover:bg-[#EEF2EC]"
+                                    >
+                                      <Copy className="h-3 w-3" aria-hidden="true" />
+                                      {copiedCode === r.refereeCode ? 'Kopirano!' : 'Kopiraj kod'}
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </label>
+                            <div className="flex items-center gap-1.5">
+                              {isChecked && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onClose();
+                                    onOpenReportModal('edit');
+                                  }}
+                                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#134E3A] px-2.5 text-[11px] font-semibold text-white hover:bg-[#0F3F2F]"
+                                >
+                                  <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                                  Popuni izveštaj
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={refBusy}
+                                onClick={() => handleRemoveReferee(r.uid)}
+                                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2.5 text-[11px] font-semibold text-[#991B1B] hover:bg-[#FEE2E2] disabled:opacity-50"
+                              >
+                                <Trash2 className="h-3 w-3" aria-hidden="true" />
+                                Ukloni
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
 
                   {liveStatus === 'finished' ? (
-                    <p className="rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs font-medium text-[#475569]">
+                    <p className="rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs font-medium text-[#475549]">
                       Takmičenje je zvanično završeno — dodavanje sudija je zaključano. Ako je potrebna izmena izveštaja po dogovoru sa sudijom, izmenu unosiš direktno ti u Zvaničnom izveštaju.
                     </p>
                   ) : (
@@ -833,34 +1072,63 @@ export const CompetitionLiveCenterModal: React.FC<CompetitionLiveCenterModalProp
                         onSubmit={handleAddReferee}
                         className="grid grid-cols-1 gap-2.5 rounded-xl border border-[#DDE3DA] bg-white p-3 sm:grid-cols-12"
                       >
-                        <div className="sm:col-span-5">
+                        {combinedCandidates.length > 0 && (
+                          <div className="sm:col-span-12 rounded-lg border border-[#134E3A]/20 bg-[#EEF4F0] p-2.5 space-y-1.5">
+                            <span className="block text-[11px] font-bold text-[#134E3A]">
+                              Izaberi sa spiska registrovanih članova (automatski dobija jedinstveni kod):
+                            </span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {combinedCandidates.map((cand) => {
+                                const alreadyAdded = activeReferees.some(
+                                  (a) =>
+                                    a.uid === cand.uid ||
+                                    a.displayName.toLowerCase() === cand.displayName.toLowerCase()
+                                );
+                                const isPicked = refSelectedUid === cand.uid;
+                                return (
+                                  <button
+                                    key={cand.uid}
+                                    type="button"
+                                    disabled={alreadyAdded}
+                                    onClick={() => {
+                                      setRefSelectedUid(cand.uid);
+                                      setRefNameInput(cand.displayName);
+                                    }}
+                                    className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
+                                      alreadyAdded
+                                        ? 'bg-[#DDE3DA] text-[#5C6B63] cursor-not-allowed'
+                                        : isPicked
+                                          ? 'bg-[#134E3A] text-white'
+                                          : 'bg-white border border-[#134E3A]/30 text-[#134E3A] hover:bg-[#134E3A] hover:text-white'
+                                    }`}
+                                  >
+                                    {cand.displayName}
+                                    {alreadyAdded ? ' ✓' : ''}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                        <div className="sm:col-span-8">
                           <label className="mb-1 block text-[11px] font-bold text-[#141E19]">
-                            UID (korisnički kod) sudije
-                          </label>
-                          <input
-                            type="text"
-                            value={refUidInput}
-                            onChange={(e) => setRefUidInput(e.target.value)}
-                            placeholder="Nalepi UID iz profila sudije"
-                            className="w-full min-h-[38px] rounded-lg border border-[#DDE3DA] bg-[#F7F8F5] px-2.5 font-mono text-xs text-[#141E19] focus:border-[#134E3A] focus:bg-white focus:outline-none"
-                          />
-                        </div>
-                        <div className="sm:col-span-4">
-                          <label className="mb-1 block text-[11px] font-bold text-[#141E19]">
-                            Ime i prezime sudije
+                            Ime i prezime sudije (sistem generiše jedinstveni SUD kod)
                           </label>
                           <input
                             type="text"
                             maxLength={80}
                             value={refNameInput}
-                            onChange={(e) => setRefNameInput(e.target.value)}
+                            onChange={(e) => {
+                              setRefNameInput(e.target.value);
+                              setRefSelectedUid('');
+                            }}
                             placeholder="npr. Milan Jovanović"
                             className="w-full min-h-[38px] rounded-lg border border-[#DDE3DA] bg-[#F7F8F5] px-2.5 text-xs text-[#141E19] focus:border-[#134E3A] focus:bg-white focus:outline-none"
                           />
                         </div>
-                        <div className="sm:col-span-3">
+                        <div className="sm:col-span-4">
                           <label className="mb-1 block text-[11px] font-bold text-[#141E19]">
-                            Uloga
+                            Oznaka sudije
                           </label>
                           <select
                             value={refRoleInput}
@@ -868,6 +1136,8 @@ export const CompetitionLiveCenterModal: React.FC<CompetitionLiveCenterModalProp
                             className="w-full min-h-[38px] rounded-lg border border-[#DDE3DA] bg-[#F7F8F5] px-2 text-xs font-semibold text-[#141E19] focus:border-[#134E3A] focus:bg-white focus:outline-none"
                           >
                             <option value="Glavni sudija">Glavni sudija</option>
+                            <option value="Sudija 1">Sudija 1</option>
+                            <option value="Sudija 2">Sudija 2</option>
                             <option value="Pomoćni sudija">Pomoćni sudija</option>
                             <option value="Sudija sektora">Sudija sektora</option>
                           </select>
@@ -879,7 +1149,7 @@ export const CompetitionLiveCenterModal: React.FC<CompetitionLiveCenterModalProp
                             className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#134E3A] px-4 text-xs font-semibold text-white hover:bg-[#0F3F2F] disabled:opacity-50"
                           >
                             <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                            {refBusy ? 'Dodavanje...' : 'Dodeli sudiju za ovo takmičenje'}
+                            {refBusy ? 'Generisanje koda...' : 'Imenuj sudiju i generiši kod'}
                           </button>
                         </div>
                       </form>

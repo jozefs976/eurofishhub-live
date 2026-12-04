@@ -30,14 +30,13 @@ import {
 } from '../services/europeanRiversService';
 import {
   EuropeRegion,
-  LanguageCode,
+  LangRecord,
   RiverStation,
   WaterClarity,
   WeatherSnapshot,
 } from '../types/fishing';
 
-const RIVERS_EXTRA: Record<
-  LanguageCode,
+const RIVERS_EXTRA: LangRecord<
   {
     serbiaSource: string;
     loadingRhmz: string;

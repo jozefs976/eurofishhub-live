@@ -18,6 +18,8 @@ import { CatchEntry, LanguageCode } from '../types/fishing';
 
 interface PersonalSuccessInsightsProps {
   catches: CatchEntry[];
+  selectedSpecies?: string | null;
+  onClearSpecies?: () => void;
 }
 
 const BANDS: Record<LanguageCode, { low: string; mid: string; high: string }> = {
@@ -29,6 +31,9 @@ const BANDS: Record<LanguageCode, { low: string; mid: string; high: string }> = 
   fr: { low: 'Basse (< 1008 hPa)', mid: 'Stable (1008–1020 hPa)', high: 'Haute (> 1020 hPa)' },
   es: { low: 'Baja (< 1008 hPa)', mid: 'Estable (1008–1020 hPa)', high: 'Alta (> 1020 hPa)' },
   it: { low: 'Bassa (< 1008 hPa)', mid: 'Stabile (1008–1020 hPa)', high: 'Alta (> 1020 hPa)' },
+  pl: { low: 'Niskie (< 1008 hPa)', mid: 'Stabilne (1008–1020 hPa)', high: 'Wysokie (> 1020 hPa)' },
+  nl: { low: 'Laag (< 1008 hPa)', mid: 'Stabiel (1008–1020 hPa)', high: 'Hoog (> 1020 hPa)' },
+  ro: { low: 'Scăzută (< 1008 hPa)', mid: 'Stabilă (1008–1020 hPa)', high: 'Ridicată (> 1020 hPa)' },
   other: { low: 'Low (< 1008 hPa)', mid: 'Stable (1008–1020 hPa)', high: 'High (> 1020 hPa)' },
 };
 
@@ -41,6 +46,9 @@ const TIMES: Record<LanguageCode, { morning: string; day: string; evening: strin
   fr: { morning: 'Matin (05–10h)', day: 'Journée (10–16h)', evening: 'Soir (16–21h)', night: 'Nuit (21–05h)' },
   es: { morning: 'Mañana (05–10h)', day: 'Mediodía (10–16h)', evening: 'Tarde (16–21h)', night: 'Noche (21–05h)' },
   it: { morning: 'Mattina (05–10h)', day: 'Giorno (10–16h)', evening: 'Sera (16–21h)', night: 'Notte (21–05h)' },
+  pl: { morning: 'Rano (05–10h)', day: 'Dzień (10–16h)', evening: 'Wieczór (16–21h)', night: 'Noc (21–05h)' },
+  nl: { morning: 'Ochtend (05–10u)', day: 'Overdag (10–16u)', evening: 'Avond (16–21u)', night: 'Nacht (21–05u)' },
+  ro: { morning: 'Dimineața (05–10h)', day: 'Ziua (10–16h)', evening: 'Seara (16–21h)', night: 'Noaptea (21–05h)' },
   other: { morning: 'Morning (05–10h)', day: 'Midday (10–16h)', evening: 'Evening (16–21h)', night: 'Night (21–05h)' },
 };
 
@@ -50,7 +58,11 @@ function pickBest(map: Map<string, BucketStat>): BucketStat | undefined {
   return Array.from(map.values()).sort((a, b) => b.count - a.count || b.totalKg - a.totalKg)[0];
 }
 
-export const PersonalSuccessInsights: React.FC<PersonalSuccessInsightsProps> = ({ catches }) => {
+export const PersonalSuccessInsights: React.FC<PersonalSuccessInsightsProps> = ({
+  catches,
+  selectedSpecies = null,
+  onClearSpecies,
+}) => {
   const { lang } = useI18n();
   const pd = getPhaseDText(lang);
   const bands = BANDS[lang] || BANDS.en;
@@ -58,19 +70,26 @@ export const PersonalSuccessInsights: React.FC<PersonalSuccessInsightsProps> = (
 
   const [selectedRegion, setSelectedRegion] = useState<string>('all');
 
+  const speciesScopedCatches = useMemo(() => {
+    if (!selectedSpecies) return catches;
+    const target = selectedSpecies.trim().toLowerCase();
+    return catches.filter((c) => c.species.trim().toLowerCase() === target);
+  }, [catches, selectedSpecies]);
+
   const regions = useMemo(() => {
     const set = new Set<string>();
-    for (const c of catches) {
+    for (const c of speciesScopedCatches) {
       const reg = c.locationName?.trim();
       if (reg) set.add(reg);
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [catches]);
+  }, [speciesScopedCatches]);
 
   const scopedCatches = useMemo(() => {
-    if (selectedRegion === 'all') return catches;
-    return catches.filter((c) => c.locationName?.trim() === selectedRegion);
-  }, [catches, selectedRegion]);
+    if (selectedRegion === 'all') return speciesScopedCatches;
+    const matched = speciesScopedCatches.filter((c) => c.locationName?.trim() === selectedRegion);
+    return matched.length > 0 ? matched : speciesScopedCatches;
+  }, [speciesScopedCatches, selectedRegion]);
 
   const insights = useMemo(() => {
     if (scopedCatches.length === 0) return null;
@@ -188,8 +207,28 @@ export const PersonalSuccessInsights: React.FC<PersonalSuccessInsightsProps> = (
         <div className="flex items-start gap-2.5">
           <Sparkles className="mt-0.5 h-5 w-5 text-[#D97706] shrink-0" aria-hidden="true" />
           <div>
-            <h2 className="font-display text-base font-bold text-[#141E19]">{pd.analysisTitle}</h2>
-            <p className="text-xs text-[#5C6B63]">{pd.analysisSubtitle}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-display text-base font-bold text-[#141E19]">
+                {pd.analysisTitle}
+                {selectedSpecies ? ` — ${translateSpecies(selectedSpecies, lang)}` : ''}
+              </h2>
+              {selectedSpecies && (
+                <button
+                  type="button"
+                  onClick={() => onClearSpecies?.()}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#134E3A]/35 bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-bold text-[#134E3A] hover:bg-[#D1FAE5]"
+                >
+                  {lang === 'sr' ? 'Kompletna analiza (sve ribe)' : 'Full analysis (all species)'} ×
+                </button>
+              )}
+            </div>
+            <p className="text-xs text-[#5C6B63]">
+              {selectedSpecies
+                ? lang === 'sr'
+                  ? `Prikazana analiza za vrstu ${translateSpecies(selectedSpecies, lang)} (${speciesScopedCatches.length} ulova). Klikni na naslov „Statistika najboljih ulova“ za kompletnu analizu.`
+                  : `Showing analysis for ${translateSpecies(selectedSpecies, lang)} (${speciesScopedCatches.length} catches). Click "Best Catches" title for full analysis.`
+                : pd.analysisSubtitle}
+            </p>
           </div>
         </div>
 
@@ -205,7 +244,7 @@ export const PersonalSuccessInsights: React.FC<PersonalSuccessInsightsProps> = (
               className="min-h-[38px] max-w-[240px] rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-xs font-semibold text-[#141E19]"
             >
               <option value="all">
-                {pd.analysisAllRegions} ({catches.length})
+                {pd.analysisAllRegions} ({speciesScopedCatches.length})
               </option>
               {regions.map((r) => (
                 <option key={r} value={r}>

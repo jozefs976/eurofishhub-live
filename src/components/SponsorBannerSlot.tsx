@@ -1,8 +1,26 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Crown, ExternalLink, Globe2, Megaphone, Sparkles } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  Crown,
+  ExternalLink,
+  Globe2,
+  Megaphone,
+  Sparkles,
+} from 'lucide-react';
 import { getLocalizedCountryName } from '../data/europeanCountries';
 import { useI18n } from '../i18n/I18nContext';
 import { SponsorBanner, SponsorBannerPlacement } from '../types/fishing';
+import {
+  getSafeBannerExternalUrl,
+  isBannerExpired,
+  isCountryBannerMatch,
+  trackBannerClick,
+  trackBannerImpression,
+} from '../utils/bannerAnalytics';
+import { isAndroidAabApp } from '../utils/platform';
 
 interface SponsorBannerSlotProps {
   banners: SponsorBanner[];
@@ -58,18 +76,29 @@ export const SponsorBannerSlot: React.FC<SponsorBannerSlotProps> = ({
   const { lang, m } = useI18n();
   const [minimized, setMinimized] = useState(false);
   const [slideIdx, setSlideIdx] = useState(0);
+  // Live 60s expiry re-evaluation so expired banners disappear automatically without reload
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
-  const normalizedCountry = activeCountryCode.trim().toUpperCase() || 'EU';
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const normalizedCountry = activeCountryCode.trim().toUpperCase() || 'RS';
   const localizedCountry =
     normalizedCountry === 'EU'
       ? 'Europe'
       : getLocalizedCountryName(normalizedCountry, lang) || normalizedCountry;
 
+  const allowGoogleAds = isAndroidAabApp();
+
   const displayedBanners = useMemo(() => {
     const active = banners.filter((b) => {
       if (!b.isActive) return false;
+      if (isBannerExpired(b.expiresAtIso, b.expiresAtMs, nowMs)) return false;
+      if (b.slotType === 'google_adsense' && !allowGoogleAds) return false;
       if (googleAdsOnly) {
-        return b.slotType === 'google_adsense' && Boolean(b.adClient && b.adSlot);
+        return allowGoogleAds && b.slotType === 'google_adsense' && Boolean(b.adClient && b.adSlot);
       }
       if (placementFilter === 'commercial_waters') {
         return b.placement === 'commercial_waters' && b.slotType === 'brand_banner';
@@ -80,19 +109,27 @@ export const SponsorBannerSlot: React.FC<SponsorBannerSlotProps> = ({
     });
     if (!featuredCountryMode) return generalSponsorMode ? active.slice(0, 3) : active;
 
-    const countryMatches = active.filter(
-      (b) => (b.countryTag || '').trim().toUpperCase() === normalizedCountry
-    );
-    if (countryMatches.length > 0) {
-      return generalSponsorMode ? countryMatches.slice(0, 3) : countryMatches;
+    const exactMatches: SponsorBanner[] = [];
+    const fallbackMatches: SponsorBanner[] = [];
+
+    for (const b of active) {
+      const match = isCountryBannerMatch(b.countryTag, normalizedCountry, true);
+      if (match === 'exact') exactMatches.push(b);
+      else if (match === 'fallback') fallbackMatches.push(b);
     }
 
-    const fallback = active.filter((b) => {
-      const tag = (b.countryTag || '').trim().toUpperCase();
-      return !tag || tag === 'EU' || tag === 'GLOBAL';
-    });
-    return generalSponsorMode ? fallback.slice(0, 3) : fallback;
-  }, [banners, featuredCountryMode, googleAdsOnly, placementFilter, generalSponsorMode, normalizedCountry]);
+    const picked = exactMatches.length > 0 ? exactMatches : fallbackMatches;
+    return generalSponsorMode ? picked.slice(0, 3) : picked;
+  }, [
+    banners,
+    nowMs,
+    allowGoogleAds,
+    featuredCountryMode,
+    googleAdsOnly,
+    placementFilter,
+    generalSponsorMode,
+    normalizedCountry,
+  ]);
 
   useEffect(() => {
     setSlideIdx(0);
@@ -106,6 +143,34 @@ export const SponsorBannerSlot: React.FC<SponsorBannerSlotProps> = ({
     return () => window.clearInterval(timer);
   }, [compactFixed, generalSponsorMode, displayedBanners.length, minimized]);
 
+  // Record Firestore impression (+1 per session) for currently visible brand banners
+  const activeSlideBanner =
+    (compactFixed || generalSponsorMode) && displayedBanners.length > 0
+      ? displayedBanners[slideIdx % displayedBanners.length]
+      : null;
+
+  useEffect(() => {
+    if (minimized || googleAdsOnly) return;
+    if (compactFixed || generalSponsorMode) {
+      if (activeSlideBanner && activeSlideBanner.slotType === 'brand_banner') {
+        trackBannerImpression(
+          activeSlideBanner.sourceCollection || 'sponsor_banners',
+          activeSlideBanner.id
+        );
+      }
+      return;
+    }
+    for (const b of displayedBanners) {
+      if (b.slotType === 'brand_banner') {
+        trackBannerImpression(b.sourceCollection || 'sponsor_banners', b.id);
+      }
+    }
+  }, [minimized, googleAdsOnly, compactFixed, generalSponsorMode, activeSlideBanner?.id, displayedBanners]);
+
+  const handleBannerLinkClick = (banner: SponsorBanner) => {
+    trackBannerClick(banner.sourceCollection || 'sponsor_banners', banner.id);
+  };
+
   if (generalSponsorMode) {
     const activeGeneral =
       displayedBanners.length > 0
@@ -115,7 +180,11 @@ export const SponsorBannerSlot: React.FC<SponsorBannerSlotProps> = ({
     if (!activeGeneral) {
       return (
         <section
-          aria-label={lang === 'sr' ? 'Generalni sponzor — Komercijalne vode i kupovi' : 'General Sponsor — Commercial Waters & Cups'}
+          aria-label={
+            lang === 'sr'
+              ? 'Generalni sponzor — Komercijalne vode i kupovi'
+              : 'General Sponsor — Commercial Waters & Cups'
+          }
           className="rounded-2xl border border-[#D97706]/35 bg-gradient-to-r from-[#141E19] via-[#134E3A] to-[#1D3B2E] p-4 sm:p-5 text-white shadow-sm"
         >
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -129,7 +198,7 @@ export const SponsorBannerSlot: React.FC<SponsorBannerSlotProps> = ({
                     {lang === 'sr' ? 'Generalni sponzor' : 'General Sponsor'} · {localizedCountry}
                   </span>
                   <span className="rounded-md bg-white/15 px-2 py-0.5 text-[10px] font-bold text-[#FDE68A]">
-                    {lang === 'sr' ? 'DEMO VERZIJA · Slobodno mesto' : 'DEMO VERSION · Open slot'}
+                    {lang === 'sr' ? 'Slobodno mesto' : 'Open slot'}
                   </span>
                 </div>
                 <h2 className="mt-1.5 font-display text-sm sm:text-base font-bold text-white">
@@ -139,8 +208,8 @@ export const SponsorBannerSlot: React.FC<SponsorBannerSlotProps> = ({
                 </h2>
                 <p className="mt-0.5 text-xs text-white/80">
                   {lang === 'sr'
-                    ? 'Prikazuje se na vrhu sekcije komercijalnih kupova i privrednih jezera. U Demo fazi dostupan za testiranje bez naplate.'
-                    : 'Displayed at the top of Commercial Cups and Commercial Waters. Free to test during Demo phase.'}
+                    ? 'Prikazuje se na vrhu sekcije komercijalnih kupova i privrednih jezera za izabranu državu.'
+                    : 'Displayed at the top of Commercial Cups and Commercial Waters for the selected country.'}
                 </p>
               </div>
             </div>
@@ -160,9 +229,15 @@ export const SponsorBannerSlot: React.FC<SponsorBannerSlotProps> = ({
       );
     }
 
+    const safeGeneralUrl = getSafeBannerExternalUrl(activeGeneral.targetUrl);
+
     return (
       <section
-        aria-label={lang === 'sr' ? 'Generalni sponzor — Komercijalne vode i kupovi' : 'General Sponsor — Commercial Waters & Cups'}
+        aria-label={
+          lang === 'sr'
+            ? 'Generalni sponzor — Komercijalne vode i kupovi'
+            : 'General Sponsor — Commercial Waters & Cups'
+        }
         className="rounded-2xl border border-[#D97706]/45 bg-gradient-to-r from-[#141E19] via-[#134E3A] to-[#1B3A2C] p-4 sm:p-5 text-white shadow-sm space-y-3"
       >
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
@@ -173,7 +248,8 @@ export const SponsorBannerSlot: React.FC<SponsorBannerSlotProps> = ({
             </span>
             <span className="font-semibold text-[#FDE68A]">
               {activeGeneral.countryTag
-                ? getLocalizedCountryName(activeGeneral.countryTag, lang) || activeGeneral.countryTag
+                ? getLocalizedCountryName(activeGeneral.countryTag, lang) ||
+                  activeGeneral.countryTag
                 : localizedCountry}
             </span>
             {displayedBanners.length > 1 && (
@@ -189,7 +265,9 @@ export const SponsorBannerSlot: React.FC<SponsorBannerSlotProps> = ({
                   type="button"
                   aria-label="Previous sponsor"
                   onClick={() =>
-                    setSlideIdx((prev) => (prev - 1 + displayedBanners.length) % displayedBanners.length)
+                    setSlideIdx(
+                      (prev) => (prev - 1 + displayedBanners.length) % displayedBanners.length
+                    )
                   }
                   className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-white/20 bg-white/10 text-white hover:bg-white/20"
                 >
@@ -219,14 +297,16 @@ export const SponsorBannerSlot: React.FC<SponsorBannerSlotProps> = ({
         </div>
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3.5 min-w-0">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3.5 min-w-0">
             {activeGeneral.imageUrl ? (
-              <img
-                src={activeGeneral.imageUrl}
-                alt={activeGeneral.brandName}
-                referrerPolicy="no-referrer"
-                className="h-16 w-24 shrink-0 rounded-xl border border-white/20 object-cover bg-white/10"
-              />
+              <div className="flex h-20 w-full sm:h-16 sm:w-32 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/20 bg-white/95 p-1">
+                <img
+                  src={activeGeneral.imageUrl}
+                  alt={activeGeneral.brandName}
+                  referrerPolicy="no-referrer"
+                  className="max-h-full max-w-full object-contain"
+                />
+              </div>
             ) : (
               <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[#F59E0B] font-display text-lg font-extrabold text-[#141E19]">
                 {activeGeneral.brandName.slice(0, 2).toUpperCase()}
@@ -244,11 +324,12 @@ export const SponsorBannerSlot: React.FC<SponsorBannerSlotProps> = ({
             </div>
           </div>
 
-          {activeGeneral.targetUrl && (
+          {safeGeneralUrl && (
             <a
-              href={activeGeneral.targetUrl}
+              href={safeGeneralUrl}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={() => handleBannerLinkClick(activeGeneral)}
               className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#F59E0B] px-4 text-xs font-extrabold text-[#141E19] hover:bg-[#D97706] hover:text-white whitespace-nowrap"
             >
               <span>{m.featuredAd.visitSiteBtn}</span>
@@ -327,21 +408,28 @@ export const SponsorBannerSlot: React.FC<SponsorBannerSlotProps> = ({
       );
     }
 
+    const safeCompactUrl = getSafeBannerExternalUrl(activeBanner.targetUrl);
+
     return (
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-1.5 sm:px-6">
-        {activeBanner.slotType === 'google_adsense' && activeBanner.adClient && activeBanner.adSlot ? (
+        {allowGoogleAds &&
+        activeBanner.slotType === 'google_adsense' &&
+        activeBanner.adClient &&
+        activeBanner.adSlot ? (
           <div className="flex-1 min-w-0">
             <AdSenseUnit adClient={activeBanner.adClient} adSlot={activeBanner.adSlot} compact />
           </div>
         ) : (
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
             {activeBanner.imageUrl ? (
-              <img
-                src={activeBanner.imageUrl}
-                alt={activeBanner.brandName}
-                referrerPolicy="no-referrer"
-                className="h-10 w-14 shrink-0 rounded-lg border border-[#DDE3DA] object-cover bg-[#F7F8F5]"
-              />
+              <div className="flex h-10 w-16 sm:w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#DDE3DA] bg-white p-0.5">
+                <img
+                  src={activeBanner.imageUrl}
+                  alt={activeBanner.brandName}
+                  referrerPolicy="no-referrer"
+                  className="max-h-full max-w-full object-contain"
+                />
+              </div>
             ) : (
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#134E3A] font-display text-xs font-bold text-white">
                 {activeBanner.brandName.slice(0, 2).toUpperCase()}
@@ -354,7 +442,8 @@ export const SponsorBannerSlot: React.FC<SponsorBannerSlotProps> = ({
                 </span>
                 <span className="truncate">
                   {activeBanner.countryTag
-                    ? getLocalizedCountryName(activeBanner.countryTag, lang) || activeBanner.countryTag
+                    ? getLocalizedCountryName(activeBanner.countryTag, lang) ||
+                      activeBanner.countryTag
                     : localizedCountry}
                 </span>
               </div>
@@ -378,7 +467,9 @@ export const SponsorBannerSlot: React.FC<SponsorBannerSlotProps> = ({
                 type="button"
                 aria-label="Previous ad"
                 onClick={() =>
-                  setSlideIdx((prev) => (prev - 1 + displayedBanners.length) % displayedBanners.length)
+                  setSlideIdx(
+                    (prev) => (prev - 1 + displayedBanners.length) % displayedBanners.length
+                  )
                 }
                 className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#DDE3DA] bg-[#F7F8F5] text-[#47554E] hover:bg-[#EEF2EC]"
               >
@@ -395,11 +486,12 @@ export const SponsorBannerSlot: React.FC<SponsorBannerSlotProps> = ({
             </div>
           )}
 
-          {activeBanner.targetUrl && (
+          {safeCompactUrl && (
             <a
-              href={activeBanner.targetUrl}
+              href={safeCompactUrl}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={() => handleBannerLinkClick(activeBanner)}
               className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#134E3A] px-2.5 text-[11px] font-semibold text-white hover:bg-[#0F3F2F] whitespace-nowrap"
             >
               <span>{m.featuredAd.visitSiteBtn}</span>
@@ -433,6 +525,9 @@ export const SponsorBannerSlot: React.FC<SponsorBannerSlotProps> = ({
   }
 
   if (googleAdsOnly) {
+    if (!allowGoogleAds) {
+      return null;
+    }
     const activeAdSense = displayedBanners[0];
     return (
       <section
@@ -444,7 +539,9 @@ export const SponsorBannerSlot: React.FC<SponsorBannerSlotProps> = ({
             <span className="rounded bg-white border border-[#DDE3DA] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#47554E]">
               Google Ads
             </span>
-            <span>{lang === 'sr' ? 'Reklamni prostor (Google AdSense)' : 'Ad space (Google AdSense)'}</span>
+            <span>
+              {lang === 'sr' ? 'Reklamni prostor (Android AAB)' : 'Ad space (Android AAB)'}
+            </span>
           </span>
           {isAdmin && onOpenAdmin && (
             <button
@@ -453,7 +550,7 @@ export const SponsorBannerSlot: React.FC<SponsorBannerSlotProps> = ({
               className="inline-flex items-center gap-1 rounded-lg border border-[#DDE3DA] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#134E3A] hover:bg-[#EEF2EC]"
             >
               <Megaphone className="h-3 w-3" aria-hidden="true" />
-              {lang === 'sr' ? 'Podesi Google AdSense' : 'Configure Google AdSense'}
+              {lang === 'sr' ? 'Podesi Google Ads (AAB)' : 'Configure Google Ads (AAB)'}
             </button>
           )}
         </div>
@@ -464,8 +561,8 @@ export const SponsorBannerSlot: React.FC<SponsorBannerSlotProps> = ({
           <div className="flex min-h-[72px] items-center justify-center rounded-xl border border-[#DDE3DA] bg-white px-4 py-3 text-center">
             <p className="text-xs text-[#6B7A72]">
               {lang === 'sr'
-                ? 'Prostor rezervisan za Google oglase (AdSense) · aktivan nakon objave v1.0 verzije'
-                : 'Reserved space for Google Ads (AdSense) · active upon v1.0 release'}
+                ? 'Prostor rezervisan za Google oglase (samo Android AAB aplikacija)'
+                : 'Reserved space for Google Ads (Android AAB app only)'}
             </p>
           </div>
         )}
@@ -535,7 +632,12 @@ export const SponsorBannerSlot: React.FC<SponsorBannerSlotProps> = ({
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {displayedBanners.map((banner) => {
-          if (banner.slotType === 'google_adsense' && banner.adClient && banner.adSlot) {
+          if (
+            allowGoogleAds &&
+            banner.slotType === 'google_adsense' &&
+            banner.adClient &&
+            banner.adSlot
+          ) {
             return (
               <div
                 key={banner.id}
@@ -553,19 +655,23 @@ export const SponsorBannerSlot: React.FC<SponsorBannerSlotProps> = ({
             );
           }
 
+          const safeCardUrl = getSafeBannerExternalUrl(banner.targetUrl);
+
           return (
             <article
               key={banner.id}
               className="flex flex-col justify-between gap-3 rounded-2xl border border-[#134E3A]/25 bg-gradient-to-r from-white to-[#EEF2EC]/60 p-4 shadow-sm sm:flex-row sm:items-center"
             >
-              <div className="flex items-center gap-3 min-w-0">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3 min-w-0">
                 {banner.imageUrl ? (
-                  <img
-                    src={banner.imageUrl}
-                    alt={banner.brandName}
-                    referrerPolicy="no-referrer"
-                    className="h-14 w-20 shrink-0 rounded-xl border border-[#EEF2EC] object-cover bg-[#F7F8F5]"
-                  />
+                  <div className="flex h-20 w-full sm:h-16 sm:w-28 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#DDE3DA] bg-white p-1">
+                    <img
+                      src={banner.imageUrl}
+                      alt={banner.brandName}
+                      referrerPolicy="no-referrer"
+                      className="max-h-full max-w-full object-contain"
+                    />
+                  </div>
                 ) : (
                   <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[#134E3A] font-display text-lg font-bold text-white">
                     {banner.brandName.slice(0, 2).toUpperCase()}
@@ -574,7 +680,9 @@ export const SponsorBannerSlot: React.FC<SponsorBannerSlotProps> = ({
                 <div className="min-w-0">
                   <p className="text-[11px] font-semibold text-[#134E3A]">
                     {m.featuredAd.sponsorLabel}
-                    {banner.countryTag ? ` · ${getLocalizedCountryName(banner.countryTag, lang) || banner.countryTag}` : ''}
+                    {banner.countryTag
+                      ? ` · ${getLocalizedCountryName(banner.countryTag, lang) || banner.countryTag}`
+                      : ''}
                   </p>
                   <h3 className="font-display text-sm font-bold text-[#141E19] truncate">
                     {banner.brandName} — {banner.title}
@@ -585,11 +693,12 @@ export const SponsorBannerSlot: React.FC<SponsorBannerSlotProps> = ({
                 </div>
               </div>
 
-              {banner.targetUrl && (
+              {safeCardUrl && (
                 <a
-                  href={banner.targetUrl}
+                  href={safeCardUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => handleBannerLinkClick(banner)}
                   className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-[#134E3A] px-3.5 text-xs font-semibold text-white hover:bg-[#0F3F2F] whitespace-nowrap shrink-0"
                 >
                   <span>{m.featuredAd.visitSiteBtn}</span>

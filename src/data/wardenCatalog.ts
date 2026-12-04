@@ -1,3 +1,7 @@
+import wardenRiverPatrolImg from '../assets/images/warden_river_patrol_1794919987278.jpg';
+import wardenShoreInspectionImg from '../assets/images/warden_shore_inspection_1794919987899.jpg';
+import riverDawnBannerImg from '../assets/images/river_dawn_banner_1794822528607.jpg';
+
 export interface WardenRiverCatalogEntry {
   river: string;
   aliases: string[];
@@ -294,7 +298,7 @@ export const BUILTIN_WARDEN_GALLERY: WardenGallerySample[] = [
     wardenName: 'Marko Petrović',
     serviceName: 'Ribočuvarska služba Južni Banat',
     dateLabel: 'Terenska patrola',
-    imageUrl: '/src/assets/images/warden_river_patrol_1794919987278.jpg',
+    imageUrl: wardenRiverPatrolImg,
   },
   {
     id: 'wgal-sector-drina',
@@ -304,7 +308,7 @@ export const BUILTIN_WARDEN_GALLERY: WardenGallerySample[] = [
     wardenName: 'Nikola Jovanović',
     serviceName: 'Ribočuvarska služba Zapadna Srbija',
     dateLabel: 'Inspekcija revira',
-    imageUrl: '/src/assets/images/warden_shore_inspection_1794919987899.jpg',
+    imageUrl: wardenShoreInspectionImg,
   },
   {
     id: 'wgal-sector-dunav',
@@ -314,7 +318,7 @@ export const BUILTIN_WARDEN_GALLERY: WardenGallerySample[] = [
     wardenName: 'Dejan Kovačević',
     serviceName: 'Ribočuvarska služba Srednji Dunav',
     dateLabel: 'Jutarnja patrola',
-    imageUrl: '/src/assets/images/river_dawn_banner_1794822528607.jpg',
+    imageUrl: riverDawnBannerImg,
   },
 ];
 

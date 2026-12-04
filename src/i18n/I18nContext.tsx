@@ -34,6 +34,9 @@ export function isValidLangCode(value: string | null | undefined): value is Lang
     value === 'fr' ||
     value === 'es' ||
     value === 'it' ||
+    value === 'pl' ||
+    value === 'nl' ||
+    value === 'ro' ||
     value === 'other'
   );
 }

@@ -1,4 +1,5 @@
 import { LanguageCode } from '../types/fishing';
+import { PHASE_B_PL_NL_RO } from './translationsPlNlRo';
 
 export interface PhaseBTranslations {
   // Prognoza 5 sub-tabs
@@ -311,7 +312,7 @@ const SR: PhaseBTranslations = {
   authFacebookBtn: 'Nastavi preko Facebook-a',
   authEmailSignInTab: 'Prijava emailom',
   authCreateAccountTab: 'Napravi nalog',
-  authFacebookHint: 'Ako Facebook prijava nije aktivirana u Firebase konzoli, koristi Google (Gmail) ili Napravi nalog emailom.',
+  authFacebookHint: 'Prijavi se putem Google (Gmail) naloga ili napravi nalog sa bilo kojom email adresom.',
 };
 
 const EN: PhaseBTranslations = {
@@ -463,7 +464,7 @@ const EN: PhaseBTranslations = {
   authFacebookBtn: 'Continue with Facebook',
   authEmailSignInTab: 'Email Sign In',
   authCreateAccountTab: 'Create Account',
-  authFacebookHint: 'If Facebook sign-in is not enabled in Firebase Console, use Google (Gmail) or Create Account with email.',
+  authFacebookHint: 'Sign in with Google (Gmail) or create an account with any email address.',
 };
 
 const DE: PhaseBTranslations = {
@@ -791,6 +792,7 @@ const ALL_PHASE_B: Record<LanguageCode, PhaseBTranslations> = {
   fr: FR,
   es: ES,
   it: IT,
+  ...PHASE_B_PL_NL_RO,
   other: EN,
 };
 

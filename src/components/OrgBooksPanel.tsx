@@ -22,11 +22,13 @@ import {
   Trash2,
   TrendingDown,
   TrendingUp,
+  Upload,
   X,
 } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 import { getPhaseCText } from '../i18n/phaseCTranslations';
 import { getPhaseEText } from '../i18n/phaseETranslations';
+import { getPhaseGText } from '../i18n/phaseGTranslations';
 import {
   AssociationRosterEntry,
   ClassifiedCurrency,
@@ -163,6 +165,7 @@ export const OrgBooksPanel: React.FC<OrgBooksPanelProps> = ({
 
   // In-memory only vault unlock map per orgKey (auto-locks on unmount or explicit lock)
   const [unlockedOrgKeys, setUnlockedOrgKeys] = useState<Record<string, boolean>>({});
+  const [localVaultHashByOrg, setLocalVaultHashByOrg] = useState<Record<string, string>>({});
   const [pinInput, setPinInput] = useState('');
   const [pinConfirm, setPinConfirm] = useState('');
   const [showPinText, setShowPinText] = useState(false);
@@ -243,12 +246,17 @@ export const OrgBooksPanel: React.FC<OrgBooksPanelProps> = ({
     [orgRecords]
   );
 
-  const myVaultKey = useMemo(
-    () => vaultKeyRecords.find((r) => r.ownerId === currentUserId) || null,
-    [vaultKeyRecords, currentUserId]
-  );
+  const myVaultKey = useMemo(() => {
+    const exact = vaultKeyRecords.find((r) => r.ownerId === currentUserId);
+    if (exact) return exact;
+    if (activeOrg && activeOrg.orgOwnerId === currentUserId) {
+      return vaultKeyRecords.find((r) => r.createdByRole === 'predsednik') || null;
+    }
+    return null;
+  }, [vaultKeyRecords, currentUserId, activeOrg]);
 
-  const isUnlocked = Boolean(activeOrgKey && unlockedOrgKeys[activeOrgKey] && myVaultKey);
+  const effectiveVaultHash = myVaultKey?.notes || (activeOrgKey ? localVaultHashByOrg[activeOrgKey] : undefined);
+  const isUnlocked = Boolean(activeOrgKey && unlockedOrgKeys[activeOrgKey] && effectiveVaultHash);
 
   // Reset form inputs when switching org
   useEffect(() => {
@@ -384,10 +392,19 @@ export const OrgBooksPanel: React.FC<OrgBooksPanelProps> = ({
         `${pe.actionPinCreated} — ${actorName}`,
         `${pe.roleLabels[actorRole]} · ${pe.vaultDisclaimerTitle}`
       );
+      setLocalVaultHashByOrg((prev) => ({ ...prev, [activeOrgKey]: hashed }));
       setPinInput('');
       setPinConfirm('');
       setDisclaimerAccepted(false);
       setUnlockedOrgKeys((prev) => ({ ...prev, [activeOrgKey]: true }));
+    } catch (err) {
+      setVaultError(
+        err instanceof Error
+          ? err.message
+          : lang === 'sr'
+            ? 'Nije uspelo čuvanje šifre. Pokušaj ponovo.'
+            : 'Failed to save PIN. Please try again.'
+      );
     } finally {
       setBusy(false);
     }
@@ -395,17 +412,33 @@ export const OrgBooksPanel: React.FC<OrgBooksPanelProps> = ({
 
   const handleUnlockVault = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!myVaultKey?.notes) return;
+    const targetHash = effectiveVaultHash;
+    if (!targetHash) {
+      setVaultError(
+        lang === 'sr'
+          ? 'Šifra još nije podešena za ovaj nalog. Prvo postavi svoju šifru.'
+          : 'No PIN is set for this account yet.'
+      );
+      return;
+    }
     setVaultError(null);
     setBusy(true);
     try {
-      const ok = await verifyVaultPin(pinInput.trim(), myVaultKey.notes);
+      const ok = await verifyVaultPin(pinInput.trim(), targetHash);
       if (!ok) {
         setVaultError(pe.vaultPinWrong);
         return;
       }
       setPinInput('');
       setUnlockedOrgKeys((prev) => ({ ...prev, [activeOrgKey]: true }));
+    } catch (err) {
+      setVaultError(
+        err instanceof Error
+          ? err.message
+          : lang === 'sr'
+            ? 'Greška pri proveri šifre.'
+            : 'Error verifying PIN.'
+      );
     } finally {
       setBusy(false);
     }
@@ -907,6 +940,7 @@ export const OrgBooksPanel: React.FC<OrgBooksPanelProps> = ({
     <div class="sign-line">M.P. (Pečat organizacije)</div>
     <div class="sign-line">Potpis ovlašćenog lica / blagajnika</div>
   </div>
+  <p style="margin-top:24px;font-size:10px;color:#4b5563;border-top:1px solid #e5e7eb;padding-top:8px;">${escapeHtml(getPhaseGText(lang).orgBooksDisclaimer)}</p>
 </body>
 </html>`;
 
@@ -971,11 +1005,105 @@ export const OrgBooksPanel: React.FC<OrgBooksPanelProps> = ({
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
+  const jsonImportInputRef = useRef<HTMLInputElement | null>(null);
+  const pg = getPhaseGText(lang);
+
+  const handleExportJson = () => {
+    const exportable = orgRecords
+      .filter((r) => r.recordType === 'ledger' || r.recordType === 'sponsor_donor' || r.recordType === 'report')
+      .map((r) => ({
+        recordType: r.recordType,
+        direction: r.direction,
+        category: r.category,
+        title: r.title,
+        amount: r.amount,
+        currency: r.currency,
+        entryDate: r.entryDate,
+        counterparty: r.counterparty,
+        contactInfo: r.contactInfo,
+        notes: r.notes,
+        reportBody: r.reportBody,
+      }));
+    const payload = {
+      app: 'EuroFishHub',
+      schemaVersion: 1,
+      exportedAt: new Date().toISOString(),
+      orgName: activeOrg.orgName,
+      orgKind: activeOrg.orgKind,
+      records: exportable,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `eurofishhub_knjige_${activeOrg.orgName.replace(/[^a-zA-Z0-9]+/g, '_').toLowerCase()}.json`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const handleImportJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setBusy(true);
+    setSyncMessage(null);
+    try {
+      const raw = await file.text();
+      const parsed = JSON.parse(raw) as { records?: Array<Record<string, unknown>> };
+      if (!parsed || !Array.isArray(parsed.records)) {
+        setSyncMessage(pg.orgBooksImportError);
+        return;
+      }
+      let count = 0;
+      const trailLine = `${nowStamp()} · ${actorName} (${pe.roleLabels[actorRole]}) · JSON Import`;
+      for (const item of parsed.records.slice(0, 200)) {
+        const rt = item.recordType;
+        if (rt !== 'ledger' && rt !== 'sponsor_donor' && rt !== 'report') continue;
+        const titleStr = typeof item.title === 'string' ? item.title.trim().slice(0, 140) : '';
+        const dateStr = typeof item.entryDate === 'string' && item.entryDate.length >= 4 ? item.entryDate.slice(0, 40) : new Date().toISOString().slice(0, 10);
+        if (!titleStr) continue;
+        await onSaveRecord({
+          orgId: activeOrg.orgId,
+          orgKind: activeOrg.orgKind,
+          orgName: activeOrg.orgName,
+          recordType: rt,
+          direction: item.direction === 'income' || item.direction === 'expense' ? item.direction : undefined,
+          category: typeof item.category === 'string' && CATEGORIES.includes(item.category as OrgLedgerCategory)
+            ? (item.category as OrgLedgerCategory)
+            : undefined,
+          title: titleStr,
+          amount: typeof item.amount === 'number' && Number.isFinite(item.amount) && item.amount >= 0 ? item.amount : undefined,
+          currency: item.currency === 'EUR' ? 'EUR' : item.currency === 'RSD' ? 'RSD' : undefined,
+          entryDate: dateStr,
+          counterparty: typeof item.counterparty === 'string' ? item.counterparty.slice(0, 100) : undefined,
+          contactInfo: typeof item.contactInfo === 'string' ? item.contactInfo.slice(0, 120) : undefined,
+          notes: typeof item.notes === 'string' ? item.notes.slice(0, 400) : undefined,
+          reportBody: typeof item.reportBody === 'string' ? item.reportBody.slice(0, 4000) : undefined,
+          createdByName: actorName,
+          createdByRole: actorRole,
+          auditTrail: trailLine,
+          allowedUids: activeOrg.allowedUids,
+        });
+        count += 1;
+      }
+      if (count > 0) {
+        await writeAuditEvent('JSON Import', `${pg.orgBooksImportSuccess} ${count}`);
+        setSyncMessage(`${pg.orgBooksImportSuccess} ${count}`);
+      } else {
+        setSyncMessage(pg.orgBooksImportError);
+      }
+    } catch {
+      setSyncMessage(pg.orgBooksImportError);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   // ============================================================================
   // VAULT GATE (LOCKED OR FIRST-TIME PIN CREATION)
   // ============================================================================
   if (!isUnlocked) {
-    const needsSetup = !myVaultKey;
+    const needsSetup = !effectiveVaultHash;
     return (
       <section className="rounded-2xl border border-[#134E3A]/30 bg-white p-5 sm:p-6 space-y-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between border-b border-[#DDE3DA] pb-4">
@@ -1223,6 +1351,30 @@ export const OrgBooksPanel: React.FC<OrgBooksPanelProps> = ({
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
               {pc.orgBooksExportCsvBtn}
             </button>
+            <button
+              type="button"
+              onClick={handleExportJson}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-xs font-semibold text-[#141E19] hover:bg-[#EEF2EC] whitespace-nowrap"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              {pg.orgBooksExportJsonBtn}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => jsonImportInputRef.current?.click()}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-xs font-semibold text-[#141E19] hover:bg-[#EEF2EC] disabled:opacity-50 whitespace-nowrap"
+            >
+              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+              {pg.orgBooksImportJsonBtn}
+            </button>
+            <input
+              ref={jsonImportInputRef}
+              type="file"
+              accept=".json,application/json"
+              onChange={(e) => void handleImportJson(e)}
+              className="hidden"
+            />
             <button
               type="button"
               onClick={() => handlePrintOfficialSheet()}
@@ -2194,6 +2346,11 @@ export const OrgBooksPanel: React.FC<OrgBooksPanelProps> = ({
           )}
         </div>
       )}
+
+      {/* Mandatory Internal Ledger Legal Disclaimer */}
+      <div className="rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-4 py-3 text-[11px] leading-relaxed text-[#47554E]">
+        {pg.orgBooksDisclaimer}
+      </div>
     </section>
   );
 };

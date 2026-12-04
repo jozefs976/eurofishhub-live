@@ -19,7 +19,7 @@ import { useI18n } from '../i18n/I18nContext';
 import { getPhaseCText } from '../i18n/phaseCTranslations';
 import {
   FeedingLog,
-  LanguageCode,
+  LangRecord,
   RiverStation,
   SosReason,
   WeatherSnapshot,
@@ -76,7 +76,7 @@ interface FieldModeCopy {
   reasons: Record<SosReason, string>;
 }
 
-const COPY: Record<LanguageCode, FieldModeCopy> = {
+const COPY: LangRecord<FieldModeCopy> = {
   sr: {
     title: 'Režim na vodi',
     subtitle: 'Velika dugmad za mokre ruke, jako sunce i noćni ribolov',
@@ -503,7 +503,7 @@ export const FieldModeOverlay: React.FC<FieldModeOverlayProps> = ({
         <header className="flex items-start justify-between gap-3 border-b border-white/15 pb-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-[#F59E0B]">
-              EvroFishHub · {station.river} — {station.station}
+              EuroFishHub · {station.river} — {station.station}
             </p>
             <h2 className="mt-1 font-display text-2xl font-bold tracking-tight">{cp.title}</h2>
             <p className="text-xs text-white/75">{cp.subtitle}</p>

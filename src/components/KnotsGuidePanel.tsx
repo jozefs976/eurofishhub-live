@@ -10,17 +10,19 @@ interface StepSpec {
   renderSvg: () => React.ReactNode;
 }
 
+type LangMap<T> = Partial<Record<LanguageCode, T>> & { sr: T; en: T };
+
 interface BestKnotSpec {
   id: 'palomar' | 'clinch' | 'knotless' | 'albright' | 'rapala';
-  name: Record<LanguageCode, string>;
-  subtitle: Record<LanguageCode, string>;
+  name: LangMap<string>;
+  subtitle: LangMap<string>;
   strengthPct: number;
-  bestLine: Record<LanguageCode, string>;
-  tip: Record<LanguageCode, string>;
+  bestLine: LangMap<string>;
+  tip: LangMap<string>;
   steps: (lang: LanguageCode) => StepSpec[];
 }
 
-function pick<T>(rec: Record<LanguageCode, T>, lang: LanguageCode): T {
+function pick<T>(rec: LangMap<T>, lang: LanguageCode): T {
   return rec[lang] ?? rec.en;
 }
 
@@ -555,7 +557,7 @@ interface HookSizeRow {
   lengthMm: string;
   gapMm: string;
   scalePx: number;
-  target: Record<LanguageCode, string>;
+  target: LangMap<string>;
 }
 
 const HOOK_SIZES: HookSizeRow[] = [
@@ -665,9 +667,9 @@ const HOOK_SIZES: HookSizeRow[] = [
 
 interface HookCurveSpec {
   id: string;
-  name: Record<LanguageCode, string>;
+  name: LangMap<string>;
   sizes: string;
-  desc: Record<LanguageCode, string>;
+  desc: LangMap<string>;
   bestFish: string[];
   renderSvg: () => React.ReactNode;
 }

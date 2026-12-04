@@ -29,6 +29,9 @@ const ERR_LENGTH_MAP: Record<LanguageCode, string> = {
   fr: 'Entrez la longueur du poisson en cm (1–500).',
   es: 'Introduce la longitud del pez en cm (1–500).',
   it: 'Inserisci la lunghezza del pesce in cm (1–500).',
+  pl: 'Wpisz długość ryby w cm (1–500).',
+  nl: 'Vul de lengte van de vis in cm in (1–500).',
+  ro: 'Introduceți lungimea peștelui în cm (1–500).',
   other: 'Please enter fish length in cm (1–500).',
 };
 
@@ -41,6 +44,9 @@ const CAUGHT_AT_LABEL_MAP: Record<LanguageCode, { label: string; autoHint: strin
   fr: { label: 'Date et heure de capture', autoHint: 'Rempli automatiquement' },
   es: { label: 'Fecha y hora de captura', autoHint: 'Rellenado automáticamente' },
   it: { label: 'Data e ora della cattura', autoHint: 'Compilato automaticamente' },
+  pl: { label: 'Data i godzina połowu', autoHint: 'Uzupełniono automatycznie' },
+  nl: { label: 'Datum & tijd van vangst', autoHint: 'Automatisch ingevuld' },
+  ro: { label: 'Data și ora capturii', autoHint: 'Completat automat' },
   other: { label: 'Catch date & time', autoHint: 'Auto-filled' },
 };
 
@@ -59,6 +65,9 @@ const LEGAL_OK_MAP: Record<LanguageCode, string> = {
   fr: 'Prise conforme (taille légale et période ouverte)',
   es: 'Captura legal (talla y periodo permitidos)',
   it: 'Cattura regolare (misura e periodo consentiti)',
+  pl: 'Połów zgodny z przepisami (wymiar i okres OK)',
+  nl: 'Legale vangst (binnen maat & open seizoen)',
+  ro: 'Captură legală (dimensiune și perioadă permise)',
   other: 'Legal catch (within size limit & open season)',
 };
 
@@ -90,6 +99,8 @@ interface AddCatchSheetProps {
     media: { extraPhotos: string[]; videoDataUrl?: string }
   ) => Promise<void>;
   onUpdate?: (id: string, patch: Partial<Omit<CatchEntry, 'id'>>) => Promise<void>;
+  hasPremiumAccess?: boolean;
+  onRequirePremium?: (reason: string) => void;
 }
 
 export const AddCatchSheet: React.FC<AddCatchSheetProps> = ({
@@ -105,6 +116,8 @@ export const AddCatchSheet: React.FC<AddCatchSheetProps> = ({
   onClose,
   onSave,
   onUpdate,
+  hasPremiumAccess = true,
+  onRequirePremium,
 }) => {
   const { t, lang } = useI18n();
   const pb = getPhaseBText(lang);
@@ -115,6 +128,7 @@ export const AddCatchSheet: React.FC<AddCatchSheetProps> = ({
   const [weightKg, setWeightKg] = useState('2.5');
   const [lengthCm, setLengthCm] = useState('');
   const [released, setReleased] = useState(true);
+  const [hideExactGps, setHideExactGps] = useState(false);
   const [locationName, setLocationName] = useState(defaultLocationName);
   const [lat, setLat] = useState<number | undefined>(undefined);
   const [lng, setLng] = useState<number | undefined>(undefined);
@@ -159,6 +173,7 @@ export const AddCatchSheet: React.FC<AddCatchSheetProps> = ({
       setWeightKg(String(editingCatch.weightKg));
       setLengthCm(editingCatch.lengthCm ? String(editingCatch.lengthCm) : '');
       setReleased(Boolean(editingCatch.released));
+      setHideExactGps(Boolean(editingCatch.hideExactGps));
       setLocationName(editingCatch.locationName || defaultLocationName);
       setLat(editingCatch.lat);
       setLng(editingCatch.lng);
@@ -177,6 +192,7 @@ export const AddCatchSheet: React.FC<AddCatchSheetProps> = ({
       setWeightKg('2.5');
       setLengthCm('');
       setReleased(true);
+      setHideExactGps(false);
       setLocationName(defaultLocationName);
       setLat(undefined);
       setLng(undefined);
@@ -368,6 +384,16 @@ export const AddCatchSheet: React.FC<AddCatchSheetProps> = ({
       return;
     }
 
+    if (!hasPremiumAccess) {
+      const msg =
+        lang === 'sr'
+          ? 'Unos je popunjen! Za čuvanje novih ulova u Dnevnik potreban je godišnji Premium nalog.'
+          : 'Entry filled! An annual Premium membership is required to save new catches to your Diary.';
+      setError(msg);
+      if (onRequirePremium) onRequirePremium(msg);
+      return;
+    }
+
     setSaving(true);
     try {
       const resolvedDate = caughtAtInput ? new Date(caughtAtInput) : new Date();
@@ -403,6 +429,7 @@ export const AddCatchSheet: React.FC<AddCatchSheetProps> = ({
         moonPhaseName: editingCatch?.moonPhaseName ?? weatherContext?.moonPhaseName,
         moonIlluminationPct: editingCatch?.moonIlluminationPct ?? weatherContext?.moonIlluminationPct,
         caughtAt: caughtAtIso,
+        hideExactGps,
       };
 
       if (editingCatch && onUpdate) {
@@ -704,6 +731,19 @@ export const AddCatchSheet: React.FC<AddCatchSheetProps> = ({
                 {pd.keptOption}
               </button>
             </div>
+            <label className="mt-2 flex cursor-pointer items-center gap-2 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 py-2 text-xs font-semibold text-[#141E19]">
+              <input
+                type="checkbox"
+                checked={hideExactGps}
+                onChange={(e) => setHideExactGps(e.target.checked)}
+                className="h-4 w-4 rounded border-[#DDE3DA] accent-[#134E3A]"
+              />
+              <span>
+                {lang === 'sr'
+                  ? 'Sakrij tačne GPS koordinate (čuva privatnost mesta na Kartici ulova i pri deljenju)'
+                  : 'Hide exact GPS coordinates (protects your secret spot when sharing)'}
+              </span>
+            </label>
           </div>
 
           {/* Tactical Setup: Bait on Hook + Feeding / Groundbait */}

@@ -12,12 +12,13 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
+        useCredentials: true,
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
-          name: 'EvroFishHub',
-          short_name: 'EvroFishHub',
-          description: 'EvroFishHub: evropske reke, pritoke i jezera, prognoza, vodostaj, dnevnik ulova, savezi, zakoni i razbibriga.',
+          name: 'EuroFishHub',
+          short_name: 'EuroFishHub',
+          description: 'EuroFishHub: reke, pritoke i jezera, prognoza, vodostaj, dnevnik ulova, takmičenja, udruženja i zakoni.',
           theme_color: '#134E3A',
           background_color: '#F7F8F5',
           display: 'standalone',

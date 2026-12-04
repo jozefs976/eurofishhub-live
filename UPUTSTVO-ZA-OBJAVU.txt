@@ -1,9 +1,9 @@
-RIBOLOVAČKI DUH — UPUTSTVO ZA OBJAVU SAJTA I TESTIRANJE NA TELEFONU
-==================================================================
+EUROFISHHUB — UPUTSTVO ZA OBJAVU SAJTA I TESTIRANJE NA TELEFONU
+===============================================================
 
 1. OBJAVA STATIČKOG SAJTA (Najbrži način — Netlify Drop, Firebase Hosting, Cloudflare Pages, cPanel):
    - Ako ste preuzeli "Gotov sajt (.ZIP)", raspakujte arhivu ili je prevucite direktno na https://app.netlify.com/drop
-   - Za cPanel / klasičan web hosting: otpremite sve fajlove (index.html, assets/, src/, sw.js, manifest.webmanifest...) u folder public_html/
+   - Za cPanel / klasičan web hosting: otpremite sve fajlove (index.html, assets/, sw.js, manifest.webmanifest...) u folder public_html/
    - Za Firebase Hosting: pokrenite `firebase deploy --only hosting` sa javnim folderom `dist`.
    - Napomena za Firebase Auth prijavu: u Firebase Console -> Authentication -> Settings -> Authorized domains dodajte vaš novi domen.
 
@@ -13,9 +13,12 @@ RIBOLOVAČKI DUH — UPUTSTVO ZA OBJAVU SAJTA I TESTIRANJE NA TELEFONU
    - Pokrenite: npm install && npm run build && npm start
 
 3. TESTIRANJE NA TELEFONU (PWA aplikacija bez Google Play Store-a):
-   - Otvorite vaš objavljeni HTTPS link (ili skenirajte QR kod iz dugmeta "Mobilna app") u Chrome-u na Androidu ili Safari-ju na iPhone-u.
+   - Otvorite vaš objavljeni HTTPS link (ili skenirajte QR kod iz Admin panela) u Chrome-u na Androidu ili Safari-ju na iPhone-u.
    - Android (Chrome): meni (⋮) -> "Instaliraj aplikaciju" / "Dodaj na početni ekran".
    - iPhone (Safari): dugme Deli (Share) -> "Dodaj na početni ekran".
 
-4. KASNIJE PAKOVANJE U .AAB ZA GOOGLE PLAY (kada sajt skupi dovoljno članova):
-   - Pogledajte fajl GOOGLE_PLAY_AAB.md (preporuka: Bubblewrap TWA ili Capacitor koristeći vaš live HTTPS domen).
+4. ANDROID STUDIO I PAKOVANJE U .AAB ZA GOOGLE PLAY:
+   - Otvorite fajl GOOGLE_PLAY_AAB.md za kompletno uputstvo korak po korak.
+   - Brzi start za Android Studio (Windows): pokrenite PRIPREMI-ANDROID-STUDIO.bat ili u terminalu:
+     npm install && npm run android:init && npm run android:open
+   - U Android Studiju: Build -> Generate Signed App Bundle or APK -> Android App Bundle (.aab).

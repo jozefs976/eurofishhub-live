@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Award,
@@ -8,15 +8,20 @@ import {
   CalendarDays,
   Camera,
   Check,
+  ClipboardCheck,
   Download,
   Edit3,
   Fish,
+  Lock,
   MapPin,
   Plus,
   Printer,
+  QrCode,
   Share2,
   Table2,
   Trash2,
+  Trophy,
+  Upload,
   Wallet,
   Wrench,
 } from 'lucide-react';
@@ -31,12 +36,16 @@ import {
   ChecklistItem,
   ExpenseItem,
   FeedingLog,
+  FishingLicense,
   FishingSession,
   FishingSpot,
   GearItem,
-  LanguageCode,
+  LangRecord,
+  WeatherSnapshot,
 } from '../types/fishing';
 import { compressImageFile } from '../utils/imageUtils';
+import { CatchShareCardModal } from './CatchShareCardModal';
+import { CompetitionPrepNotebook } from './CompetitionPrepNotebook';
 import { ExpensesPanel } from './ExpensesPanel';
 import { FeedingPanel } from './FeedingPanel';
 import { CastTimerCard } from './FieldToolsBar';
@@ -44,6 +53,8 @@ import { FishingCalculatorsPanel } from './FishingCalculatorsPanel';
 import { GearAndChecklistWorkspace } from './GearAndChecklistWorkspace';
 import { KnotsGuidePanel } from './KnotsGuidePanel';
 import { PersonalSuccessInsights } from './PersonalSuccessInsights';
+import { PremiumGateCard } from './PremiumGateCard';
+import { PreTripChecklistWorkspace } from './PreTripChecklistWorkspace';
 import { TripsAndFeedingWorkspace } from './TripsAndFeedingWorkspace';
 import { LocalCatchMedia } from '../utils/mediaStore';
 
@@ -66,6 +77,7 @@ interface CatchLogViewProps {
   onIncrementGearCatch?: (item: GearItem) => Promise<void>;
   onDeleteGear: (id: string) => void;
   onSaveSession: (session: Omit<FishingSession, 'id'>) => Promise<void>;
+  onUpdateSession?: (id: string, patch: Partial<Omit<FishingSession, 'id'>>) => Promise<void>;
   onDeleteSession: (id: string) => void;
   expenses: ExpenseItem[];
   onAddExpense: (expense: Omit<ExpenseItem, 'id'>) => Promise<void>;
@@ -80,9 +92,20 @@ interface CatchLogViewProps {
   onDeleteChecklistItem: (id: string) => void;
   onResetChecklist: () => Promise<void>;
   activeCountryCode?: string;
+  publicAppUrl?: string;
+  onExportDiaryBackup?: () => void;
+  onImportDiaryBackup?: (file: File) => Promise<string>;
+  isAdvancedDiaryLocked?: boolean;
+  onOpenCodeModal?: () => void;
+  licenses?: FishingLicense[];
+  weather?: WeatherSnapshot | null;
+  initialSubTab?: LogSubTab;
+  subTabTrigger?: number;
+  hasPremiumAccess?: boolean;
+  onRequirePremium?: (reason: string) => void;
 }
 
-type LogSubTab = 'ulovi' | 'izlazci' | 'oprema' | 'alati' | 'troskovi';
+type LogSubTab = 'ulovi' | 'izlazci' | 'pakovanje' | 'oprema' | 'alati' | 'troskovi' | 'takmicenja_beleske';
 type DateScopeMode = 'all' | 'today' | 'week' | 'month' | 'date';
 type CatchListViewMode = 'byDate' | 'cards';
 type StatsDimension = 'months' | 'species' | 'baits';
@@ -127,7 +150,7 @@ interface CatchAnalyticsCopy {
   customSpeciesPh: string;
 }
 
-const CATCH_ANALYTICS_COPY: Record<LanguageCode, CatchAnalyticsCopy> = {
+const CATCH_ANALYTICS_COPY: LangRecord<CatchAnalyticsCopy> = {
   sr: {
     dateFilterHeading: 'Pregled ulova po datumima',
     scopeAll: 'Sve',
@@ -510,6 +533,7 @@ export const CatchLogView: React.FC<CatchLogViewProps> = ({
   onUpdateGear,
   onDeleteGear,
   onSaveSession,
+  onUpdateSession,
   onDeleteSession,
   expenses,
   onAddExpense,
@@ -524,14 +548,33 @@ export const CatchLogView: React.FC<CatchLogViewProps> = ({
   onDeleteChecklistItem,
   onResetChecklist,
   activeCountryCode = 'RS',
+  publicAppUrl,
+  onExportDiaryBackup,
+  onImportDiaryBackup,
+  isAdvancedDiaryLocked = false,
+  onOpenCodeModal,
+  licenses = [],
+  weather = null,
+  initialSubTab,
+  subTabTrigger = 0,
+  hasPremiumAccess = true,
+  onRequirePremium,
 }) => {
   const { t, lang, locale } = useI18n();
   const pb = getPhaseBText(lang);
   const pc = getPhaseCText(lang);
   const pd = getPhaseDText(lang);
   const analytics = CATCH_ANALYTICS_COPY[lang] || CATCH_ANALYTICS_COPY.en;
-  const [subTab, setSubTab] = useState<LogSubTab>('ulovi');
+  const [subTab, setSubTab] = useState<LogSubTab>(initialSubTab || 'ulovi');
+
+  useEffect(() => {
+    if (initialSubTab && subTabTrigger > 0) {
+      setSubTab(initialSubTab);
+    }
+  }, [initialSubTab, subTabTrigger]);
   const [quickCameraBusy, setQuickCameraBusy] = useState(false);
+  const [shareCardCatch, setShareCardCatch] = useState<CatchEntry | null>(null);
+  const [importBusy, setImportBusy] = useState(false);
 
   const handleQuickCameraCapture = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -555,6 +598,7 @@ export const CatchLogView: React.FC<CatchLogViewProps> = ({
   const [catchListView, setCatchListView] = useState<CatchListViewMode>('byDate');
   const [statsDimension, setStatsDimension] = useState<StatsDimension>('months');
   const [statsDisplay, setStatsDisplay] = useState<StatsDisplayMode>('both');
+  const [selectedAnalysisSpecies, setSelectedAnalysisSpecies] = useState<string | null>(null);
 
   const sortedCatches = useMemo(
     () =>
@@ -927,6 +971,18 @@ export const CatchLogView: React.FC<CatchLogViewProps> = ({
             </button>
             <button
               type="button"
+              onClick={() => setSubTab('pakovanje')}
+              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                subTab === 'pakovanje'
+                  ? 'bg-[#134E3A] text-white shadow-sm'
+                  : 'text-[#134E3A] bg-[#EEF2EC]/70 hover:bg-[#EEF2EC]'
+              }`}
+            >
+              <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              {lang === 'sr' ? 'Dan pre pecanja' : 'Pre-Trip List'}
+            </button>
+            <button
+              type="button"
               onClick={() => setSubTab('oprema')}
               className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
                 subTab === 'oprema'
@@ -935,7 +991,7 @@ export const CatchLogView: React.FC<CatchLogViewProps> = ({
               }`}
             >
               <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
-              {pb.diaryTabGearChecklist} ({gearItems.length})
+              {lang === 'sr' ? 'Kompleti i oprema' : 'Setups & Gear'} ({gearItems.length})
             </button>
             <button
               type="button"
@@ -960,6 +1016,18 @@ export const CatchLogView: React.FC<CatchLogViewProps> = ({
             >
               <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
               {pb.diaryTabExpenses} ({expenses.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubTab('takmicenja_beleske')}
+              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                subTab === 'takmicenja_beleske'
+                  ? 'bg-[#B45309] text-white shadow-sm'
+                  : 'text-[#36443D] hover:bg-[#EEF2EC]'
+              }`}
+            >
+              <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
+              {lang === 'sr' ? 'Beležnica takmičenja' : 'Comp Notebook'}
             </button>
           </div>
         </div>
@@ -1025,89 +1093,201 @@ export const CatchLogView: React.FC<CatchLogViewProps> = ({
             </div>
           </section>
 
-          {/* Export Annual Diary Toolbar */}
-          {catches.length > 0 && (
-            <div className="flex flex-wrap items-center justify-end gap-2">
+          {/* Export & Backup Annual Diary Toolbar */}
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {catches.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleExportCsv}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-white px-3.5 text-xs font-semibold text-[#141E19] hover:bg-[#EEF2EC]"
+                >
+                  <Download className="h-3.5 w-3.5 text-[#134E3A]" aria-hidden="true" />
+                  {pb.catchExportCsv}
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePrintAnnualDiary}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-white px-3.5 text-xs font-semibold text-[#141E19] hover:bg-[#EEF2EC]"
+                >
+                  <Printer className="h-3.5 w-3.5 text-[#134E3A]" aria-hidden="true" />
+                  {pb.catchPrintDiary}
+                </button>
+              </>
+            )}
+            {onExportDiaryBackup && (
               <button
                 type="button"
-                onClick={handleExportCsv}
+                onClick={onExportDiaryBackup}
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-white px-3.5 text-xs font-semibold text-[#141E19] hover:bg-[#EEF2EC]"
               >
                 <Download className="h-3.5 w-3.5 text-[#134E3A]" aria-hidden="true" />
-                {pb.catchExportCsv}
+                {lang === 'sr' ? 'Bekap (.JSON)' : 'Backup (.JSON)'}
               </button>
-              <button
-                type="button"
-                onClick={handlePrintAnnualDiary}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-white px-3.5 text-xs font-semibold text-[#141E19] hover:bg-[#EEF2EC]"
-              >
-                <Printer className="h-3.5 w-3.5 text-[#134E3A]" aria-hidden="true" />
-                {pb.catchPrintDiary}
-              </button>
-            </div>
-          )}
+            )}
+            {onImportDiaryBackup && (
+              <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-white px-3.5 text-xs font-semibold text-[#141E19] hover:bg-[#EEF2EC]">
+                <Upload className="h-3.5 w-3.5 text-[#D97706]" aria-hidden="true" />
+                <span>{importBusy ? '...' : lang === 'sr' ? 'Uvezi (.JSON)' : 'Import (.JSON)'}</span>
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    setImportBusy(true);
+                    try {
+                      const msg = await onImportDiaryBackup(file);
+                      setShareStatusMsg(msg);
+                    } catch (err) {
+                      setShareStatusMsg(
+                        err instanceof Error ? err.message : 'Neuspešan uvoz JSON bekapa.'
+                      );
+                    } finally {
+                      setImportBusy(false);
+                      e.target.value = '';
+                    }
+                  }}
+                />
+              </label>
+            )}
+          </div>
 
           {/* Regional / Location Catch Analysis (weather, water, moon, bait, hook, feed, rig) */}
-          <PersonalSuccessInsights catches={catches} />
+          {isAdvancedDiaryLocked ? (
+            <PremiumGateCard
+              compact
+              title="Napredna analiza uspešnosti je Premijum funkcija"
+              description="Unos ulovljene ribe i lista tvojih ulova ostaju uvek besplatni! Napredna korelacija vremenskih uslova, vodostaja, mesečevih mena i mamaca otključava se pristupnim kodom."
+              isSignedIn={isSignedIn}
+              onOpenCodeModal={onOpenCodeModal || onSignIn}
+            />
+          ) : (
+            <PersonalSuccessInsights
+              catches={catches}
+              selectedSpecies={selectedAnalysisSpecies}
+              onClearSpecies={() => setSelectedAnalysisSpecies(null)}
+            />
+          )}
 
           {catches.length > 0 && (
             <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <article className="rounded-2xl border border-[#DDE3DA] bg-white p-5 space-y-3">
-                <div className="flex items-center gap-2">
-                  <Award className="h-4 w-4 text-[#D97706]" aria-hidden="true" />
-                  <h2 className="font-display text-base font-bold text-[#141E19]">
-                    {t.catchLog.bestCatchesTitle}
-                  </h2>
-                </div>
-                <div className="divide-y divide-[#EEF2EC]">
-                  {topCatches.map((best, idx) => (
-                    <div
-                      key={best.id}
-                      className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0 text-sm"
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedAnalysisSpecies(null)}
+                    title={
+                      lang === 'sr'
+                        ? 'Klikni za kompletnu analizu svih ulova'
+                        : 'Click for full analysis of all catches'
+                    }
+                    className={`group flex items-center gap-2 rounded-xl px-1.5 py-1 -mx-1.5 text-left transition-colors ${
+                      selectedAnalysisSpecies === null
+                        ? 'bg-[#EEF2EC]/80 text-[#134E3A]'
+                        : 'hover:bg-[#F7F8F5] text-[#141E19]'
+                    }`}
+                  >
+                    <Award className="h-4 w-4 text-[#D97706] shrink-0" aria-hidden="true" />
+                    <h2 className="font-display text-base font-bold group-hover:text-[#134E3A]">
+                      {t.catchLog.bestCatchesTitle}
+                    </h2>
+                  </button>
+                  {selectedAnalysisSpecies && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedAnalysisSpecies(null)}
+                      className="text-[11px] font-bold text-[#134E3A] hover:underline whitespace-nowrap"
                     >
-                      <div>
-                        <span className="font-mono text-xs font-semibold text-[#5C6B63]">
-                          #{idx + 1}{' '}
+                      {lang === 'sr' ? 'Komplet analiza' : 'Full analysis'}
+                    </button>
+                  )}
+                </div>
+                <p className="text-[11px] text-[#5C6B63]">
+                  {lang === 'sr'
+                    ? 'Klikni na ribu za analizu te vrste, ili na naslov iznad za kompletnu analizu.'
+                    : 'Click a fish to analyze that species, or click the title above for full analysis.'}
+                </p>
+                <div className="divide-y divide-[#EEF2EC]">
+                  {topCatches.map((best, idx) => {
+                    const isSelected =
+                      selectedAnalysisSpecies !== null &&
+                      selectedAnalysisSpecies.trim().toLowerCase() === best.species.trim().toLowerCase();
+                    return (
+                      <button
+                        key={best.id}
+                        type="button"
+                        onClick={() => setSelectedAnalysisSpecies(best.species)}
+                        className={`flex w-full items-center justify-between rounded-xl px-2 py-2.5 text-left text-sm transition-colors ${
+                          isSelected
+                            ? 'bg-[#ECFDF5] ring-1 ring-[#134E3A]/30'
+                            : 'hover:bg-[#F7F8F5]'
+                        }`}
+                      >
+                        <div>
+                          <span className="font-mono text-xs font-semibold text-[#5C6B63]">
+                            #{idx + 1}{' '}
+                          </span>
+                          <strong className={isSelected ? 'text-[#134E3A]' : 'text-[#141E19]'}>
+                            {translateSpecies(best.species, lang)}
+                          </strong>
+                          <p className="text-xs text-[#5C6B63]">
+                            {[
+                              best.locationName || null,
+                              best.lengthCm ? `${best.lengthCm} cm` : null,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ') || '—'}
+                          </p>
+                        </div>
+                        <span className="font-mono text-base font-bold tabular-nums text-[#134E3A]">
+                          {best.weightKg.toFixed(2)} kg
                         </span>
-                        <strong className="text-[#141E19]">
-                          {translateSpecies(best.species, lang)}
-                        </strong>
-                        <p className="text-xs text-[#5C6B63]">
-                          {[
-                            best.locationName || null,
-                            best.lengthCm ? `${best.lengthCm} cm` : null,
-                          ]
-                            .filter(Boolean)
-                            .join(' · ') || '—'}
-                        </p>
-                      </div>
-                      <span className="font-mono text-base font-bold tabular-nums text-[#134E3A]">
-                        {best.weightKg.toFixed(2)} kg
-                      </span>
-                    </div>
-                  ))}
+                      </button>
+                    );
+                  })}
                 </div>
               </article>
 
               <article className="rounded-2xl border border-[#DDE3DA] bg-white p-5 space-y-3">
-                <h2 className="font-display text-base font-bold text-[#141E19]">
-                  {t.catchLog.speciesBreakdownTitle}
-                </h2>
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedAnalysisSpecies(null)}
+                    className="font-display text-base font-bold text-[#141E19] hover:text-[#134E3A] text-left"
+                  >
+                    {t.catchLog.speciesBreakdownTitle}
+                  </button>
+                </div>
                 <div className="divide-y divide-[#EEF2EC]">
-                  {speciesStats.slice(0, 4).map((st) => (
-                    <div
-                      key={st.species}
-                      className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0 text-xs"
-                    >
-                      <span className="font-semibold text-[#141E19]">
-                        {translateSpecies(st.species, lang)}
-                      </span>
-                      <span className="font-mono tabular-nums text-[#47554E]">
-                        {st.count} {t.catchLog.pcs} · {t.catchLog.total} {st.totalKg.toFixed(1)} kg ·{' '}
-                        {t.catchLog.max} {st.bestKg.toFixed(1)} kg
-                      </span>
-                    </div>
-                  ))}
+                  {speciesStats.slice(0, 6).map((st) => {
+                    const isSelected =
+                      selectedAnalysisSpecies !== null &&
+                      selectedAnalysisSpecies.trim().toLowerCase() === st.species.trim().toLowerCase();
+                    return (
+                      <button
+                        key={st.species}
+                        type="button"
+                        onClick={() =>
+                          setSelectedAnalysisSpecies(isSelected ? null : st.species)
+                        }
+                        className={`flex w-full items-center justify-between rounded-xl px-2 py-2.5 text-left text-xs transition-colors ${
+                          isSelected
+                            ? 'bg-[#ECFDF5] ring-1 ring-[#134E3A]/30'
+                            : 'hover:bg-[#F7F8F5]'
+                        }`}
+                      >
+                        <span className={`font-semibold ${isSelected ? 'text-[#134E3A]' : 'text-[#141E19]'}`}>
+                          {translateSpecies(st.species, lang)}
+                        </span>
+                        <span className="font-mono tabular-nums text-[#47554E]">
+                          {st.count} {t.catchLog.pcs} · {t.catchLog.total} {st.totalKg.toFixed(1)} kg ·{' '}
+                          {t.catchLog.max} {st.bestKg.toFixed(1)} kg
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </article>
             </section>
@@ -1786,6 +1966,12 @@ export const CatchLogView: React.FC<CatchLogViewProps> = ({
                                         {pd.keptShort}
                                       </span>
                                     )}
+                                    {item.hideExactGps && (
+                                      <span className="inline-flex items-center gap-1 rounded bg-[#EEF2EC] px-1.5 py-0.5 font-semibold text-[#134E3A]">
+                                        <Lock className="h-2.5 w-2.5" aria-hidden="true" />
+                                        GPS sakriven
+                                      </span>
+                                    )}
                                     <span className="truncate">
                                       {[
                                         item.waterLevelCm !== undefined
@@ -1804,6 +1990,15 @@ export const CatchLogView: React.FC<CatchLogViewProps> = ({
                                     </span>
                                   </div>
                                   <div className="flex items-center gap-1 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() => setShareCardCatch(item)}
+                                      title={lang === 'sr' ? 'Kartica ulova (QR)' : 'Catch Card (QR)'}
+                                      className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#D97706]/35 bg-[#FFFBEB] px-2 text-[11px] font-bold text-[#92400E] hover:bg-[#FEF3C7]"
+                                    >
+                                      <QrCode className="h-3 w-3" aria-hidden="true" />
+                                      <span>{lang === 'sr' ? 'Kartica' : 'Card'}</span>
+                                    </button>
                                     {onEditCatch && (
                                       <button
                                         type="button"
@@ -2050,6 +2245,19 @@ export const CatchLogView: React.FC<CatchLogViewProps> = ({
         </div>
       )}
 
+      {/* SUB-TAB 2A: DAY BEFORE FISHING — UNIFIED PRE-TRIP PACKING CHECKLIST */}
+      {subTab === 'pakovanje' && (
+        <PreTripChecklistWorkspace
+          gearItems={gearItems}
+          catches={catches}
+          feedings={feedings}
+          checklist={checklist}
+          licenses={licenses}
+          weather={weather}
+          defaultRiverName={defaultRiverName}
+        />
+      )}
+
       {/* SUB-TAB 2: UNIFIED TACKLE SETUPS, INVENTORY & CHECKLIST WORKSPACE */}
       {subTab === 'oprema' && (
         <GearAndChecklistWorkspace
@@ -2077,6 +2285,7 @@ export const CatchLogView: React.FC<CatchLogViewProps> = ({
           defaultRiverName={defaultRiverName}
           defaultWeatherSummary={defaultWeatherSummary}
           onSaveSession={onSaveSession}
+          onUpdateSession={onUpdateSession}
           onDeleteSession={onDeleteSession}
           onLogFeeding={onLogFeeding}
           onDeleteFeeding={onDeleteFeeding}
@@ -2093,6 +2302,8 @@ export const CatchLogView: React.FC<CatchLogViewProps> = ({
             feedings={feedings}
             onLogFeeding={onLogFeeding}
             onDeleteFeeding={onDeleteFeeding}
+            hasPremiumAccess={hasPremiumAccess}
+            onRequirePremium={onRequirePremium}
           />
           <CastTimerCard />
           <FishingCalculatorsPanel />
@@ -2102,12 +2313,33 @@ export const CatchLogView: React.FC<CatchLogViewProps> = ({
 
       {/* SUB-TAB 5: EXPENSES & MONTHLY CHART */}
       {subTab === 'troskovi' && (
-        <ExpensesPanel
-          expenses={expenses}
-          onAddExpense={onAddExpense}
-          onDeleteExpense={onDeleteExpense}
-        />
+        isAdvancedDiaryLocked ? (
+          <PremiumGateCard
+            title="Evidencija troškova i mesečni grafikoni su Premijum modul"
+            description="Prati troškove opreme, dozvola i izlazaka po mesecima uz aktivni pristupni kod."
+            isSignedIn={isSignedIn}
+            onOpenCodeModal={onOpenCodeModal || onSignIn}
+          />
+        ) : (
+          <ExpensesPanel
+            expenses={expenses}
+            onAddExpense={onAddExpense}
+            onDeleteExpense={onDeleteExpense}
+          />
+        )
       )}
+
+      {/* SUB-TAB 6: COMPETITION PREP NOTEBOOK (Sector & Round) */}
+      {subTab === 'takmicenja_beleske' && (
+        <CompetitionPrepNotebook activeRiver={defaultRiverName} />
+      )}
+
+      {/* VIRAL CATCH SHARE CARD MODAL (EuroFishHub Logo + QR) */}
+      <CatchShareCardModal
+        catchEntry={shareCardCatch}
+        onClose={() => setShareCardCatch(null)}
+        publicAppUrl={publicAppUrl}
+      />
     </div>
   );
 };

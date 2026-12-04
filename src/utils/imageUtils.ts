@@ -37,10 +37,22 @@ function renderResized(img: HTMLImageElement, maxDim: number, quality: number): 
   return encodeSmallest(canvas, quality);
 }
 
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+  'image/avif',
+  'image/heic',
+  'image/heif',
+]);
+
+const MAX_RAW_IMAGE_BYTES = 15 * 1024 * 1024;
+
 /**
- * Universally compresses any user-uploaded image across the entire app
- * (constrains both width and height, prefers WebP when smaller than JPEG,
- * and adaptively shrinks quality/dimensions to stay within a tight server budget).
+ * Universally validates, strips EXIF/GPS metadata (via clean canvas re-encode),
+ * and compresses any user-uploaded image across the entire app.
  */
 export async function compressImageFile(
   file: File,
@@ -48,6 +60,14 @@ export async function compressImageFile(
   quality = 0.64,
   maxDataUrlChars = 115000
 ): Promise<string> {
+  if (file.size > MAX_RAW_IMAGE_BYTES) {
+    throw new Error('Slika je prevelika (maksimalno 15 MB).');
+  }
+  const normalizedMime = (file.type || '').toLowerCase().trim();
+  if (normalizedMime && !ALLOWED_IMAGE_MIME_TYPES.has(normalizedMime)) {
+    throw new Error('Dozvoljene su isključivo standardne slike (JPG, PNG, WebP).');
+  }
+
   const cappedDim = Math.min(maxDimension, 840);
   const cappedQuality = Math.min(quality, 0.68);
 

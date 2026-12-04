@@ -8,14 +8,19 @@ import {
   CheckCircle2,
   FileText,
   Globe2,
+  KeyRound,
   Loader2,
   QrCode,
   Search,
   ShieldAlert,
   ShieldCheck,
   Trash2,
+  UserPlus,
+  Users,
 } from 'lucide-react';
+import { useEnabledCountries } from '../context/EnabledCountriesContext';
 import {
+  getCountryRegulationDisclaimer,
   getLocalizedRegulation,
   getRegulationsForCountry,
   getRegulationTodayStatus,
@@ -25,13 +30,21 @@ import {
 } from '../data/fishingRegulations';
 import { useI18n } from '../i18n/I18nContext';
 import { getPhaseBText } from '../i18n/phaseBTranslations';
+import { getPhaseGText } from '../i18n/phaseGTranslations';
 import { translateSpecies } from '../i18n/translations';
-import { ExpenseItem, FishingLicense, LanguageCode } from '../types/fishing';
+import {
+  ExpenseItem,
+  FishingAssociation,
+  FishingLicense,
+  LangRecord,
+  UserMembership,
+} from '../types/fishing';
 import { compressImageFile, getDataUrlMimeType } from '../utils/imageUtils';
+import { AssociationMemberCard } from './AssociationMemberCard';
+import { OrgChatPanel } from './OrgChatPanel';
 import { ParsedQrLicense, QrScannerModal } from './QrScannerModal';
 
-const LICENSE_QR_EXTRA: Record<
-  LanguageCode,
+const LICENSE_QR_EXTRA: LangRecord<
   { scanCamera: string; lastQr: string; loadedForm: string }
 > = {
   sr: {
@@ -81,8 +94,7 @@ const LICENSE_QR_EXTRA: Record<
   },
 };
 
-const REG_EXTRA_COPY: Record<
-  LanguageCode,
+const REG_EXTRA_COPY: LangRecord<
   {
     countryLabel: string;
     maxSizeLabel: string;
@@ -196,6 +208,18 @@ interface LicenseViewProps {
   onDeleteLicense: (id: string) => void;
   onAddExpense?: (expense: Omit<ExpenseItem, 'id'>) => Promise<void>;
   onDeleteExpense?: (id: string) => void;
+  associations?: FishingAssociation[];
+  memberships?: UserMembership[];
+  currentUserId?: string;
+  currentUserName?: string;
+  isSignedIn?: boolean;
+  isAdmin?: boolean;
+  onSignIn?: () => void;
+  onJoinAssociation?: (assocId: string, joinCode: string) => Promise<void>;
+  onRedeemAssociationInvite?: (
+    inviteCode: string
+  ) => Promise<{ assocName: string; river: string } | void>;
+  onLeaveAssociation?: (assocId: string) => Promise<void>;
 }
 
 type LicenseSubTab = 'dozvola' | 'lovostaj';
@@ -237,12 +261,90 @@ export const LicenseView: React.FC<LicenseViewProps> = ({
   defaultCountryCode = 'RS',
   onSaveLicense,
   onDeleteLicense,
+  associations = [],
+  memberships = [],
+  currentUserId,
+  currentUserName = '',
+  isSignedIn = false,
+  isAdmin = false,
+  onSignIn,
+  onJoinAssociation,
+  onRedeemAssociationInvite,
+  onLeaveAssociation,
 }) => {
   const { t, lang, locale } = useI18n();
+  const { enabledCountrySet, isMultiCountry } = useEnabledCountries();
+  const visibleRegCountryOptions = useMemo(() => {
+    const filtered = REGULATION_COUNTRY_OPTIONS.filter((opt) =>
+      enabledCountrySet.has(opt.code.toUpperCase())
+    );
+    return filtered.length > 0 ? filtered : REGULATION_COUNTRY_OPTIONS.slice(0, 1);
+  }, [enabledCountrySet]);
   const pb = getPhaseBText(lang);
+  const pg = getPhaseGText(lang);
   const qrExtra = LICENSE_QR_EXTRA[lang] || LICENSE_QR_EXTRA.en;
   const regExtra = REG_EXTRA_COPY[lang] || REG_EXTRA_COPY.en;
   const [subTab, setSubTab] = useState<LicenseSubTab>('dozvola');
+
+  // Club join & membership state (moved here from Organizacije)
+  const approvedAssociations = useMemo(
+    () => associations.filter((a) => (a.approvalStatus || 'approved') === 'approved'),
+    [associations]
+  );
+  const [joinAssocId, setJoinAssocId] = useState('');
+  const [joinCodeInput, setJoinCodeInput] = useState('');
+  const [joiningClub, setJoiningClub] = useState(false);
+  const [personalInviteCode, setPersonalInviteCode] = useState('');
+  const [redeemingInvite, setRedeemingInvite] = useState(false);
+  const [clubMsg, setClubMsg] = useState<string | null>(null);
+  const [clubErr, setClubErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!joinAssocId && approvedAssociations.length > 0) {
+      setJoinAssocId(approvedAssociations[0].id);
+    }
+  }, [approvedAssociations, joinAssocId]);
+
+  const handleJoinClubSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onJoinAssociation || !joinAssocId || joinCodeInput.trim().length < 3) return;
+    setJoiningClub(true);
+    setClubErr(null);
+    setClubMsg(null);
+    try {
+      await onJoinAssociation(joinAssocId, joinCodeInput.trim());
+      setJoinCodeInput('');
+      setClubMsg(lang === 'sr' ? 'Uspešno si se pridružio udruženju!' : 'Joined association successfully!');
+    } catch (err) {
+      setClubErr(err instanceof Error ? err.message : 'Greška pri učlanjenju.');
+    } finally {
+      setJoiningClub(false);
+    }
+  };
+
+  const handleRedeemInvite = async () => {
+    if (!onRedeemAssociationInvite || personalInviteCode.trim().length < 4) return;
+    setRedeemingInvite(true);
+    setClubErr(null);
+    setClubMsg(null);
+    try {
+      const res = await onRedeemAssociationInvite(personalInviteCode.trim().toUpperCase());
+      setPersonalInviteCode('');
+      setClubMsg(
+        res
+          ? lang === 'sr'
+            ? `Uspešno učlanjenje u ${res.assocName} (${res.river})!`
+            : `Joined ${res.assocName} (${res.river})!`
+          : lang === 'sr'
+            ? 'Uspešno si se pridružio udruženju putem pozivnog koda!'
+            : 'Successfully joined the association with your invite code!'
+      );
+    } catch (err) {
+      setClubErr(err instanceof Error ? err.message : 'Nevažeći pozivni kod.');
+    } finally {
+      setRedeemingInvite(false);
+    }
+  };
 
   const [licenseNumber, setLicenseNumber] = useState('');
   const [holderName, setHolderName] = useState('');
@@ -261,6 +363,22 @@ export const LicenseView: React.FC<LicenseViewProps> = ({
   const [selectedRegCountry, setSelectedRegCountry] = useState<string>(defaultCountryCode || 'RS');
   const [regSearch, setRegSearch] = useState('');
   const [regFilter, setRegFilter] = useState<RegFilterMode>('all');
+
+  useEffect(() => {
+    if (visibleRegCountryOptions.length === 0) return;
+    const isCurrentValid = visibleRegCountryOptions.some((o) => o.code === selectedRegCountry);
+    if (!isCurrentValid) {
+      const preferred =
+        visibleRegCountryOptions.find((o) => o.code === (defaultCountryCode || 'RS'))?.code ||
+        visibleRegCountryOptions[0].code;
+      setSelectedRegCountry(preferred);
+    }
+  }, [visibleRegCountryOptions, selectedRegCountry, defaultCountryCode]);
+
+  const regulationDisclaimer = useMemo(
+    () => getCountryRegulationDisclaimer(selectedRegCountry, lang),
+    [selectedRegCountry, lang]
+  );
 
   const today = useMemo(() => new Date(), []);
   const currentMonth1to12 = today.getMonth() + 1;
@@ -379,18 +497,34 @@ export const LicenseView: React.FC<LicenseViewProps> = ({
 
   const filteredRegulations = useMemo(() => {
     const q = regSearch.trim().toLowerCase();
-    return localizedRegulations.filter((r) => {
-      const st = getRegulationTodayStatus(r, today);
-      if (regFilter === 'closed' && st !== 'closed' && st !== 'permanent') return false;
-      if (regFilter === 'permanent' && st !== 'permanent') return false;
-      if (regFilter === 'open' && (st === 'closed' || st === 'permanent')) return false;
-      if (q) {
-        const localizedSp = translateSpecies(r.species, lang).toLowerCase();
-        if (!localizedSp.includes(q) && !r.species.toLowerCase().includes(q)) return false;
-      }
-      return true;
-    });
-  }, [localizedRegulations, regSearch, regFilter, lang, today]);
+    const statusOrder = (st: ReturnType<typeof getRegulationTodayStatus>) => {
+      if (st === 'open') return 0;
+      if (st === 'soon') return 1;
+      if (st === 'closed') return 2;
+      return 3; // permanent
+    };
+    return localizedRegulations
+      .filter((r) => {
+        const st = getRegulationTodayStatus(r, today);
+        if (regFilter === 'closed' && st !== 'closed' && st !== 'permanent') return false;
+        if (regFilter === 'permanent' && st !== 'permanent') return false;
+        if (regFilter === 'open' && (st === 'closed' || st === 'permanent')) return false;
+        if (q) {
+          const localizedSp = translateSpecies(r.species, lang).toLowerCase();
+          if (!localizedSp.includes(q) && !r.species.toLowerCase().includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const stA = statusOrder(getRegulationTodayStatus(a, today));
+        const stB = statusOrder(getRegulationTodayStatus(b, today));
+        if (stA !== stB) return stA - stB;
+        return translateSpecies(a.species, lang).localeCompare(
+          translateSpecies(b.species, lang),
+          locale
+        );
+      });
+  }, [localizedRegulations, regSearch, regFilter, lang, locale, today]);
 
   const activeClosedCount = useMemo(
     () => countryRegulations.filter((r) => isRegulationActiveNow(r, today)).length,
@@ -839,6 +973,233 @@ export const LicenseView: React.FC<LicenseViewProps> = ({
               </button>
             </form>
           </section>
+
+          {/* Club Membership, Join-by-Code & Direct Club Chat (Moved from Organizacije) */}
+          {(onJoinAssociation || memberships.length > 0) && (
+            <section className="lg:col-span-12 rounded-2xl border border-[#DDE3DA] bg-white p-5 space-y-5">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#EEF2EC] pb-3">
+                <div>
+                  <h2 className="font-display text-lg font-bold text-[#141E19] flex items-center gap-2">
+                    <Users className="h-5 w-5 text-[#134E3A]" aria-hidden="true" />
+                    {pg.licenseClubsTitle} ({memberships.length})
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[#5C6B63]">{pg.licenseClubsSubtitle}</p>
+                </div>
+              </div>
+
+              {!isSignedIn ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] p-4">
+                  <p className="text-xs text-[#47554E]">{pg.licenseClubsEmpty}</p>
+                  {onSignIn && (
+                    <button
+                      type="button"
+                      onClick={onSignIn}
+                      className="min-h-[40px] rounded-xl bg-[#134E3A] px-4 text-xs font-bold text-white hover:bg-[#0F3F2F]"
+                    >
+                      {t.nav.signIn}
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-5">
+                  {/* Joined Club Cards + Direct Club Chat */}
+                  {memberships.length === 0 ? (
+                    <p className="rounded-xl border border-dashed border-[#DDE3DA] bg-[#F7F8F5] p-4 text-xs text-[#5C6B63]">
+                      {pg.licenseClubsEmpty}
+                    </p>
+                  ) : (
+                    <div className="space-y-4">
+                      {memberships.map((mem) => {
+                        const assoc = associations.find((a) => a.id === mem.assocId);
+                        const isOfficer = Boolean(
+                          isAdmin ||
+                            mem.role === 'admin' ||
+                            (assoc &&
+                              currentUserId &&
+                              (assoc.ownerId === currentUserId ||
+                                assoc.delegateUids?.includes(currentUserId)))
+                        );
+                        const chatRole = isAdmin
+                          ? 'admin'
+                          : assoc && currentUserId && assoc.ownerId === currentUserId
+                            ? 'owner'
+                            : assoc && currentUserId && assoc.delegateUids?.includes(currentUserId)
+                              ? 'delegate'
+                              : 'member';
+                        return (
+                          <div
+                            key={mem.assocId}
+                            className="rounded-2xl border border-[#DDE3DA] bg-[#F7F8F5]/60 p-4 space-y-3"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <h3 className="font-display text-sm font-bold text-[#141E19]">
+                                  {mem.assocName} · {mem.river}
+                                </h3>
+                                {assoc && (
+                                  <p className="text-[11px] text-[#5C6B63]">
+                                    {assoc.city}
+                                    {assoc.countryCode ? ` (${assoc.countryCode})` : ''}
+                                  </p>
+                                )}
+                              </div>
+                              {onLeaveAssociation && mem.role !== 'admin' && (
+                                <button
+                                  type="button"
+                                  onClick={() => void onLeaveAssociation(mem.assocId)}
+                                  className="min-h-[36px] rounded-xl border border-[#FCA5A5] bg-white px-3 text-xs font-semibold text-[#991B1B] hover:bg-[#FEF2F2]"
+                                >
+                                  {pg.licenseClubsLeaveBtn}
+                                </button>
+                              )}
+                            </div>
+
+                            {currentUserId && (
+                              <AssociationMemberCard
+                                membership={mem}
+                                association={assoc}
+                                memberName={currentUserName}
+                                userId={currentUserId}
+                              />
+                            )}
+
+                            {currentUserId && (
+                              <OrgChatPanel
+                                orgKind="association"
+                                orgId={mem.assocId}
+                                orgName={mem.assocName}
+                                currentUserId={currentUserId}
+                                currentUserName={currentUserName}
+                                canModerate={isOfficer}
+                                authorRole={chatRole}
+                                defaultOpen={false}
+                              />
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Join by Club Code or Personal 1-Time Invite Code */}
+                  {onJoinAssociation && (
+                    <form
+                      onSubmit={handleJoinClubSubmit}
+                      className="space-y-3 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] p-4"
+                    >
+                      <div className="flex items-center gap-2">
+                        <UserPlus className="h-4 w-4 text-[#134E3A]" aria-hidden="true" />
+                        <h3 className="text-sm font-bold text-[#141E19]">
+                          {lang === 'sr'
+                            ? 'Pridruži se ribolovačkom udruženju'
+                            : 'Join a Fishing Association'}
+                        </h3>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                        <div>
+                          <label htmlFor="lic-join-assoc" className="block text-xs font-semibold text-[#47554E]">
+                            {lang === 'sr' ? 'Izaberi udruženje' : 'Select association'}
+                          </label>
+                          <select
+                            id="lic-join-assoc"
+                            value={joinAssocId}
+                            onChange={(e) => setJoinAssocId(e.target.value)}
+                            className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-sm text-[#141E19]"
+                          >
+                            {approvedAssociations.length === 0 ? (
+                              <option value="">
+                                {lang === 'sr' ? 'Nema odobrenih udruženja' : 'No approved associations'}
+                              </option>
+                            ) : (
+                              approvedAssociations.map((a) => (
+                                <option key={a.id} value={a.id}>
+                                  {a.name} — {a.river} ({a.city})
+                                </option>
+                              ))
+                            )}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label htmlFor="lic-join-code" className="block text-xs font-semibold text-[#47554E]">
+                            {lang === 'sr' ? 'Pristupni kod udruženja' : 'Club join code'}
+                          </label>
+                          <input
+                            id="lic-join-code"
+                            type="text"
+                            required
+                            value={joinCodeInput}
+                            onChange={(e) => setJoinCodeInput(e.target.value)}
+                            placeholder="npr. TAMIS2026"
+                            className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-base sm:text-sm text-[#141E19]"
+                          />
+                        </div>
+
+                        <div className="flex items-end">
+                          <button
+                            type="submit"
+                            disabled={joiningClub || approvedAssociations.length === 0}
+                            className="min-h-[42px] w-full rounded-xl bg-[#134E3A] px-4 text-xs font-bold text-white hover:bg-[#0F3F2F] disabled:opacity-50"
+                          >
+                            {joiningClub
+                              ? '...'
+                              : lang === 'sr'
+                                ? 'Pridruži se'
+                                : 'Join Club'}
+                          </button>
+                        </div>
+                      </div>
+
+                      {onRedeemAssociationInvite && (
+                        <div className="space-y-2 border-t border-[#DDE3DA] pt-3">
+                          <div className="flex items-center gap-1.5 text-xs font-bold text-[#134E3A]">
+                            <KeyRound className="h-4 w-4" aria-hidden="true" />
+                            {lang === 'sr'
+                              ? 'Imaš lični jednokratni pozivni kod od predsednika?'
+                              : 'Have a personal one-time invite code from your president?'}
+                          </div>
+                          <div className="flex max-w-md gap-2">
+                            <input
+                              type="text"
+                              maxLength={32}
+                              value={personalInviteCode}
+                              onChange={(e) => setPersonalInviteCode(e.target.value.toUpperCase())}
+                              placeholder="npr. UDR-7492"
+                              className="min-h-[42px] flex-1 rounded-xl border border-[#DDE3DA] bg-white px-3 font-mono text-base sm:text-sm uppercase text-[#141E19]"
+                            />
+                            <button
+                              type="button"
+                              disabled={redeemingInvite || personalInviteCode.trim().length < 4}
+                              onClick={() => void handleRedeemInvite()}
+                              className="min-h-[42px] shrink-0 rounded-xl bg-[#B45309] px-3.5 text-xs font-bold text-white hover:bg-[#92400E] disabled:opacity-50"
+                            >
+                              {redeemingInvite
+                                ? '...'
+                                : lang === 'sr'
+                                  ? 'Iskoristi kod'
+                                  : 'Redeem'}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {clubMsg && (
+                        <p className="rounded-xl bg-[#DCFCE7] px-3 py-2 text-xs font-semibold text-[#166534]">
+                          {clubMsg}
+                        </p>
+                      )}
+                      {clubErr && (
+                        <p className="rounded-xl bg-[#FEE2E2] px-3 py-2 text-xs font-semibold text-[#991B1B]">
+                          {clubErr}
+                        </p>
+                      )}
+                    </form>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
         </div>
       )}
 
@@ -861,6 +1222,7 @@ export const LicenseView: React.FC<LicenseViewProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                {isMultiCountry && visibleRegCountryOptions.length > 1 && (
                 <div className="inline-flex items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-2.5">
                   <Globe2 className="h-3.5 w-3.5 text-[#134E3A]" aria-hidden="true" />
                   <select
@@ -869,13 +1231,14 @@ export const LicenseView: React.FC<LicenseViewProps> = ({
                     onChange={(e) => setSelectedRegCountry(e.target.value)}
                     className="min-h-[38px] bg-transparent text-xs font-semibold text-[#141E19] focus:outline-none"
                   >
-                    {REGULATION_COUNTRY_OPTIONS.map((opt) => (
+                    {visibleRegCountryOptions.map((opt) => (
                       <option key={opt.code} value={opt.code}>
                         {opt.label}
                       </option>
                     ))}
                   </select>
                 </div>
+                )}
 
                 <div className="relative flex-1 sm:w-52">
                   <Search
@@ -943,6 +1306,22 @@ export const LicenseView: React.FC<LicenseViewProps> = ({
                 </span>
               </div>
             </div>
+
+            <div
+              className={`flex items-start gap-2 rounded-xl border px-3 py-2 text-[11px] leading-relaxed ${
+                regulationDisclaimer.isRegional
+                  ? 'border-[#F59E0B]/40 bg-[#FFFBEB] text-[#92400E]'
+                  : 'border-[#DDE3DA] bg-[#F7F8F5] text-[#47554E]'
+              }`}
+            >
+              <AlertTriangle
+                className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
+                  regulationDisclaimer.isRegional ? 'text-[#D97706]' : 'text-[#134E3A]'
+                }`}
+                aria-hidden="true"
+              />
+              <span>{regulationDisclaimer.text}</span>
+            </div>
           </div>
 
           {/* 12-Month Classic Matrix Table */}
@@ -979,8 +1358,24 @@ export const LicenseView: React.FC<LicenseViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#EEF2EC]">
-                {filteredRegulations.map((reg) => {
+                {filteredRegulations.map((reg, rowIdx) => {
                   const status = getRegulationTodayStatus(reg, today);
+                  const groupKey =
+                    status === 'permanent'
+                      ? 'permanent'
+                      : status === 'closed'
+                        ? 'closed'
+                        : 'allowed';
+                  const prevReg = rowIdx > 0 ? filteredRegulations[rowIdx - 1] : null;
+                  const prevStatus = prevReg ? getRegulationTodayStatus(prevReg, today) : null;
+                  const prevGroupKey = !prevStatus
+                    ? null
+                    : prevStatus === 'permanent'
+                      ? 'permanent'
+                      : prevStatus === 'closed'
+                        ? 'closed'
+                        : 'allowed';
+                  const showGroupHeader = regFilter === 'all' && groupKey !== prevGroupKey;
                   const isClosedRow = status === 'closed' || status === 'permanent';
                   const rowBorderClass =
                     status === 'permanent'
@@ -998,7 +1393,30 @@ export const LicenseView: React.FC<LicenseViewProps> = ({
                     : regExtra.noMaxSize;
 
                   return (
-                    <tr key={reg.species} className={rowBorderClass}>
+                    <React.Fragment key={reg.species}>
+                      {showGroupHeader && (
+                        <tr
+                          className={
+                            groupKey === 'allowed'
+                              ? 'bg-[#DCFCE7]/70 text-[#166534]'
+                              : groupKey === 'closed'
+                                ? 'bg-[#FEE2E2]/80 text-[#991B1B]'
+                                : 'bg-[#7F1D1D]/15 text-[#7F1D1D]'
+                          }
+                        >
+                          <td
+                            colSpan={16}
+                            className="px-3.5 py-2 text-[11px] font-extrabold uppercase tracking-wide"
+                          >
+                            {groupKey === 'allowed'
+                              ? `${pb.filterAllowedToday} (${regCounts.open})`
+                              : groupKey === 'closed'
+                                ? `${pb.statusClosedNow} (${regCounts.closed})`
+                                : `${pb.statusPermanentBan} (${regCounts.permanent})`}
+                          </td>
+                        </tr>
+                      )}
+                      <tr className={rowBorderClass}>
                       <td className="sticky left-0 z-10 bg-inherit px-3.5 py-2.5">
                         <div className="font-bold text-[#141E19]">
                           {translateSpecies(reg.species, lang)}
@@ -1074,7 +1492,8 @@ export const LicenseView: React.FC<LicenseViewProps> = ({
                           </td>
                         );
                       })}
-                    </tr>
+                      </tr>
+                    </React.Fragment>
                   );
                 })}
               </tbody>

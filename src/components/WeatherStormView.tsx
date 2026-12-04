@@ -293,9 +293,21 @@ export const WeatherStormView: React.FC<WeatherStormViewProps> = ({
       {weather && (
         <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <article className="rounded-2xl border border-[#DDE3DA] bg-white p-4">
-            <div className="flex items-center justify-between text-xs text-[#5C6B63]">
-              <span>{t.conditions.barometricPressure}</span>
-              <Compass className="h-4 w-4 text-[#134E3A]" aria-hidden="true" />
+            <div className="flex items-center justify-between gap-2 text-xs text-[#5C6B63]">
+              <span className="inline-flex items-center gap-1 font-medium">
+                <Compass className="h-3.5 w-3.5 text-[#134E3A]" aria-hidden="true" />
+                {t.conditions.barometricPressure}
+              </span>
+              <button
+                type="button"
+                onClick={onRefreshWeather}
+                disabled={weatherLoading}
+                title={lang === 'sr' ? 'Osveži barometar i vreme' : 'Refresh barometer & weather'}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#DDE3DA] bg-[#F7F8F5] px-2 py-0.5 text-[10px] font-semibold text-[#134E3A] hover:bg-[#EEF2EC] disabled:opacity-60"
+              >
+                <RefreshCw className={`h-3 w-3 ${weatherLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
+                {lang === 'sr' ? 'Osveži' : 'Refresh'}
+              </button>
             </div>
             <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#141E19]">
               {Math.round(weather.pressureHpa)} hPa
@@ -391,7 +403,26 @@ export const WeatherStormView: React.FC<WeatherStormViewProps> = ({
       {/* 48-Hour Hourly Forecast Strip */}
       {hourlyList.length > 0 && (
         <section className="rounded-2xl border border-[#DDE3DA] bg-white p-4 sm:p-5 space-y-3">
-          <h2 className="font-display text-lg font-bold text-[#141E19]">{pb.hourly48Title}</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-lg font-bold text-[#141E19]">{pb.hourly48Title}</h2>
+            <button
+              type="button"
+              onClick={onRefreshWeather}
+              disabled={weatherLoading}
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-xs font-semibold text-[#134E3A] hover:bg-[#EEF2EC] disabled:opacity-60"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${weatherLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
+              <span>{lang === 'sr' ? 'Osveži vreme' : 'Refresh weather'}</span>
+              {weather?.fetchedAt && (
+                <span className="font-mono text-[10px] text-[#5C6B63]">
+                  {new Date(weather.fetchedAt).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </span>
+              )}
+            </button>
+          </div>
           <div className="flex gap-2.5 overflow-x-auto pb-2">
             {hourlyList.slice(0, 48).map((slot, idx) => {
               const isStorm = slot.weatherCode >= 95;

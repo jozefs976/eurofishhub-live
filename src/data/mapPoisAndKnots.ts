@@ -165,7 +165,9 @@ export const KNOT_GUIDES: KnotGuide[] = [
 
 const LOCALIZED_KNOTS: Record<
   string,
-  Record<Exclude<LanguageCode, 'sr'>, { name: string; useCase: string; strengthNote: string; steps: string[] }>
+  Partial<Record<Exclude<LanguageCode, 'sr'>, { name: string; useCase: string; strengthNote: string; steps: string[] }>> & {
+    en: { name: string; useCase: string; strengthNote: string; steps: string[] };
+  }
 > = {
   palomar: {
     en: {
@@ -621,7 +623,8 @@ const LOCALIZED_KNOTS: Record<
 
 export function getLocalizedKnotGuide(knot: KnotGuide, lang: LanguageCode = 'sr'): KnotGuide {
   if (lang === 'sr') return knot;
-  const loc = LOCALIZED_KNOTS[knot.id]?.[lang];
+  const entry = LOCALIZED_KNOTS[knot.id];
+  const loc = entry?.[lang] || entry?.en;
   if (!loc) return knot;
   return { ...knot, ...loc };
 }
@@ -708,6 +711,36 @@ const LOCALIZED_CHECKLISTS: Record<LanguageCode, string[]> = {
     'Lampada frontale e telefono carico / powerbank',
     'Bilancia, metro e pinza slamatore',
     'Acqua potabile, cappellino e repellente insetti',
+  ],
+  pl: [
+    'Karta wędkarska i zezwolenie',
+    'Wędki, kołowrotki i zapasowe szpule',
+    'Podbierak i mata karpiowa / siatka',
+    'Pudełko z hakami, ciężarkami i przyponami',
+    'Przynęty i zanęty (kukurydza, kulki, białe robaki)',
+    'Czołówka i naładowany telefon / powerbank',
+    'Waga, miarka i wypychacz / szczypce',
+    'Woda pitna, czapka i środek na komary',
+  ],
+  nl: [
+    'VISpas en identiteitsbewijs',
+    'Hengels, molens en reservespoelen',
+    'Schepnet en onthaakmat / leefnet',
+    'Tacklebox (haken, lood, onderlijnen)',
+    'Aas en lokvoer (mais, boilies, maden)',
+    'Hoofdlamp en opgeladen telefoon / powerbank',
+    'Weegschaal, meetlint en onthaaktang',
+    'Drinkwater, pet en muggenspray',
+  ],
+  ro: [
+    'Permis de pescuit și act de identitate',
+    'Lansete, mulinete și tamburi de rezervă',
+    'Minciog și saltea de primire / juvelnic',
+    'Cutie cu cârlige, plumbi și monturi',
+    'Momeli și nadă (porumb, boilies, viermuși)',
+    'Lanternă frontală și telefon încărcat / powerbank',
+    'Cântar, ruletă și pensă degorjor',
+    'Apă potabilă, șapcă și spray anti-țânțari',
   ],
   other: [
     'Fishing license & ID card',

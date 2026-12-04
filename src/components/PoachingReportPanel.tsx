@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 import { getPhaseBText } from '../i18n/phaseBTranslations';
-import { LanguageCode, PoachingIncidentType, PoachingReport } from '../types/fishing';
+import { LangRecord, PoachingIncidentType, PoachingReport } from '../types/fishing';
 import { compressImageFile } from '../utils/imageUtils';
 
 interface PoachingReportPanelProps {
@@ -39,6 +39,8 @@ interface PoachingReportPanelProps {
   defaultExpanded?: boolean;
   prefillCoords?: { lat: number; lng: number };
   onGoToMapPoaching?: () => void;
+  hasPremiumAccess?: boolean;
+  onRequirePremium?: (reason: string) => void;
 }
 
 interface PoachingCopy {
@@ -71,7 +73,7 @@ interface PoachingCopy {
   types: Record<PoachingIncidentType, string>;
 }
 
-const COPY: Record<LanguageCode, PoachingCopy> = {
+const COPY: LangRecord<PoachingCopy> = {
   sr: {
     toggleBtn: 'Prijavi krivolov / zagađenje',
     title: 'Hitna prijava krivolova ili zagađenja vode',
@@ -394,6 +396,8 @@ export const PoachingReportPanel: React.FC<PoachingReportPanelProps> = ({
   defaultExpanded = false,
   prefillCoords,
   onGoToMapPoaching,
+  hasPremiumAccess = true,
+  onRequirePremium,
 }) => {
   const { lang } = useI18n();
   const cp = COPY[lang] || COPY.en;
@@ -490,7 +494,19 @@ export const PoachingReportPanel: React.FC<PoachingReportPanelProps> = ({
         {allowSubmit ? (
           <button
             type="button"
-            onClick={() => setExpanded((v) => !v)}
+            onClick={() => {
+              if (!hasPremiumAccess && !canReviewReports) {
+                if (onRequirePremium) {
+                  onRequirePremium(
+                    lang === 'sr'
+                      ? 'Slanje direktnih prijava krivolova ribočuvarskoj službi dostupno je uz godišnji Premium nalog.'
+                      : 'Sending direct poaching reports to fish wardens requires an annual Premium membership.'
+                  );
+                }
+                return;
+              }
+              setExpanded((v) => !v);
+            }}
             className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#DC2626] px-4 text-xs font-bold text-white hover:bg-[#B91C1C] whitespace-nowrap shrink-0"
           >
             <AlertTriangle className="h-4 w-4" aria-hidden="true" />

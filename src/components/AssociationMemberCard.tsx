@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { BadgeCheck, QrCode, X } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
-import { FishingAssociation, LanguageCode, UserMembership } from '../types/fishing';
+import { FishingAssociation, LangRecord, UserMembership } from '../types/fishing';
 
 interface AssociationMemberCardProps {
   membership: UserMembership;
@@ -23,7 +23,7 @@ interface CardCopy {
   scanHint: string;
 }
 
-const COPY: Record<LanguageCode, CardCopy> = {
+const COPY: LangRecord<CardCopy> = {
   sr: {
     cardTitle: 'Digitalna članska karta udruženja',
     memberLabel: 'Član',
@@ -142,7 +142,7 @@ export const AssociationMemberCard: React.FC<AssociationMemberCardProps> = ({
 
   useEffect(() => {
     const payload = [
-      'EVROFISHHUB-MEMBER',
+      'EUROFISHHUB-MEMBER',
       `CLUB:${membership.assocName}`,
       `RIVER:${membership.river}`,
       `MEMBER:${memberName}`,
