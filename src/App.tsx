@@ -365,6 +365,31 @@ const LOCAL_STATION_ID_KEY = 'bistro_station_id_v1';
 const LOCAL_CUSTOM_STATIONS_KEY = 'bistro_custom_stations_v1';
 const LOCAL_NIGHT_RED_KEY = 'bistro_night_red_v1';
 const LOCAL_PRIVATE_CAMERAS_KEY = 'bistro_private_cameras_v1';
+const LOCAL_TRIAL_CLAIMED_KEY = 'efh_trial_claimed_v1';
+
+async function sha256Hex(raw: string): Promise<string> {
+  const normalized = raw.trim().toLowerCase();
+  if (typeof crypto !== 'undefined' && crypto.subtle && typeof TextEncoder !== 'undefined') {
+    try {
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(normalized));
+      return Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    } catch {
+      // fall through to deterministic fallback
+    }
+  }
+  let h1 = 0xdeadbeef ^ normalized.length;
+  let h2 = 0x41c6ce57 ^ normalized.length;
+  for (let i = 0; i < normalized.length; i += 1) {
+    const ch = normalized.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return `fb_${(h2 >>> 0).toString(16).padStart(8, '0')}${(h1 >>> 0).toString(16).padStart(8, '0')}`;
+}
 
 function sanitizeCompetitionSponsors(
   block?: CompetitionSponsorsBlock
@@ -5718,6 +5743,7 @@ export default function App() {
           // ignore quota
         }
         const ts = data.updatedAt as Timestamp | undefined;
+        const premStartTs = data.premiumModeStartedAt as Timestamp | undefined;
         const tierMode: AppTierMode = data.appTierMode === 'premium' ? 'premium' : 'demo';
         const allowedKeys: PremiumModuleKey[] = [
           'private_cameras',
@@ -5745,6 +5771,7 @@ export default function App() {
               ? data.maintenanceBanner.trim()
               : undefined,
           appTierMode: tierMode,
+          premiumModeStartedAtMs: premStartTs?.toMillis ? premStartTs.toMillis() : null,
           premiumLockedModules: parsedLocked,
           serbiaBankRecipient:
             typeof data.serbiaBankRecipient === 'string' && data.serbiaBankRecipient.trim()
@@ -7572,8 +7599,38 @@ export default function App() {
     const approvalStatus: UserApprovalStatus =
       accountRole === 'angler' ? 'active' : 'pending_approval';
     const regCountry = roleMeta?.countryCode || activeAdCountryCode || 'RS';
-    const trialUntilTs = Timestamp.fromMillis(Date.now() + 30 * 24 * 60 * 60 * 1000);
     const normalizedEmail = (targetUser.email || '').trim().toLowerCase().slice(0, 128);
+    const isPrimaryAdminAccount = normalizedEmail === SUPER_ADMIN_EMAIL.toLowerCase();
+
+    // 2-Layer Anti-Abuse Check (GDPR-safe SHA-256 email hash in Firestore + Device marker)
+    let alreadyUsedPromo = false;
+    let emailHash = '';
+    if (!isPrimaryAdminAccount && normalizedEmail) {
+      emailHash = await sha256Hex(normalizedEmail);
+      try {
+        if (localStorage.getItem(LOCAL_TRIAL_CLAIMED_KEY) === '1') {
+          alreadyUsedPromo = true;
+        }
+      } catch {
+        // ignore storage errors
+      }
+      if (!alreadyUsedPromo && emailHash) {
+        try {
+          const claimSnap = await getDoc(doc(db, 'trial_claims', emailHash));
+          if (claimSnap.exists()) {
+            alreadyUsedPromo = true;
+          }
+        } catch {
+          // non-blocking fallback
+        }
+      }
+    }
+
+    // If user already claimed the 30-day promo before (and deleted account), set expired marker (1ms).
+    // Otherwise grant 30 days (which only counts down once appTierMode === 'premium').
+    const trialUntilTs = alreadyUsedPromo
+      ? Timestamp.fromMillis(1)
+      : Timestamp.fromMillis(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
     const userPayload: Record<string, unknown> = {
       ownerId: targetUser.uid,
@@ -7596,6 +7653,16 @@ export default function App() {
       userPayload.pendingOrgName = roleMeta.organizationName.trim().slice(0, 120);
     }
     await setDoc(doc(db, 'users', targetUser.uid), userPayload, { merge: true });
+
+    // Only stamp trial_claims & device marker when site is ALREADY in Premium mode (so Demo users keep their full 30 days for Premium launch)
+    if (!isPrimaryAdminAccount && !alreadyUsedPromo && appSettings.appTierMode === 'premium' && emailHash) {
+      try {
+        localStorage.setItem(LOCAL_TRIAL_CLAIMED_KEY, '1');
+      } catch {
+        // ignore
+      }
+      setDoc(doc(db, 'trial_claims', emailHash), { claimedAt: serverTimestamp() }).catch(() => {});
+    }
 
     // Increment public registered members counter (non-blocking)
     setDoc(
@@ -7680,7 +7747,7 @@ export default function App() {
     }
   };
 
-  const handleGoogleLogin = async (): Promise<'signed_in' | 'needs_profile'> => {
+  const handleGoogleLogin = async (): Promise<'signed_in' | 'not_registered' | 'needs_profile'> => {
     setAuthNotice(null);
     authRegistrationInFlightRef.current = true;
     try {
@@ -7700,19 +7767,13 @@ export default function App() {
         return 'signed_in';
       }
 
-      // Brand-new Google user: DO NOT auto-enter site — require Role Selection step first!
-      if (appSettings.killSwitchRegistrations) {
-        await signOut(auth);
-        throw new Error('Registracija novih naloga je privremeno pauzirana radi održavanja sistema.');
-      }
+      // Strict Login-Only Google button: new or deleted Google accounts CANNOT enter directly.
+      // Remove the auto-created empty Firebase Auth user and sign out cleanly, routing to Step 1 (Create Account).
+      setPendingProfileSetup(null);
       migratedForUidRef.current = null;
-      setPendingProfileSetup({
-        uid: cred.user.uid,
-        email: emailLower,
-        displayName: (cred.user.displayName || '').trim(),
-        provider: 'google',
-      });
-      return 'needs_profile';
+      await deleteUser(cred.user).catch(() => signOut(auth));
+      await signOut(auth).catch(() => {});
+      return 'not_registered';
     } finally {
       authRegistrationInFlightRef.current = false;
     }
@@ -13788,6 +13849,14 @@ export default function App() {
       killSwitchRegistrations: nextKillReg,
       maintenanceBanner: nextBanner,
       appTierMode: nextTierMode,
+      ...(nextTierMode === 'premium'
+        ? {
+            premiumModeStartedAt:
+              appSettings.appTierMode === 'premium' && appSettings.premiumModeStartedAtMs
+                ? Timestamp.fromMillis(appSettings.premiumModeStartedAtMs)
+                : serverTimestamp(),
+          }
+        : {}),
       premiumLockedModules: nextLockedModules,
       serbiaBankRecipient:
         patch.serbiaBankRecipient !== undefined
@@ -14087,6 +14156,21 @@ export default function App() {
           await batch.commit();
         }
       }
+      // Stamp anonymous GDPR-safe promo claim before account deletion when site is in Premium mode
+      if (appSettings.appTierMode === 'premium' && !isAdmin && user.email) {
+        try {
+          localStorage.setItem(LOCAL_TRIAL_CLAIMED_KEY, '1');
+        } catch {
+          // ignore
+        }
+        try {
+          const claimHash = await sha256Hex(user.email);
+          await setDoc(doc(db, 'trial_claims', claimHash), { claimedAt: serverTimestamp() });
+        } catch {
+          // ignore if already stamped
+        }
+      }
+
       await deleteDoc(doc(db, 'users', uid)).catch(() => undefined);
 
       // Clear local diary keys for this device
@@ -16647,9 +16731,7 @@ export default function App() {
   const handleDeleteOnWaterMessage = async (msgId: string) => {
     if (!msgId) return;
     if (isPresentationMode) {
-      setDemoOnWaterMessages((prev) =>
-        prev.filter((m) => m.id !== msgId || (m.senderId !== effectiveUid && !isAdmin))
-      );
+      setDemoOnWaterMessages((prev) => prev.filter((m) => m.id !== msgId));
       return;
     }
     if (!user) return;
@@ -16666,9 +16748,7 @@ export default function App() {
     if (uniqueIds.length === 0) return;
     if (isPresentationMode) {
       const idSet = new Set(uniqueIds);
-      setDemoOnWaterMessages((prev) =>
-        prev.filter((m) => !idSet.has(m.id) || (m.senderId !== effectiveUid && !isAdmin))
-      );
+      setDemoOnWaterMessages((prev) => prev.filter((m) => !idSet.has(m.id)));
       return;
     }
     if (!user) return;
@@ -19788,12 +19868,29 @@ export default function App() {
     adminYoutuberReports,
   ]);
 
-  // Unified 30-Day Free Trial + Annual Premium Access Calculation
+  // Unified 30-Day Promo + Annual Premium Access Calculation:
+  // Promo period ONLY begins counting down once Admin switches site from Demo -> Premium!
+  const isPremiumModeActive = appSettings.appTierMode === 'premium';
+
+  const effectiveTrialEndMs = useMemo(() => {
+    if (!isPremiumModeActive) return null;
+    // Anti-abuse marker: trialEndsAtMs <= 1000 means promo was already consumed on a prior account
+    if (typeof myUserProfile?.trialEndsAtMs === 'number' && myUserProfile.trialEndsAtMs <= 1000) {
+      return 0;
+    }
+    const baselineFromSwitch = appSettings.premiumModeStartedAtMs
+      ? appSettings.premiumModeStartedAtMs + 30 * 24 * 60 * 60 * 1000
+      : 0;
+    const ownEnd = myUserProfile?.trialEndsAtMs || 0;
+    const resolved = Math.max(ownEnd, baselineFromSwitch);
+    return resolved > 0 ? resolved : null;
+  }, [isPremiumModeActive, myUserProfile?.trialEndsAtMs, appSettings.premiumModeStartedAtMs]);
+
   const trialDaysLeft = useMemo(() => {
-    if (!myUserProfile?.trialEndsAtMs) return 0;
-    const diff = myUserProfile.trialEndsAtMs - Date.now();
+    if (!isPremiumModeActive || !effectiveTrialEndMs) return 0;
+    const diff = effectiveTrialEndMs - Date.now();
     return diff > 0 ? Math.ceil(diff / (24 * 60 * 60 * 1000)) : 0;
-  }, [myUserProfile?.trialEndsAtMs]);
+  }, [isPremiumModeActive, effectiveTrialEndMs]);
 
   const hasPremiumAccess = useMemo(() => {
     if (isPresentationMode) return true;
@@ -19801,10 +19898,12 @@ export default function App() {
     if (isAdmin || canModeratePanel) return true;
     if (myUserProfile?.premiumPermanent) return true;
     if (userPremiumUntilMs !== null && userPremiumUntilMs > Date.now()) return true;
-    if (myUserProfile?.trialEndsAtMs) {
-      return myUserProfile.trialEndsAtMs > Date.now();
+    // In free Demo mode, all members enjoy full access without consuming their 30-day promo
+    if (!isPremiumModeActive) return true;
+    if (effectiveTrialEndMs !== null) {
+      return effectiveTrialEndMs > Date.now();
     }
-    // Graceful fallback while profile loads or for legacy accounts without trialEndsAt
+    // Graceful fallback while profile loads
     return true;
   }, [
     isPresentationMode,
@@ -19812,9 +19911,46 @@ export default function App() {
     isAdmin,
     canModeratePanel,
     myUserProfile?.premiumPermanent,
-    myUserProfile?.trialEndsAtMs,
     userPremiumUntilMs,
+    isPremiumModeActive,
+    effectiveTrialEndMs,
   ]);
+
+  // Once site enters Premium mode, stamp anonymous SHA-256 email hash + device flag for active promo users
+  const stampedTrialClaimRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (
+      !isPremiumModeActive ||
+      isPresentationMode ||
+      !user ||
+      !user.email ||
+      isAdmin ||
+      trialDaysLeft <= 0 ||
+      myUserProfile?.premiumPermanent
+    ) {
+      return;
+    }
+    if (stampedTrialClaimRef.current === user.uid) return;
+    stampedTrialClaimRef.current = user.uid;
+    try {
+      localStorage.setItem(LOCAL_TRIAL_CLAIMED_KEY, '1');
+    } catch {
+      // ignore
+    }
+    void (async () => {
+      try {
+        const hash = await sha256Hex(user.email || '');
+        if (!hash) return;
+        const claimRef = doc(db, 'trial_claims', hash);
+        const snap = await getDoc(claimRef);
+        if (!snap.exists()) {
+          await setDoc(claimRef, { claimedAt: serverTimestamp() });
+        }
+      } catch {
+        // non-blocking
+      }
+    })();
+  }, [isPremiumModeActive, isPresentationMode, user, isAdmin, trialDaysLeft, myUserProfile?.premiumPermanent]);
 
   const combinedClassifiedMessagesByAd = useMemo(
     () => ({
@@ -20779,9 +20915,11 @@ export default function App() {
                       ? 'Trajni VIP Premium aktivan'
                       : userPremiumUntilMs && userPremiumUntilMs > Date.now()
                         ? `Premium aktivan do ${new Date(userPremiumUntilMs).toLocaleDateString('sr-RS')}`
-                        : trialDaysLeft > 0
-                          ? `Premium pristup: još ${trialDaysLeft} dana — klikni za godišnji Premium`
-                          : 'Aktiviraj godišnji Premium'
+                        : !isPremiumModeActive
+                          ? 'Premium pristup aktivan (30 dana promo perioda počinje po prelasku na Premium režim)'
+                          : trialDaysLeft > 0
+                            ? `Premium pristup: još ${trialDaysLeft} dana — klikni za godišnji Premium`
+                            : 'Aktiviraj godišnji Premium'
                   }
                   className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                     myUserProfile?.premiumPermanent || (userPremiumUntilMs && userPremiumUntilMs > Date.now())
@@ -20798,7 +20936,9 @@ export default function App() {
                     aria-hidden="true"
                   />
                   <span className="hidden md:inline">
-                    {myUserProfile?.premiumPermanent || (userPremiumUntilMs && userPremiumUntilMs > Date.now())
+                    {myUserProfile?.premiumPermanent ||
+                    (userPremiumUntilMs && userPremiumUntilMs > Date.now()) ||
+                    !isPremiumModeActive
                       ? 'Premium'
                       : !hasPremiumAccess
                         ? 'Premium'

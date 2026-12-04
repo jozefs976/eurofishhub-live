@@ -27,6 +27,7 @@ interface OnWaterPresenceBarProps {
   currentUserId?: string;
   currentUserName?: string;
   primaryAssocName?: string;
+  isAdmin?: boolean;
   isSignedIn: boolean;
   onSignIn: () => void;
   onlineEntries: WaterPresenceEntry[];
@@ -99,6 +100,7 @@ export const OnWaterPresenceBar: React.FC<OnWaterPresenceBarProps> = ({
   stationLng,
   currentUserId,
   primaryAssocName,
+  isAdmin = false,
   isSignedIn,
   onSignIn,
   onlineEntries,
@@ -139,8 +141,15 @@ export const OnWaterPresenceBar: React.FC<OnWaterPresenceBarProps> = ({
   const [chatDraft, setChatDraft] = useState('');
   const [sendingChat, setSendingChat] = useState(false);
   const [deletingMsgId, setDeletingMsgId] = useState<string | null>(null);
-  const [confirmClearMine, setConfirmClearMine] = useState(false);
-  const [clearingMine, setClearingMine] = useState(false);
+  const [confirmClearChat, setConfirmClearChat] = useState(false);
+  const [clearingChat, setClearingChat] = useState(false);
+  const [publicClearedBeforeIso, setPublicClearedBeforeIso] = useState<string>(() => {
+    try {
+      return localStorage.getItem('efh_public_water_cleared_iso_v1') || '';
+    } catch {
+      return '';
+    }
+  });
   const [chatErr, setChatErr] = useState<string | null>(null);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
 
@@ -210,11 +219,12 @@ export const OnWaterPresenceBar: React.FC<OnWaterPresenceBarProps> = ({
     return onWaterMessages
       .filter(
         (m) =>
-          m.recipientId === PUBLIC_WATER_ROOM_ID ||
-          m.participants.includes(PUBLIC_WATER_ROOM_ID)
+          (m.recipientId === PUBLIC_WATER_ROOM_ID ||
+            m.participants.includes(PUBLIC_WATER_ROOM_ID)) &&
+          (!publicClearedBeforeIso || m.createdAtIso > publicClearedBeforeIso)
       )
       .sort((a, b) => a.createdAtIso.localeCompare(b.createdAtIso));
-  }, [onWaterMessages]);
+  }, [onWaterMessages, publicClearedBeforeIso]);
 
   // Private 1-on-1 messages for currently selected angler
   const activePrivateMessages = useMemo(() => {
@@ -287,16 +297,25 @@ export const OnWaterPresenceBar: React.FC<OnWaterPresenceBarProps> = ({
     return Object.values(messageCountByPeer).reduce((acc, n) => acc + n, 0);
   }, [messageCountByPeer]);
 
-  // Own message IDs in the active room/thread (for "Obriši moje poruke")
-  const myActiveMessageIds = useMemo(() => {
+  // Deletable message IDs in the active room/thread:
+  // - Private 1-on-1 chat: ALL messages in the thread (both participants can wipe the entire chat)
+  // - Public chat + Admin: ALL public messages permanently deleted from Firestore
+  // - Public chat + regular angler: permanently deletes own messages + clears entire screen locally
+  const deletableDbMessageIds = useMemo(() => {
     if (!currentUserId) return [];
+    if (chatMode === 'private') {
+      return activeConversationMessages.map((m) => m.id);
+    }
+    if (isAdmin) {
+      return activeConversationMessages.map((m) => m.id);
+    }
     return activeConversationMessages
       .filter((m) => m.senderId === currentUserId)
       .map((m) => m.id);
-  }, [activeConversationMessages, currentUserId]);
+  }, [activeConversationMessages, currentUserId, chatMode, isAdmin]);
 
   useEffect(() => {
-    setConfirmClearMine(false);
+    setConfirmClearChat(false);
   }, [chatMode, chatPartner?.uid]);
 
   useEffect(() => {
@@ -323,7 +342,7 @@ export const OnWaterPresenceBar: React.FC<OnWaterPresenceBarProps> = ({
       return;
     }
     setChatErr(null);
-    setConfirmClearMine(false);
+    setConfirmClearChat(false);
     setChatMode((prev) => (prev === 'public' ? 'closed' : 'public'));
   };
 
@@ -338,7 +357,7 @@ export const OnWaterPresenceBar: React.FC<OnWaterPresenceBarProps> = ({
       return;
     }
     setChatErr(null);
-    setConfirmClearMine(false);
+    setConfirmClearChat(false);
     if (chatMode === 'private' && chatPartner?.uid === peer.uid) {
       setChatMode('closed');
       setChatPartner(null);
@@ -480,23 +499,34 @@ export const OnWaterPresenceBar: React.FC<OnWaterPresenceBarProps> = ({
     }
   };
 
-  const handleClearMyMessages = async () => {
-    if (!onClearMyOnWaterMessages || myActiveMessageIds.length === 0) return;
-    setClearingMine(true);
+  const handleClearEntireChat = async () => {
+    if (activeConversationMessages.length === 0) return;
+    setClearingChat(true);
     setChatErr(null);
     try {
-      await onClearMyOnWaterMessages(myActiveMessageIds);
-      setConfirmClearMine(false);
+      if (onClearMyOnWaterMessages && deletableDbMessageIds.length > 0) {
+        await onClearMyOnWaterMessages(deletableDbMessageIds);
+      }
+      if (chatMode === 'public' && !isAdmin) {
+        const nowIso = new Date().toISOString();
+        setPublicClearedBeforeIso(nowIso);
+        try {
+          localStorage.setItem('efh_public_water_cleared_iso_v1', nowIso);
+        } catch {
+          // ignore
+        }
+      }
+      setConfirmClearChat(false);
     } catch (err) {
       setChatErr(
         err instanceof Error
           ? err.message
           : isSr
-            ? 'Brisanje poruka nije uspelo.'
-            : 'Failed to delete messages.'
+            ? 'Brisanje četa nije uspelo.'
+            : 'Failed to clear chat.'
       );
     } finally {
-      setClearingMine(false);
+      setClearingChat(false);
     }
   };
 
@@ -603,7 +633,7 @@ export const OnWaterPresenceBar: React.FC<OnWaterPresenceBarProps> = ({
                   return;
                 }
                 setChatErr(null);
-                setConfirmClearMine(false);
+                setConfirmClearChat(false);
                 if (chatMode === 'private') {
                   setChatMode('closed');
                 } else {
@@ -897,34 +927,36 @@ export const OnWaterPresenceBar: React.FC<OnWaterPresenceBarProps> = ({
               </div>
 
               <div className="flex items-center gap-1.5">
-                {onClearMyOnWaterMessages && myActiveMessageIds.length > 0 && !confirmClearMine && (
+                {activeConversationMessages.length > 0 && !confirmClearChat && (
                   <button
                     type="button"
-                    onClick={() => setConfirmClearMine(true)}
+                    onClick={() => setConfirmClearChat(true)}
                     className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 text-[11px] font-bold text-red-700 hover:bg-red-100 whitespace-nowrap"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{isSr ? 'Obriši moje poruke' : 'Delete my messages'}</span>
+                    <span>{isSr ? 'Obriši ceo čet' : 'Delete entire chat'}</span>
                   </button>
                 )}
 
-                {confirmClearMine && (
+                {confirmClearChat && (
                   <div className="inline-flex items-center gap-1 rounded-lg border border-red-300 bg-red-50 px-2 py-1 text-[11px]">
                     <span className="font-semibold text-red-800">
-                      {isSr ? `Obrisati (${myActiveMessageIds.length})?` : `Delete (${myActiveMessageIds.length})?`}
+                      {isSr
+                        ? `Obrisati ceo čet (${activeConversationMessages.length})?`
+                        : `Delete entire chat (${activeConversationMessages.length})?`}
                     </span>
                     <button
                       type="button"
-                      disabled={clearingMine}
-                      onClick={handleClearMyMessages}
+                      disabled={clearingChat}
+                      onClick={handleClearEntireChat}
                       className="rounded bg-red-600 px-2 py-0.5 font-bold text-white hover:bg-red-700 disabled:opacity-50"
                     >
                       {isSr ? 'Da' : 'Yes'}
                     </button>
                     <button
                       type="button"
-                      disabled={clearingMine}
-                      onClick={() => setConfirmClearMine(false)}
+                      disabled={clearingChat}
+                      onClick={() => setConfirmClearChat(false)}
                       className="rounded bg-white px-2 py-0.5 font-semibold text-[#47554E] border border-[#DDE3DA]"
                     >
                       {isSr ? 'Ne' : 'No'}
@@ -1030,6 +1062,9 @@ export const OnWaterPresenceBar: React.FC<OnWaterPresenceBarProps> = ({
                   ) : (
                     activeConversationMessages.map((msg) => {
                       const mine = Boolean(currentUserId && msg.senderId === currentUserId);
+                      const canDeleteMsg = Boolean(
+                        onDeleteOnWaterMessage && (mine || chatMode === 'private' || isAdmin)
+                      );
                       return (
                         <div
                           key={msg.id}
@@ -1059,13 +1094,17 @@ export const OnWaterPresenceBar: React.FC<OnWaterPresenceBarProps> = ({
                               }`}
                             >
                               <span>{formatTimeAgo(msg.createdAtIso, isSr)}</span>
-                              {mine && onDeleteOnWaterMessage && (
+                              {canDeleteMsg && (
                                 <button
                                   type="button"
                                   disabled={deletingMsgId === msg.id}
                                   onClick={() => handleDeleteSingleMessage(msg.id)}
                                   title={isSr ? 'Obriši poruku' : 'Delete message'}
-                                  className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[10px] font-semibold text-white/85 hover:bg-white/15 hover:text-white disabled:opacity-50"
+                                  className={`inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[10px] font-semibold disabled:opacity-50 ${
+                                    mine
+                                      ? 'text-white/85 hover:bg-white/15 hover:text-white'
+                                      : 'text-red-600 hover:bg-red-50'
+                                  }`}
                                 >
                                   <Trash2 className="h-3 w-3" aria-hidden="true" />
                                   <span>{isSr ? 'Obriši' : 'Delete'}</span>

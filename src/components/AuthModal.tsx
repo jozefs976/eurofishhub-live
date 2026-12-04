@@ -72,7 +72,7 @@ interface AuthModalProps {
   currentUserEmailVerified?: boolean;
   defaultCountryCode?: string;
   pendingProfileSetup?: PendingProfileSetupUser | null;
-  onGoogleLogin: () => Promise<'signed_in' | 'needs_profile'>;
+  onGoogleLogin: () => Promise<'signed_in' | 'not_registered' | 'needs_profile'>;
   onCompletePendingProfileSetup?: (
     displayName: string,
     roleMeta: RegistrationRolePayload
@@ -120,7 +120,7 @@ const AUTH_COPY: LangRecord<AuthCopyItem> = {
   sr: {
     title: 'EuroFishHub nalog',
     subtitle: 'Prvo napravi nalog i izaberi tip (ribolovac, udruženje, jezero...), a ako već imaš nalog prijavi se emailom.',
-    orDivider: 'ili prijava preko Google (za postojeće naloge i Admina)',
+    orDivider: 'ili prijava preko Google (samo postojeći nalozi i Admin)',
     nameLabel: 'Ime / Nadimak',
     namePlaceholder: 'npr. Petar Marković',
     emailLabel: 'Email adresa',
@@ -480,8 +480,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       const outcome = await onGoogleLogin();
       if (outcome === 'signed_in') {
         onClose();
+      } else if (outcome === 'not_registered') {
+        setMode('register');
+        setErrorMsg(
+          lang === 'sr'
+            ? 'Nalog sa ovom Google adresom ne postoji (ili je obrisan). Prvo kreirajte nalog ovde u koraku „1. Napravi nalog“, izaberite tip naloga, pa se zatim prijavite.'
+            : 'No account exists for this Google email (or it was deleted). Please create an account in Step 1 first.'
+        );
       } else {
-        // Brand-new Google user: stay in modal on Role Selection step!
         setInfoMsg(
           lang === 'sr'
             ? 'Novi nalog! Izaberite tip naloga (Ribolovac, Udruženje, Savez, Jezero, Sponzor ili YouTuber) i kliknite „Kreiraj nalog“.'

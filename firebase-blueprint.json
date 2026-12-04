@@ -1395,6 +1395,7 @@
       "properties": {
         "registrationCenterVisibility": { "type": "string", "enum": ["all", "unregistered_only", "hidden"] },
         "appTierMode": { "type": "string", "enum": ["demo", "premium"] },
+        "premiumModeStartedAt": { "type": "string", "format": "date-time" },
         "premiumLockedModules": { "type": "array", "items": { "type": "string", "maxLength": 40 } },
         "enabledCountries": { "type": "array", "items": { "type": "string", "maxLength": 8 } },
         "publicAppUrl": { "type": "string", "maxLength": 300 },
@@ -1412,6 +1413,15 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["registrationCenterVisibility", "updatedBy", "updatedAt"]
+    },
+    "TrialClaim": {
+      "title": "TrialClaim",
+      "description": "GDPR-compliant anonymous SHA-256 email hash marker preventing repeated 30-day promo claims after account deletion.",
+      "type": "object",
+      "properties": {
+        "claimedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["claimedAt"]
     },
     "SecurityBanRecord": {
       "title": "SecurityBanRecord",
@@ -2256,6 +2266,10 @@
     "/donations/{donationId}": {
       "schema": { "$ref": "#/entities/EuDonation" },
       "description": "Voluntary Polar Pay What You Want donations supporting EuroFishHub and free competition publishing."
+    },
+    "/trial_claims/{claimHash}": {
+      "schema": { "$ref": "#/entities/TrialClaim" },
+      "description": "Anonymous SHA-256 email hash markers preventing duplicate 30-day promo period claims after account deletion."
     }
   }
 }

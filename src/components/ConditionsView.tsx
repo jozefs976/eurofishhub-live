@@ -729,6 +729,7 @@ export const ConditionsView: React.FC<ConditionsViewProps> = ({
           currentUserId={currentUserId}
           currentUserName={currentUserName}
           primaryAssocName={primaryAssocName}
+          isAdmin={isAdmin}
           isSignedIn={isSignedIn}
           onSignIn={onSignIn || (() => {})}
           onlineEntries={onlineWaterEntries}

@@ -1800,7 +1800,7 @@ service cloud.firestore {
 
     function isValidAppSiteSettings(data) {
       return data.keys().hasOnly([
-          'registrationCenterVisibility', 'appTierMode', 'premiumLockedModules', 'enabledCountries', 'publicAppUrl',
+          'registrationCenterVisibility', 'appTierMode', 'premiumModeStartedAt', 'premiumLockedModules', 'enabledCountries', 'publicAppUrl',
           'killSwitchAi', 'killSwitchClassifieds', 'killSwitchRegistrations', 'maintenanceBanner',
           'serbiaBankRecipient', 'serbiaBankAccount', 'serbiaPaymentPurpose', 'serbiaDonationPurpose',
           'donationsEnabled', 'aiAutoApprovePayments',
@@ -1808,6 +1808,7 @@ service cloud.firestore {
         ])
         && data.registrationCenterVisibility in ['all', 'unregistered_only', 'hidden']
         && optIn(data, 'appTierMode', ['demo', 'premium'])
+        && optTs(data, 'premiumModeStartedAt')
         && (!('premiumLockedModules' in data) || (data.premiumLockedModules is list && data.premiumLockedModules.size() <= 15))
         && (!('enabledCountries' in data) || (data.enabledCountries is list && data.enabledCountries.size() >= 1 && data.enabledCountries.size() <= 45 && data.enabledCountries[0] is string))
         && optStr(data, 'publicAppUrl', 300)
@@ -3211,7 +3212,7 @@ service cloud.firestore {
         && incoming().senderId == request.auth.uid
         && tsNew();
       allow update: if false;
-      allow delete: if isSignedIn() && existing().senderId == request.auth.uid;
+      allow delete: if isSignedIn() && (existing().senderId == request.auth.uid || (existing().recipientId == request.auth.uid && existing().recipientId != 'PUBLIC_WATER_ROOM'));
     }
 
     match /associations/{assocId} {
@@ -4240,6 +4241,16 @@ service cloud.firestore {
         && isNum(incoming().amountEur, 0, 100000) && incoming().currency == 'EUR'
         && incoming().status == 'pending'
         && hasTs(incoming()) && tsNew() && tsUpd();
+    }
+
+    match /trial_claims/{claimHash} {
+      allow read, write: if isAdmin();
+      allow get: if isSignedIn() && isValidId(claimHash);
+      allow list: if false;
+      allow create: if isSignedIn() && isValidId(claimHash)
+        && incoming().keys().hasOnly(['claimedAt'])
+        && incoming().claimedAt == request.time;
+      allow update, delete: if false;
     }
   }
 }

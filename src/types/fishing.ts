@@ -81,6 +81,7 @@ export type UserApprovalStatus = 'active' | 'pending_approval' | 'rejected';
 export interface AppSiteSettings {
   registrationCenterVisibility: RegistrationCenterVisibility;
   appTierMode?: AppTierMode;
+  premiumModeStartedAtMs?: number | null;
   premiumLockedModules?: PremiumModuleKey[];
   enabledCountries?: string[];
   publicAppUrl?: string;
