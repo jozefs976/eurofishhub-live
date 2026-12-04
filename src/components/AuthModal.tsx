@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Building2,
   CheckCircle2,
@@ -33,6 +33,13 @@ export interface RegistrationRolePayload {
   countryCode?: string;
 }
 
+export interface PendingProfileSetupUser {
+  uid: string;
+  email: string;
+  displayName: string;
+  provider: 'google' | 'email';
+}
+
 function getWebmailTarget(email: string): { href: string; label: string } {
   const domain = (email.split('@')[1] || '').trim().toLowerCase();
   if (domain === 'gmail.com' || domain === 'googlemail.com') {
@@ -64,8 +71,14 @@ interface AuthModalProps {
   currentUserEmail?: string | null;
   currentUserEmailVerified?: boolean;
   defaultCountryCode?: string;
-  onGoogleLogin: () => Promise<void>;
-  onEmailLogin: (email: string, password: string) => Promise<void>;
+  pendingProfileSetup?: PendingProfileSetupUser | null;
+  onGoogleLogin: () => Promise<'signed_in' | 'needs_profile'>;
+  onCompletePendingProfileSetup?: (
+    displayName: string,
+    roleMeta: RegistrationRolePayload
+  ) => Promise<void>;
+  onCancelPendingProfileSetup?: () => Promise<void>;
+  onEmailLogin: (email: string, password: string) => Promise<'signed_in' | 'needs_profile'>;
   onEmailRegister: (
     displayName: string,
     email: string,
@@ -105,14 +118,14 @@ interface AuthCopyItem {
 
 const AUTH_COPY: LangRecord<AuthCopyItem> = {
   sr: {
-    title: 'Prijava u EuroFishHub',
-    subtitle: 'Brza prijava ili registracija naloga. Svaki novi član dobija 30 dana punog pristupa.',
-    orDivider: 'ili prijava bilo kojim emailom',
+    title: 'EuroFishHub nalog',
+    subtitle: 'Prvo napravi nalog i izaberi tip (ribolovac, udruženje, jezero...), a ako već imaš nalog prijavi se emailom.',
+    orDivider: 'ili prijava preko Google (za postojeće naloge i Admina)',
     nameLabel: 'Ime / Nadimak',
     namePlaceholder: 'npr. Petar Marković',
     emailLabel: 'Email adresa',
     passwordLabel: 'Lozinka (min. 6 znakova)',
-    loginBtn: 'Prijavi se',
+    loginBtn: 'Prijavi se emailom',
     registerBtn: 'Kreiraj nalog',
     forgotPassword: 'Zaboravljena lozinka?',
     resetSent: 'Link za resetovanje lozinke je poslat na email.',
@@ -139,14 +152,14 @@ const AUTH_COPY: LangRecord<AuthCopyItem> = {
       'Za ovaj tip naloga prijava ide na kratko odobrenje Admina (Admin te može pozvati na Viber/WhatsApp radi potvrde).',
   },
   en: {
-    title: 'Sign in to EuroFishHub',
-    subtitle: 'Simple sign-in or registration. Every new member gets 30 days of full access.',
-    orDivider: 'or sign in with any email',
+    title: 'EuroFishHub Account',
+    subtitle: 'Create your account and choose your role first, or sign in with email if you already have one.',
+    orDivider: 'or Google sign-in (for existing accounts & Admin)',
     nameLabel: 'Name / Nickname',
     namePlaceholder: 'e.g. Mark Miller',
     emailLabel: 'Email address',
     passwordLabel: 'Password (min 6 chars)',
-    loginBtn: 'Sign in',
+    loginBtn: 'Sign in with email',
     registerBtn: 'Create account',
     forgotPassword: 'Forgot password?',
     resetSent: 'Password reset link sent to your email.',
@@ -173,14 +186,14 @@ const AUTH_COPY: LangRecord<AuthCopyItem> = {
       'This account type requires quick Admin approval (Admin may contact you on Viber/WhatsApp to verify).',
   },
   de: {
-    title: 'Bei EuroFishHub anmelden',
-    subtitle: 'Schnelle Anmeldung oder Registrierung. 30 Tage Vollzugang für jedes neue Konto.',
-    orDivider: 'oder mit E-Mail anmelden',
+    title: 'EuroFishHub Konto',
+    subtitle: 'Erstelle zuerst dein Konto und wähle deine Rolle, oder melde dich mit E-Mail an.',
+    orDivider: 'oder mit Google anmelden (für bestehende Konten & Admin)',
     nameLabel: 'Name / Spitzname',
     namePlaceholder: 'z. B. Lukas Weber',
     emailLabel: 'E-Mail-Adresse',
     passwordLabel: 'Passwort (mind. 6 Zeichen)',
-    loginBtn: 'Anmelden',
+    loginBtn: 'Mit E-Mail anmelden',
     registerBtn: 'Konto erstellen',
     forgotPassword: 'Passwort vergessen?',
     resetSent: 'Link zum Zurücksetzen gesendet.',
@@ -206,14 +219,14 @@ const AUTH_COPY: LangRecord<AuthCopyItem> = {
     pendingApprovalNotice: 'Dieser Kontotyp wird kurz vom Admin geprüft und freigeschaltet.',
   },
   sk: {
-    title: 'Prihlásenie do EuroFishHub',
-    subtitle: 'Jednoduché prihlásenie alebo registrácia. Každý nový účet má 30 dní plný prístup.',
-    orDivider: 'alebo prihlásenie e-mailom',
+    title: 'EuroFishHub účet',
+    subtitle: 'Najprv si vytvorte účet a vyberte rolu, alebo sa prihláste e-mailom.',
+    orDivider: 'alebo prihlásenie cez Google (existujúce účty a Admin)',
     nameLabel: 'Meno / Prezývka',
     namePlaceholder: 'napr. Jozef Kováč',
     emailLabel: 'E-mailová adresa',
     passwordLabel: 'Heslo (min. 6 znakov)',
-    loginBtn: 'Prihlásiť sa',
+    loginBtn: 'Prihlásiť sa e-mailom',
     registerBtn: 'Vytvoriť účet',
     forgotPassword: 'Zabudnuté heslo?',
     resetSent: 'Odkaz na obnovenie hesla bol odoslaný.',
@@ -239,14 +252,14 @@ const AUTH_COPY: LangRecord<AuthCopyItem> = {
     pendingApprovalNotice: 'Tento typ účtu čaká na krátke schválenie Administrátorom.',
   },
   hu: {
-    title: 'Belépés a EuroFishHub fiókba',
-    subtitle: 'Gyors belépés vagy regisztráció. Minden új fiók 30 napos teljes hozzáférést kap.',
-    orDivider: 'vagy belépés e-mail címmel',
+    title: 'EuroFishHub fiók',
+    subtitle: 'Először hozz létre fiókot és válassz típust, vagy lépj be e-mail címmel.',
+    orDivider: 'vagy belépés Google fiókkal (meglévő fiókok és Admin)',
     nameLabel: 'Név / Becenév',
     namePlaceholder: 'pl. Kovács János',
     emailLabel: 'E-mail cím',
     passwordLabel: 'Jelszó (min. 6 karakter)',
-    loginBtn: 'Bejelentkezés',
+    loginBtn: 'Belépés e-mail címmel',
     registerBtn: 'Fiók létrehozása',
     forgotPassword: 'Elfelejtett jelszó?',
     resetSent: 'Jelszó-visszaállító link elküldve.',
@@ -301,7 +314,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   currentUserEmail,
   currentUserEmailVerified = true,
   defaultCountryCode = 'RS',
+  pendingProfileSetup = null,
   onGoogleLogin,
+  onCompletePendingProfileSetup,
+  onCancelPendingProfileSetup,
   onEmailLogin,
   onEmailRegister,
   onPasswordReset,
@@ -312,7 +328,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const pb = getPhaseBText(lang);
   const ui = getAuthCopy(lang);
 
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  // Default to Step 1: Create Account ("1. Napravi nalog") so new users always pick their role first
+  const [mode, setMode] = useState<'login' | 'register'>('register');
   const [accountRole, setAccountRole] = useState<UserAccountRole>('angler');
   const [displayName, setDisplayName] = useState('');
   const [organizationName, setOrganizationName] = useState('');
@@ -328,18 +345,37 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
+  const prevIsOpenRef = useRef(false);
 
+  // Only reset modal UI when transitioning from closed -> open (never wipe success banner on signOut!)
   useEffect(() => {
-    if (isOpen) {
-      setErrorMsg(null);
-      setInfoMsg(null);
-      if (currentUserEmail && !currentUserEmailVerified) {
-        setVerifyEmailTarget(currentUserEmail);
-      } else {
-        setVerifyEmailTarget(null);
-      }
+    const justOpened = isOpen && !prevIsOpenRef.current;
+    prevIsOpenRef.current = isOpen;
+    if (!justOpened) return;
+
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setMode('register');
+
+    if (currentUserEmail && !currentUserEmailVerified && !pendingProfileSetup) {
+      setVerifyEmailTarget(currentUserEmail);
+    } else {
+      setVerifyEmailTarget(null);
     }
-  }, [isOpen, currentUserEmail, currentUserEmailVerified]);
+  }, [isOpen, currentUserEmail, currentUserEmailVerified, pendingProfileSetup]);
+
+  // Prefill name/email when a brand-new Google/Auth account needs role setup
+  useEffect(() => {
+    if (pendingProfileSetup) {
+      if (pendingProfileSetup.displayName && !displayName.trim()) {
+        setDisplayName(pendingProfileSetup.displayName);
+      }
+      if (pendingProfileSetup.email) {
+        setEmail(pendingProfileSetup.email);
+      }
+      setVerifyEmailTarget(null);
+    }
+  }, [pendingProfileSetup]);
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -353,6 +389,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   const isPartnerRole = accountRole !== 'angler';
 
+  const handleCloseModal = async () => {
+    if (pendingProfileSetup && onCancelPendingProfileSetup) {
+      try {
+        await onCancelPendingProfileSetup();
+      } catch {
+        // ignore
+      }
+    }
+    onClose();
+  };
+
   const mapAuthError = (err: unknown): string => {
     const code = (err as { code?: string })?.code || '';
     const msg = err instanceof Error ? err.message : String(err);
@@ -364,8 +411,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
     if (code === 'auth/email-already-in-use') {
       return lang === 'sr'
-        ? 'Nalog sa ovom email adresom već postoji.'
-        : 'Email is already registered.';
+        ? 'Nalog sa ovom email adresom već postoji. Izaberi „2. Prijava emailom“.'
+        : 'Email is already registered. Please sign in with email.';
     }
     if (code === 'auth/weak-password') {
       return ui.passwordLabel;
@@ -373,13 +420,119 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     return msg;
   };
 
+  const validatePartnerFields = async (): Promise<boolean> => {
+    if (!isPartnerRole) return true;
+    if (organizationName.trim().length < 2) {
+      setErrorMsg(
+        accountRole === 'youtuber'
+          ? lang === 'sr'
+            ? 'Unesite naziv vašeg YouTube kanala.'
+            : 'Please enter your YouTube channel name.'
+          : lang === 'sr'
+            ? 'Unesite naziv udruženja, jezera ili firme.'
+            : 'Please enter your organization / business name.'
+      );
+      return false;
+    }
+    if (contactPhone.replace(/\D/g, '').length < 6) {
+      setErrorMsg(
+        lang === 'sr'
+          ? 'Unesite ispravan kontakt telefon (Viber / WhatsApp) za potvrdu naloga.'
+          : 'Please enter a valid contact phone (Viber / WhatsApp) for verification.'
+      );
+      return false;
+    }
+    if (accountRole === 'youtuber') {
+      if (!isValidYoutubeChannelUrl(youtubeChannelUrl)) {
+        setErrorMsg(ui.ytUrlError);
+        return false;
+      }
+      if (!youtubeRulesAccepted) {
+        setErrorMsg(
+          lang === 'sr'
+            ? 'Morate štiklirati potvrdu pravila za YouTuber kanal.'
+            : 'You must accept the YouTuber rules checkbox.'
+        );
+        return false;
+      }
+      try {
+        const checkResp = await fetch('/api/youtubers/validate-url', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: youtubeChannelUrl.trim() }),
+        });
+        if (!checkResp.ok) {
+          setErrorMsg(ui.ytUrlError);
+          return false;
+        }
+      } catch {
+        // Frontend validation already passed
+      }
+    }
+    return true;
+  };
+
   const handleGoogleSignIn = async () => {
     setErrorMsg(null);
     setInfoMsg(null);
     setBusy(true);
     try {
-      await onGoogleLogin();
-      onClose();
+      const outcome = await onGoogleLogin();
+      if (outcome === 'signed_in') {
+        onClose();
+      } else {
+        // Brand-new Google user: stay in modal on Role Selection step!
+        setInfoMsg(
+          lang === 'sr'
+            ? 'Novi nalog! Izaberite tip naloga (Ribolovac, Udruženje, Savez, Jezero, Sponzor ili YouTuber) i kliknite „Kreiraj nalog“.'
+            : 'New account! Please select your account type below and click Create Account.'
+        );
+      }
+    } catch (err) {
+      const mapped = mapAuthError(err);
+      if (mapped) setErrorMsg(mapped);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCompletePendingSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pendingProfileSetup || !onCompletePendingProfileSetup) return;
+    setErrorMsg(null);
+    setInfoMsg(null);
+
+    const ok = await validatePartnerFields();
+    if (!ok) return;
+
+    setBusy(true);
+    try {
+      const roleMeta: RegistrationRolePayload = {
+        accountRole,
+        organizationName: isPartnerRole ? organizationName.trim() : undefined,
+        contactPhone: isPartnerRole ? contactPhone.trim() : undefined,
+        youtubeChannelUrl: accountRole === 'youtuber' ? youtubeChannelUrl.trim() : undefined,
+        youtubeShortDesc: accountRole === 'youtuber' ? youtubeShortDesc.trim() : undefined,
+        youtubeRulesAccepted: accountRole === 'youtuber' ? youtubeRulesAccepted : undefined,
+        countryCode: defaultCountryCode,
+      };
+      const savedEmail = pendingProfileSetup.email;
+      await onCompletePendingProfileSetup(
+        displayName.trim() || pendingProfileSetup.displayName || t.appName,
+        roleMeta
+      );
+      setEmail(savedEmail);
+      setPassword('');
+      setMode('login');
+      setInfoMsg(
+        lang === 'sr'
+          ? accountRole === 'angler'
+            ? 'Uspešno ste kreirali nalog! Prijavite se emailom ili Google nalogom.'
+            : 'Uspešno ste kreirali nalog! Prijava je poslata Adminu — prijavite se emailom ili Google nalogom.'
+          : accountRole === 'angler'
+            ? 'Account created successfully! Please sign in with your email or Google account.'
+            : 'Account created and sent for Admin approval! Please sign in with your email or Google account.'
+      );
     } catch (err) {
       const mapped = mapAuthError(err);
       if (mapped) setErrorMsg(mapped);
@@ -394,62 +547,24 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setInfoMsg(null);
     if (!email.trim()) return;
 
-    if (mode === 'register' && isPartnerRole) {
-      if (organizationName.trim().length < 2) {
-        setErrorMsg(
-          accountRole === 'youtuber'
-            ? lang === 'sr'
-              ? 'Unesite naziv vašeg YouTube kanala.'
-              : 'Please enter your YouTube channel name.'
-            : lang === 'sr'
-              ? 'Unesite naziv udruženja, jezera ili firme.'
-              : 'Please enter your organization / business name.'
-        );
-        return;
-      }
-      if (contactPhone.replace(/\D/g, '').length < 6) {
-        setErrorMsg(
-          lang === 'sr'
-            ? 'Unesite ispravan kontakt telefon (Viber / WhatsApp) za potvrdu naloga.'
-            : 'Please enter a valid contact phone (Viber / WhatsApp) for verification.'
-        );
-        return;
-      }
-      if (accountRole === 'youtuber') {
-        if (!isValidYoutubeChannelUrl(youtubeChannelUrl)) {
-          setErrorMsg(ui.ytUrlError);
-          return;
-        }
-        if (!youtubeRulesAccepted) {
-          setErrorMsg(
-            lang === 'sr'
-              ? 'Morate štiklirati potvrdu pravila za YouTuber kanal.'
-              : 'You must accept the YouTuber rules checkbox.'
-          );
-          return;
-        }
-        // Server-side YouTube URL validation
-        try {
-          const checkResp = await fetch('/api/youtubers/validate-url', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ url: youtubeChannelUrl.trim() }),
-          });
-          if (!checkResp.ok) {
-            setErrorMsg(ui.ytUrlError);
-            return;
-          }
-        } catch {
-          // Frontend validation already passed; proceed cleanly
-        }
-      }
+    if (mode === 'register') {
+      const ok = await validatePartnerFields();
+      if (!ok) return;
     }
 
     setBusy(true);
     try {
       if (mode === 'login') {
-        await onEmailLogin(email.trim(), password);
-        onClose();
+        const outcome = await onEmailLogin(email.trim(), password);
+        if (outcome === 'signed_in') {
+          onClose();
+        } else {
+          setInfoMsg(
+            lang === 'sr'
+              ? 'Izaberite tip naloga i kliknite „Kreiraj nalog“ da završite podešavanje profila.'
+              : 'Please select your account type and click Create Account to finish setup.'
+          );
+        }
       } else {
         const roleMeta: RegistrationRolePayload = {
           accountRole,
@@ -460,17 +575,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           youtubeRulesAccepted: accountRole === 'youtuber' ? youtubeRulesAccepted : undefined,
           countryCode: defaultCountryCode,
         };
-        await onEmailRegister(displayName.trim() || t.appName, email.trim(), password, roleMeta);
-        setVerifyEmailTarget(email.trim());
-        setResendCooldown(60);
+        const registeredEmail = email.trim();
+        await onEmailRegister(displayName.trim() || t.appName, registeredEmail, password, roleMeta);
+        // Switch cleanly to Sign-In tab with clear confirmation message
+        setEmail(registeredEmail);
+        setPassword('');
+        setMode('login');
+        setVerifyEmailTarget(null);
         setInfoMsg(
           lang === 'sr'
             ? accountRole === 'angler'
-              ? 'Nalog je kreiran sa 30 dana punog pristupa! Otvorite mejl i potvrdite adresu.'
-              : 'Prijava je poslata Adminu! Potvrdite email adresu, a Admin će uskoro odobriti vaš nalog.'
+              ? 'Uspešno ste kreirali nalog! Prijavite se emailom.'
+              : 'Uspešno ste kreirali nalog! Prijavite se emailom (prijava je prosleđena Adminu na odobrenje).'
             : accountRole === 'angler'
-              ? 'Account created with 30 days full access! Please confirm your email.'
-              : 'Application sent to Admin! Please verify your email while Admin reviews your account.'
+              ? 'Account created successfully! Please sign in with your email.'
+              : 'Account created successfully! Please sign in with your email (sent for Admin approval).'
         );
       }
     } catch (err) {
@@ -546,29 +665,196 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   const webmail = verifyEmailTarget ? getWebmailTarget(verifyEmailTarget) : null;
 
+  const renderRoleSelectorAndPartnerFields = () => (
+    <>
+      {/* 30-day automatic trial info */}
+      <div className="flex items-start gap-2 rounded-xl border border-[#134E3A]/20 bg-[#ECFDF5] px-3 py-2 text-[11px] font-medium text-[#065F46]">
+        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#134E3A]" aria-hidden="true" />
+        <span>{ui.trialBanner}</span>
+      </div>
+
+      {/* Role selector */}
+      <div className="space-y-1.5">
+        <span className="block text-xs font-semibold text-[#47554E]">{ui.roleTitle}</span>
+        <div className="grid grid-cols-1 gap-1.5">
+          {ROLE_ORDER.map((rKey) => {
+            const selected = accountRole === rKey;
+            const roleInfo = ui.roles[rKey];
+            return (
+              <button
+                key={rKey}
+                type="button"
+                onClick={() => {
+                  setAccountRole(rKey);
+                  setErrorMsg(null);
+                }}
+                className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors ${
+                  selected
+                    ? 'border-[#134E3A] bg-[#ECFDF5] text-[#141E19]'
+                    : 'border-[#DDE3DA] bg-[#F7F8F5] text-[#47554E] hover:bg-[#EEF2EC]'
+                }`}
+              >
+                <span
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                    selected
+                      ? 'bg-[#134E3A] text-white'
+                      : 'bg-white text-[#5C6B63] border border-[#DDE3DA]'
+                  }`}
+                >
+                  {ROLE_ICONS[rKey]}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-bold leading-tight">{roleInfo.label}</div>
+                  <div className="text-[11px] text-[#5C6B63] leading-snug">{roleInfo.desc}</div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div>
+        <label htmlFor="auth-name" className="block text-xs font-semibold text-[#47554E]">
+          {ui.nameLabel}
+        </label>
+        <input
+          id="auth-name"
+          type="text"
+          required
+          maxLength={80}
+          value={displayName}
+          onChange={(e) => setDisplayName(e.target.value)}
+          placeholder={ui.namePlaceholder}
+          className="mt-1 min-h-[44px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3.5 text-sm text-[#141E19]"
+        />
+      </div>
+
+      {/* Extra verification fields for Partner & YouTuber roles */}
+      {isPartnerRole && (
+        <div className="space-y-2.5 rounded-2xl border border-[#DDE3DA] bg-[#F7F8F5] p-3">
+          <p className="text-[11px] font-medium text-[#47554E]">{ui.pendingApprovalNotice}</p>
+
+          <div>
+            <label htmlFor="auth-org-name" className="block text-xs font-semibold text-[#47554E]">
+              {accountRole === 'youtuber' ? ui.channelNameLabel : ui.orgNameLabel} *
+            </label>
+            <input
+              id="auth-org-name"
+              type="text"
+              required
+              maxLength={100}
+              value={organizationName}
+              onChange={(e) => setOrganizationName(e.target.value)}
+              placeholder={
+                accountRole === 'youtuber' ? 'npr. Dunav Ribolov TV' : 'npr. USR Dunavac'
+              }
+              className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-sm text-[#141E19]"
+            />
+          </div>
+
+          {accountRole === 'youtuber' && (
+            <>
+              <div>
+                <label htmlFor="auth-yt-url" className="block text-xs font-semibold text-[#47554E]">
+                  {ui.ytUrlLabel} *
+                </label>
+                <input
+                  id="auth-yt-url"
+                  type="url"
+                  required
+                  maxLength={300}
+                  value={youtubeChannelUrl}
+                  onChange={(e) => setYoutubeChannelUrl(e.target.value)}
+                  placeholder="https://www.youtube.com/@mojkanal"
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-sm text-[#141E19]"
+                />
+              </div>
+              <div>
+                <label htmlFor="auth-yt-desc" className="block text-xs font-semibold text-[#47554E]">
+                  {ui.ytDescLabel}
+                </label>
+                <input
+                  id="auth-yt-desc"
+                  type="text"
+                  maxLength={120}
+                  value={youtubeShortDesc}
+                  onChange={(e) => setYoutubeShortDesc(e.target.value)}
+                  placeholder="npr. Varaličarenje i feeder ribolov na Dunavu"
+                  className="mt-1 min-h-[40px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-xs text-[#141E19]"
+                />
+              </div>
+            </>
+          )}
+
+          <div>
+            <label
+              htmlFor="auth-phone"
+              className="flex items-center gap-1.5 text-xs font-semibold text-[#47554E]"
+            >
+              <Phone className="h-3.5 w-3.5 text-[#134E3A]" aria-hidden="true" />
+              {ui.phoneLabel} *
+            </label>
+            <input
+              id="auth-phone"
+              type="tel"
+              required
+              maxLength={35}
+              value={contactPhone}
+              onChange={(e) => setContactPhone(e.target.value)}
+              placeholder="+381 64 123 4567"
+              className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-sm text-[#141E19]"
+            />
+            <p className="mt-1 text-[10px] leading-snug text-[#5C6B63]">{ui.phoneHint}</p>
+          </div>
+
+          {accountRole === 'youtuber' && (
+            <label className="flex items-start gap-2 rounded-xl border border-[#DDE3DA] bg-white p-2.5 text-[11px] leading-snug text-[#141E19] cursor-pointer">
+              <input
+                type="checkbox"
+                required
+                checked={youtubeRulesAccepted}
+                onChange={(e) => setYoutubeRulesAccepted(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[#134E3A]"
+              />
+              <span>{ui.ytRulesLabel}</span>
+            </label>
+          )}
+        </div>
+      )}
+    </>
+  );
+
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-sm sm:items-center sm:p-4">
       <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-6 space-y-4">
         <div className="flex items-start justify-between gap-3 border-b border-[#EEF2EC] pb-3">
           <div>
             <h2 className="font-display text-lg font-bold text-[#141E19]">
-              {verifyEmailTarget
+              {pendingProfileSetup
                 ? lang === 'sr'
-                  ? 'Potvrdi nalog'
-                  : 'Verify your account'
-                : ui.title}
+                  ? 'Završi pravljenje naloga'
+                  : 'Complete Account Setup'
+                : verifyEmailTarget
+                  ? lang === 'sr'
+                    ? 'Potvrdi nalog'
+                    : 'Verify your account'
+                  : ui.title}
             </h2>
             <p className="text-xs text-[#5C6B63]">
-              {verifyEmailTarget
+              {pendingProfileSetup
                 ? lang === 'sr'
-                  ? 'Otvorite svoj mejl i kliknite na link za potvrdu.'
-                  : 'Open your inbox and click the confirmation link.'
-                : ui.subtitle}
+                  ? 'Izaberite tip naloga pre ulaska na EuroFishHub.'
+                  : 'Choose your account type before entering EuroFishHub.'
+                : verifyEmailTarget
+                  ? lang === 'sr'
+                    ? 'Otvorite svoj mejl i kliknite na link za potvrdu.'
+                    : 'Open your inbox and click the confirmation link.'
+                  : ui.subtitle}
             </p>
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleCloseModal}
             aria-label="Zatvori"
             className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-[#47554E] hover:bg-[#F7F8F5]"
           >
@@ -576,7 +862,51 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </button>
         </div>
 
-        {verifyEmailTarget ? (
+        {pendingProfileSetup ? (
+          <form onSubmit={handleCompletePendingSubmit} className="space-y-3">
+            <div className="rounded-xl border border-[#134E3A]/25 bg-[#F7F8F5] px-3 py-2 text-xs text-[#141E19]">
+              <span className="font-semibold text-[#5C6B63]">
+                {lang === 'sr' ? 'Email naloga:' : 'Account email:'}{' '}
+              </span>
+              <span className="font-mono font-bold text-[#134E3A]">
+                {pendingProfileSetup.email}
+              </span>
+            </div>
+
+            {errorMsg && (
+              <div className="rounded-xl bg-[#FEE2E2] px-3.5 py-2.5 text-xs font-medium text-[#991B1B]">
+                {errorMsg}
+              </div>
+            )}
+            {infoMsg && (
+              <div className="flex items-start gap-2 rounded-xl bg-[#ECFDF5] px-3.5 py-2.5 text-xs font-medium text-[#065F46]">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{infoMsg}</span>
+              </div>
+            )}
+
+            {renderRoleSelectorAndPartnerFields()}
+
+            <div className="flex flex-col gap-2 pt-1">
+              <button
+                type="submit"
+                disabled={busy}
+                className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#134E3A] px-4 text-sm font-semibold text-white hover:bg-[#0F3F2F] disabled:opacity-60"
+              >
+                <UserPlus className="h-4 w-4" aria-hidden="true" />
+                {ui.registerBtn}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleCloseModal}
+                className="inline-flex min-h-[40px] w-full items-center justify-center rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-4 text-xs font-semibold text-[#47554E] hover:bg-[#EEF2EC]"
+              >
+                {lang === 'sr' ? 'Odustani' : 'Cancel'}
+              </button>
+            </div>
+          </form>
+        ) : verifyEmailTarget ? (
           <div className="space-y-4">
             <div className="rounded-2xl border border-[#134E3A]/25 bg-[#ECFDF5] p-4 space-y-2 text-center">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#134E3A] text-white">
@@ -651,25 +981,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </div>
         ) : (
           <>
-            {/* Google Sign-In */}
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleGoogleSignIn}
-              className="flex min-h-[46px] w-full items-center justify-center gap-2.5 rounded-xl border border-[#DDE3DA] bg-white px-4 text-sm font-semibold text-[#141E19] transition-colors hover:bg-[#F7F8F5] disabled:opacity-60"
-            >
-              <span className="inline-flex h-5 w-5 items-center justify-center rounded bg-[#EEF2EC] font-bold text-xs text-[#134E3A]">
-                G
-              </span>
-              {pb.authGoogleBtn}
-            </button>
-
-            <div className="flex items-center gap-3 text-[11px] font-medium text-[#5C6B63]">
-              <div className="h-px flex-1 bg-[#EEF2EC]" />
-              <span>{ui.orDivider}</span>
-              <div className="h-px flex-1 bg-[#EEF2EC]" />
-            </div>
-
             {/* Step 1: Create Account first -> Step 2: Sign in with email */}
             <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#EEF2EC] p-1">
               <button
@@ -679,11 +990,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   setErrorMsg(null);
                   setInfoMsg(null);
                 }}
-                className={`min-h-[38px] rounded-lg px-2 text-xs font-semibold transition-colors ${
+                className={`min-h-[40px] rounded-lg px-2 text-xs font-bold transition-colors ${
                   mode === 'register' ? 'bg-[#134E3A] text-white' : 'text-[#47554E]'
                 }`}
               >
-                {lang === 'sr' ? '1. Napravi nalog' : pb.authCreateAccountTab}
+                {lang === 'sr' ? '1. Napravi nalog' : `1. ${pb.authCreateAccountTab}`}
               </button>
               <button
                 type="button"
@@ -692,19 +1003,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   setErrorMsg(null);
                   setInfoMsg(null);
                 }}
-                className={`min-h-[38px] rounded-lg px-2 text-xs font-semibold transition-colors ${
+                className={`min-h-[40px] rounded-lg px-2 text-xs font-bold transition-colors ${
                   mode === 'login' ? 'bg-[#134E3A] text-white' : 'text-[#47554E]'
                 }`}
               >
-                {lang === 'sr' ? '2. Prijava emailom' : pb.authEmailSignInTab}
+                {lang === 'sr' ? '2. Prijava emailom' : `2. ${pb.authEmailSignInTab}`}
               </button>
             </div>
 
             {mode === 'login' && (
               <p className="rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 py-2 text-[11px] text-[#47554E]">
                 {lang === 'sr'
-                  ? 'Prijava emailom je za već registrovane članove. Novi korisnici prvo biraju „1. Napravi nalog“.'
-                  : 'Email sign-in is for existing accounts. New users should choose Create Account first.'}
+                  ? 'Prijava emailom ili Google nalogom je za već kreirane naloge i Admina. Novi korisnici prvo biraju „1. Napravi nalog“.'
+                  : 'Sign-in is for existing accounts and Admin. New users should pick Create Account first.'}
               </p>
             )}
 
@@ -728,190 +1039,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             )}
 
             {infoMsg && (
-              <div className="flex items-start gap-2 rounded-xl bg-[#ECFDF5] px-3.5 py-2.5 text-xs font-medium text-[#065F46]">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <div className="flex items-start gap-2 rounded-xl border border-[#16A34A]/30 bg-[#ECFDF5] px-3.5 py-3 text-xs font-bold text-[#065F46]">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#16A34A]" aria-hidden="true" />
                 <span>{infoMsg}</span>
               </div>
             )}
 
             <form onSubmit={handleFormSubmit} className="space-y-3">
-              {mode === 'register' && (
-                <>
-                  {/* 30-day automatic trial info */}
-                  <div className="flex items-start gap-2 rounded-xl border border-[#134E3A]/20 bg-[#ECFDF5] px-3 py-2 text-[11px] font-medium text-[#065F46]">
-                    <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#134E3A]" aria-hidden="true" />
-                    <span>{ui.trialBanner}</span>
-                  </div>
-
-                  {/* Role selector */}
-                  <div className="space-y-1.5">
-                    <span className="block text-xs font-semibold text-[#47554E]">
-                      {ui.roleTitle}
-                    </span>
-                    <div className="grid grid-cols-1 gap-1.5">
-                      {ROLE_ORDER.map((rKey) => {
-                        const selected = accountRole === rKey;
-                        const roleInfo = ui.roles[rKey];
-                        return (
-                          <button
-                            key={rKey}
-                            type="button"
-                            onClick={() => {
-                              setAccountRole(rKey);
-                              setErrorMsg(null);
-                            }}
-                            className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors ${
-                              selected
-                                ? 'border-[#134E3A] bg-[#ECFDF5] text-[#141E19]'
-                                : 'border-[#DDE3DA] bg-[#F7F8F5] text-[#47554E] hover:bg-[#EEF2EC]'
-                            }`}
-                          >
-                            <span
-                              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-                                selected
-                                  ? 'bg-[#134E3A] text-white'
-                                  : 'bg-white text-[#5C6B63] border border-[#DDE3DA]'
-                              }`}
-                            >
-                              {ROLE_ICONS[rKey]}
-                            </span>
-                            <div className="min-w-0 flex-1">
-                              <div className="text-xs font-bold leading-tight">{roleInfo.label}</div>
-                              <div className="text-[11px] text-[#5C6B63] leading-snug">
-                                {roleInfo.desc}
-                              </div>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label htmlFor="auth-name" className="block text-xs font-semibold text-[#47554E]">
-                      {ui.nameLabel}
-                    </label>
-                    <input
-                      id="auth-name"
-                      type="text"
-                      required
-                      maxLength={80}
-                      value={displayName}
-                      onChange={(e) => setDisplayName(e.target.value)}
-                      placeholder={ui.namePlaceholder}
-                      className="mt-1 min-h-[44px] w-full rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3.5 text-sm text-[#141E19]"
-                    />
-                  </div>
-
-                  {/* Extra verification fields for Partner & YouTuber roles */}
-                  {isPartnerRole && (
-                    <div className="space-y-2.5 rounded-2xl border border-[#DDE3DA] bg-[#F7F8F5] p-3">
-                      <p className="text-[11px] font-medium text-[#47554E]">
-                        {ui.pendingApprovalNotice}
-                      </p>
-
-                      <div>
-                        <label
-                          htmlFor="auth-org-name"
-                          className="block text-xs font-semibold text-[#47554E]"
-                        >
-                          {accountRole === 'youtuber' ? ui.channelNameLabel : ui.orgNameLabel} *
-                        </label>
-                        <input
-                          id="auth-org-name"
-                          type="text"
-                          required
-                          maxLength={100}
-                          value={organizationName}
-                          onChange={(e) => setOrganizationName(e.target.value)}
-                          placeholder={
-                            accountRole === 'youtuber'
-                              ? 'npr. Dunav Ribolov TV'
-                              : 'npr. USR Dunavac'
-                          }
-                          className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-sm text-[#141E19]"
-                        />
-                      </div>
-
-                      {accountRole === 'youtuber' && (
-                        <>
-                          <div>
-                            <label
-                              htmlFor="auth-yt-url"
-                              className="block text-xs font-semibold text-[#47554E]"
-                            >
-                              {ui.ytUrlLabel} *
-                            </label>
-                            <input
-                              id="auth-yt-url"
-                              type="url"
-                              required
-                              maxLength={300}
-                              value={youtubeChannelUrl}
-                              onChange={(e) => setYoutubeChannelUrl(e.target.value)}
-                              placeholder="https://www.youtube.com/@mojkanal"
-                              className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-sm text-[#141E19]"
-                            />
-                          </div>
-                          <div>
-                            <label
-                              htmlFor="auth-yt-desc"
-                              className="block text-xs font-semibold text-[#47554E]"
-                            >
-                              {ui.ytDescLabel}
-                            </label>
-                            <input
-                              id="auth-yt-desc"
-                              type="text"
-                              maxLength={120}
-                              value={youtubeShortDesc}
-                              onChange={(e) => setYoutubeShortDesc(e.target.value)}
-                              placeholder="npr. Varaličarenje i feeder ribolov na Dunavu"
-                              className="mt-1 min-h-[40px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-xs text-[#141E19]"
-                            />
-                          </div>
-                        </>
-                      )}
-
-                      <div>
-                        <label
-                          htmlFor="auth-phone"
-                          className="flex items-center gap-1.5 text-xs font-semibold text-[#47554E]"
-                        >
-                          <Phone className="h-3.5 w-3.5 text-[#134E3A]" aria-hidden="true" />
-                          {ui.phoneLabel} *
-                        </label>
-                        <input
-                          id="auth-phone"
-                          type="tel"
-                          required
-                          maxLength={35}
-                          value={contactPhone}
-                          onChange={(e) => setContactPhone(e.target.value)}
-                          placeholder="+381 64 123 4567"
-                          className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-sm text-[#141E19]"
-                        />
-                        <p className="mt-1 text-[10px] leading-snug text-[#5C6B63]">
-                          {ui.phoneHint}
-                        </p>
-                      </div>
-
-                      {accountRole === 'youtuber' && (
-                        <label className="flex items-start gap-2 rounded-xl border border-[#DDE3DA] bg-white p-2.5 text-[11px] leading-snug text-[#141E19] cursor-pointer">
-                          <input
-                            type="checkbox"
-                            required
-                            checked={youtubeRulesAccepted}
-                            onChange={(e) => setYoutubeRulesAccepted(e.target.checked)}
-                            className="mt-0.5 h-4 w-4 shrink-0 accent-[#134E3A]"
-                          />
-                          <span>{ui.ytRulesLabel}</span>
-                        </label>
-                      )}
-                    </div>
-                  )}
-                </>
-              )}
+              {mode === 'register' && renderRoleSelectorAndPartnerFields()}
 
               <div>
                 <label htmlFor="auth-email" className="block text-xs font-semibold text-[#47554E]">
@@ -967,6 +1102,25 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 {mode === 'register' ? ui.registerBtn : ui.loginBtn}
               </button>
             </form>
+
+            <div className="flex items-center gap-3 text-[11px] font-medium text-[#5C6B63]">
+              <div className="h-px flex-1 bg-[#EEF2EC]" />
+              <span>{ui.orDivider}</span>
+              <div className="h-px flex-1 bg-[#EEF2EC]" />
+            </div>
+
+            {/* Google Sign-In (instant for Admin & existing registered accounts; new users go to role selection first) */}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleGoogleSignIn}
+              className="flex min-h-[46px] w-full items-center justify-center gap-2.5 rounded-xl border border-[#DDE3DA] bg-white px-4 text-sm font-semibold text-[#141E19] transition-colors hover:bg-[#F7F8F5] disabled:opacity-60"
+            >
+              <span className="inline-flex h-5 w-5 items-center justify-center rounded bg-[#EEF2EC] font-bold text-xs text-[#134E3A]">
+                G
+              </span>
+              {pb.authGoogleBtn}
+            </button>
           </>
         )}
       </div>

@@ -3204,7 +3204,7 @@ service cloud.firestore {
 
     match /on_water_chats/{msgId} {
       allow read, write: if isAdmin();
-      allow read: if isSignedIn() && request.auth.uid in resource.data.participants;
+      allow read: if isSignedIn() && (request.auth.uid in resource.data.participants || 'PUBLIC_WATER_ROOM' in resource.data.participants);
       allow create: if isValidId(msgId)
         && isSignedIn()
         && isValidOnWaterChat(incoming())

@@ -1582,7 +1582,14 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
             }`}
           >
             <Users className="h-3.5 w-3.5" aria-hidden="true" />
-            Nalozi ({userProfiles.filter((u) => u.approvalStatus === 'pending_approval').length})
+            <span>
+              {lang === 'sr' ? 'Članovi' : 'Members'} ({userProfiles.length})
+            </span>
+            {userProfiles.some((u) => u.approvalStatus === 'pending_approval') && (
+              <span className="rounded bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                +{userProfiles.filter((u) => u.approvalStatus === 'pending_approval').length}
+              </span>
+            )}
           </button>
           <button
             type="button"

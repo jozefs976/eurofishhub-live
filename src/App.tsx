@@ -298,8 +298,10 @@ import { AllianceOrgSummary } from './components/OrgAlliancePanel';
 import {
   AuthModal,
   PENDING_STAFF_CODE_STORAGE_KEY,
+  PendingProfileSetupUser,
   RegistrationRolePayload,
 } from './components/AuthModal';
+import { PUBLIC_WATER_ROOM_ID } from './components/OnWaterPresenceBar';
 import { PremiumUpgradeModal } from './components/PremiumUpgradeModal';
 import { EuMainPatronBanner } from './components/EuMainPatronBanner';
 import { EuPolarApplicationDraft } from './components/EuPolarBillingPanel';
@@ -1257,6 +1259,8 @@ export default function App() {
 
   const [isAddCatchOpen, setIsAddCatchOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [pendingProfileSetup, setPendingProfileSetup] = useState<PendingProfileSetupUser | null>(null);
+  const authRegistrationInFlightRef = useRef(false);
   const [authVerifyTick, setAuthVerifyTick] = useState(0);
   const [userPremiumUntilMs, setUserPremiumUntilMs] = useState<number | null>(null);
   const [myUserProfile, setMyUserProfile] = useState<UserProfileRecord | null>(null);
@@ -3514,13 +3518,17 @@ export default function App() {
     }
 
     const syncUserProfileAndGuestData = async () => {
+      if (authRegistrationInFlightRef.current) return;
       if (migratedForUidRef.current === user.uid) return;
       migratedForUidRef.current = user.uid;
 
+      const isPrimaryAdminAccount =
+        (user.email || '').trim().toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase();
       const userRef = doc(db, 'users', user.uid);
       try {
         const userSnap = await getDoc(userRef);
         if (userSnap.exists()) {
+          setPendingProfileSetup(null);
           const data = userSnap.data();
           const savedStationId = data.defaultStationId ? String(data.defaultStationId) : '';
           const knownStations = [...loadSavedCustomStations(), ...DEFAULT_RIVER_STATIONS];
@@ -3567,11 +3575,13 @@ export default function App() {
                   : prev.muteCommunityAlerts,
             }));
           }
-        } else {
+        } else if (isPrimaryAdminAccount) {
+          // Primary Admin ALWAYS enters straight in even on a 100% empty Firestore database
+          setPendingProfileSetup(null);
           await setDoc(userRef, {
             ownerId: user.uid,
-            displayName: (user.displayName || 'Ribolovac').slice(0, 80),
-            email: (user.email || '').trim().toLowerCase().slice(0, 128),
+            displayName: (user.displayName || 'Admin').slice(0, 80),
+            email: (user.email || SUPER_ADMIN_EMAIL).trim().toLowerCase().slice(0, 128),
             accountRole: 'angler',
             approvalStatus: 'active',
             trialEndsAt: Timestamp.fromMillis(Date.now() + 30 * 24 * 60 * 60 * 1000),
@@ -3585,15 +3595,19 @@ export default function App() {
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
-          // Increment public registered members counter (non-blocking)
-          setDoc(
-            doc(db, 'app_settings', 'public_stats'),
-            {
-              registeredMembersCount: increment(1),
-              updatedAt: serverTimestamp(),
-            },
-            { merge: true }
-          ).catch(() => {});
+        } else {
+          // Non-admin user without a Firestore profile yet MUST select their role first in AuthModal
+          migratedForUidRef.current = null;
+          setPendingProfileSetup({
+            uid: user.uid,
+            email: (user.email || '').trim().toLowerCase(),
+            displayName: (user.displayName || '').trim(),
+            provider: user.providerData.some((p) => p.providerId === 'google.com')
+              ? 'google'
+              : 'email',
+          });
+          setIsAuthModalOpen(true);
+          return;
         }
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}`);
@@ -5147,34 +5161,64 @@ export default function App() {
       (error) => handleFirestoreError(error, OperationType.GET, myPresencePath)
     );
 
+    const mapOnWaterChatDocs = (
+      docs: Array<{ id: string; data: () => Record<string, unknown> }>
+    ): OnWaterDirectMessage[] =>
+      docs.map((d) => {
+        const data = d.data();
+        const createdRaw = data.createdAt as { toDate?: () => Date } | undefined;
+        const createdTs = createdRaw?.toDate ? createdRaw.toDate() : null;
+        return {
+          id: d.id,
+          participants: Array.isArray(data.participants)
+            ? data.participants.map((p: unknown) => String(p))
+            : [],
+          senderId: String(data.senderId || ''),
+          senderName: String(data.senderName || 'Ribolovac'),
+          recipientId: String(data.recipientId || ''),
+          recipientName: String(data.recipientName || 'Ribolovac'),
+          text: String(data.text || ''),
+          waterName: data.waterName ? String(data.waterName) : undefined,
+          createdAtIso: createdTs ? createdTs.toISOString() : new Date().toISOString(),
+        };
+      });
+
+    let directOnWaterMsgs: OnWaterDirectMessage[] = [];
+    let publicOnWaterMsgs: OnWaterDirectMessage[] = [];
+    const publishMergedOnWaterChats = () => {
+      const mergedMap = new Map<string, OnWaterDirectMessage>();
+      for (const m of directOnWaterMsgs) mergedMap.set(m.id, m);
+      for (const m of publicOnWaterMsgs) mergedMap.set(m.id, m);
+      const merged = Array.from(mergedMap.values()).sort((a, b) =>
+        a.createdAtIso.localeCompare(b.createdAtIso)
+      );
+      setOnWaterMessages(merged);
+    };
+
     const onWaterChatsQuery = query(
       collection(db, 'on_water_chats'),
       where('participants', 'array-contains', user.uid)
     );
-    const unsubOnWaterChats = onSnapshot(
+    const unsubOnWaterChatsDirect = onSnapshot(
       onWaterChatsQuery,
       (snapshot) => {
-        const items: OnWaterDirectMessage[] = snapshot.docs.map((d) => {
-          const data = d.data();
-          const createdTs = data.createdAt?.toDate ? (data.createdAt.toDate() as Date) : null;
-          return {
-            id: d.id,
-            participants: Array.isArray(data.participants)
-              ? data.participants.map((p: unknown) => String(p))
-              : [],
-            senderId: String(data.senderId || ''),
-            senderName: String(data.senderName || 'Ribolovac'),
-            recipientId: String(data.recipientId || ''),
-            recipientName: String(data.recipientName || 'Ribolovac'),
-            text: String(data.text || ''),
-            waterName: data.waterName ? String(data.waterName) : undefined,
-            createdAtIso: createdTs ? createdTs.toISOString() : new Date().toISOString(),
-          };
-        });
-        items.sort((a, b) => a.createdAtIso.localeCompare(b.createdAtIso));
-        setOnWaterMessages(items);
+        directOnWaterMsgs = mapOnWaterChatDocs(snapshot.docs);
+        publishMergedOnWaterChats();
       },
       (error) => handleFirestoreError(error, OperationType.LIST, 'on_water_chats')
+    );
+
+    const onWaterPublicQuery = query(
+      collection(db, 'on_water_chats'),
+      where('participants', 'array-contains', PUBLIC_WATER_ROOM_ID)
+    );
+    const unsubOnWaterChatsPublic = onSnapshot(
+      onWaterPublicQuery,
+      (snapshot) => {
+        publicOnWaterMsgs = mapOnWaterChatDocs(snapshot.docs);
+        publishMergedOnWaterChats();
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, 'on_water_chats/public')
     );
 
     return () => {
@@ -5204,7 +5248,8 @@ export default function App() {
       unsubMyFederations();
       unsubMyOrganizers();
       unsubMyWaterPresence();
-      unsubOnWaterChats();
+      unsubOnWaterChatsDirect();
+      unsubOnWaterChatsPublic();
     };
   }, [authReady, user, locale]);
 
@@ -7518,14 +7563,247 @@ export default function App() {
     }
   };
 
-  const handleGoogleLogin = async () => {
-    setAuthNotice(null);
-    await signInWithPopup(auth, googleProvider);
+  const saveNewUserProfileAndRoleDocs = async (
+    targetUser: User,
+    cleanName: string,
+    roleMeta?: RegistrationRolePayload
+  ) => {
+    const accountRole: UserAccountRole = roleMeta?.accountRole || 'angler';
+    const approvalStatus: UserApprovalStatus =
+      accountRole === 'angler' ? 'active' : 'pending_approval';
+    const regCountry = roleMeta?.countryCode || activeAdCountryCode || 'RS';
+    const trialUntilTs = Timestamp.fromMillis(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    const normalizedEmail = (targetUser.email || '').trim().toLowerCase().slice(0, 128);
+
+    const userPayload: Record<string, unknown> = {
+      ownerId: targetUser.uid,
+      displayName: cleanName.slice(0, 80),
+      email: normalizedEmail,
+      accountRole,
+      approvalStatus,
+      trialEndsAt: trialUntilTs,
+      defaultStationId: activeStationId.slice(0, 64),
+      preferredLanguage: lang,
+      preferredCountryCode: regCountry,
+      muteShopOffers: notificationPrefs.muteShopOffers,
+      muteWardenAlerts: notificationPrefs.muteWardenAlerts,
+      muteAssocAlerts: notificationPrefs.muteAssocAlerts,
+      muteCommunityAlerts: notificationPrefs.muteCommunityAlerts,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (roleMeta?.organizationName?.trim()) {
+      userPayload.pendingOrgName = roleMeta.organizationName.trim().slice(0, 120);
+    }
+    await setDoc(doc(db, 'users', targetUser.uid), userPayload, { merge: true });
+
+    // Increment public registered members counter (non-blocking)
+    setDoc(
+      doc(db, 'app_settings', 'public_stats'),
+      {
+        registeredMembersCount: increment(1),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    ).catch(() => {});
+
+    // Store Viber/WhatsApp contact phone strictly in isolated private collection (owner + Admin ONLY)
+    if (roleMeta?.contactPhone?.trim()) {
+      const contactPayload: Record<string, unknown> = {
+        ownerId: targetUser.uid,
+        phone: roleMeta.contactPhone.trim().slice(0, 40),
+        contactChannel: 'viber_whatsapp',
+        email: normalizedEmail,
+        accountRole,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (roleMeta.organizationName?.trim()) {
+        contactPayload.organizationName = roleMeta.organizationName.trim().slice(0, 120);
+      }
+      await setDoc(doc(db, 'user_private_contacts', targetUser.uid), contactPayload, {
+        merge: true,
+      });
+    }
+
+    // If registering as YouTuber, create pending profile in youtuber_profiles (no phone stored here!)
+    if (accountRole === 'youtuber' && roleMeta?.youtubeChannelUrl) {
+      await setDoc(doc(db, 'youtuber_profiles', targetUser.uid), {
+        ownerId: targetUser.uid,
+        displayName: cleanName.slice(0, 80),
+        channelName: (roleMeta.organizationName?.trim() || cleanName).slice(0, 100),
+        channelUrl: roleMeta.youtubeChannelUrl.trim().slice(0, 300),
+        shortDescription: (roleMeta.youtubeShortDesc || '').trim().slice(0, 140),
+        countryCode: regCountry,
+        status: 'pending',
+        warningsCount: 0,
+        rulesAccepted: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    if (accountRole !== 'angler') {
+      void notifyAdminAboutApplication({
+        applicantName: cleanName,
+        applicantEmail: normalizedEmail,
+        role: accountRole,
+        organizationName: roleMeta?.organizationName?.trim(),
+        phone: roleMeta?.contactPhone?.trim(),
+        youtubeUrl: roleMeta?.youtubeChannelUrl?.trim(),
+        countryCode: regCountry,
+      });
+    }
   };
 
-  const handleEmailLogin = async (email: string, password: string) => {
+  const ensurePrimaryAdminProfile = async (adminUser: User) => {
+    const userRef = doc(db, 'users', adminUser.uid);
+    const snap = await getDoc(userRef);
+    if (!snap.exists()) {
+      await setDoc(userRef, {
+        ownerId: adminUser.uid,
+        displayName: (adminUser.displayName || 'Admin').slice(0, 80),
+        email: (adminUser.email || SUPER_ADMIN_EMAIL).trim().toLowerCase().slice(0, 128),
+        accountRole: 'angler',
+        approvalStatus: 'active',
+        trialEndsAt: Timestamp.fromMillis(Date.now() + 30 * 24 * 60 * 60 * 1000),
+        defaultStationId: activeStationId.slice(0, 64),
+        preferredLanguage: lang,
+        preferredCountryCode: activeAdCountryCode,
+        muteShopOffers: notificationPrefs.muteShopOffers,
+        muteWardenAlerts: notificationPrefs.muteWardenAlerts,
+        muteAssocAlerts: notificationPrefs.muteAssocAlerts,
+        muteCommunityAlerts: notificationPrefs.muteCommunityAlerts,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  };
+
+  const handleGoogleLogin = async (): Promise<'signed_in' | 'needs_profile'> => {
     setAuthNotice(null);
-    await signInWithEmailAndPassword(auth, email, password);
+    authRegistrationInFlightRef.current = true;
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      const emailLower = (cred.user.email || '').trim().toLowerCase();
+      const isPrimaryAdminAccount = emailLower === SUPER_ADMIN_EMAIL.toLowerCase();
+
+      if (isPrimaryAdminAccount) {
+        await ensurePrimaryAdminProfile(cred.user);
+        setPendingProfileSetup(null);
+        return 'signed_in';
+      }
+
+      const snap = await getDoc(doc(db, 'users', cred.user.uid));
+      if (snap.exists()) {
+        setPendingProfileSetup(null);
+        return 'signed_in';
+      }
+
+      // Brand-new Google user: DO NOT auto-enter site — require Role Selection step first!
+      if (appSettings.killSwitchRegistrations) {
+        await signOut(auth);
+        throw new Error('Registracija novih naloga je privremeno pauzirana radi održavanja sistema.');
+      }
+      migratedForUidRef.current = null;
+      setPendingProfileSetup({
+        uid: cred.user.uid,
+        email: emailLower,
+        displayName: (cred.user.displayName || '').trim(),
+        provider: 'google',
+      });
+      return 'needs_profile';
+    } finally {
+      authRegistrationInFlightRef.current = false;
+    }
+  };
+
+  const handleEmailLogin = async (
+    email: string,
+    password: string
+  ): Promise<'signed_in' | 'needs_profile'> => {
+    setAuthNotice(null);
+    authRegistrationInFlightRef.current = true;
+    try {
+      const cred = await signInWithEmailAndPassword(auth, email, password);
+      const emailLower = (cred.user.email || '').trim().toLowerCase();
+      const isPrimaryAdminAccount = emailLower === SUPER_ADMIN_EMAIL.toLowerCase();
+
+      if (isPrimaryAdminAccount) {
+        await ensurePrimaryAdminProfile(cred.user);
+        setPendingProfileSetup(null);
+        return 'signed_in';
+      }
+
+      const snap = await getDoc(doc(db, 'users', cred.user.uid));
+      if (snap.exists()) {
+        setPendingProfileSetup(null);
+        return 'signed_in';
+      }
+
+      migratedForUidRef.current = null;
+      setPendingProfileSetup({
+        uid: cred.user.uid,
+        email: emailLower,
+        displayName: (cred.user.displayName || '').trim(),
+        provider: 'email',
+      });
+      return 'needs_profile';
+    } finally {
+      authRegistrationInFlightRef.current = false;
+    }
+  };
+
+  const handleCompletePendingProfileSetup = async (
+    displayName: string,
+    roleMeta: RegistrationRolePayload
+  ) => {
+    const current = auth.currentUser;
+    if (!current || !pendingProfileSetup || current.uid !== pendingProfileSetup.uid) {
+      throw new Error('Sesija je istekla. Pokušajte ponovo.');
+    }
+    const accountRole: UserAccountRole = roleMeta.accountRole || 'angler';
+    if (accountRole === 'youtuber') {
+      if (!roleMeta.youtubeChannelUrl || !isValidYoutubeChannelUrl(roleMeta.youtubeChannelUrl)) {
+        throw new Error('Unesi ispravan zvanični link YouTube kanala (youtube.com ili youtu.be).');
+      }
+      if (!roleMeta.youtubeRulesAccepted) {
+        throw new Error('Potvrdi pravila YouTuber programa pre slanja prijave.');
+      }
+    }
+
+    authRegistrationInFlightRef.current = true;
+    try {
+      const cleanName = (
+        displayName.trim() ||
+        current.displayName ||
+        current.email?.split('@')[0] ||
+        'Ribolovac'
+      ).slice(0, 80);
+      if (cleanName && cleanName !== current.displayName) {
+        await updateProfile(current, { displayName: cleanName }).catch(() => {});
+      }
+      await saveNewUserProfileAndRoleDocs(current, cleanName, roleMeta);
+      setPendingProfileSetup(null);
+      migratedForUidRef.current = null;
+      await signOut(auth);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `users/${current.uid}`);
+      throw err;
+    } finally {
+      authRegistrationInFlightRef.current = false;
+    }
+  };
+
+  const handleCancelPendingProfileSetup = async () => {
+    const current = auth.currentUser;
+    const isPrimaryAdminAccount =
+      (current?.email || '').trim().toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase();
+    setPendingProfileSetup(null);
+    migratedForUidRef.current = null;
+    if (current && !isPrimaryAdminAccount) {
+      await signOut(auth).catch(() => {});
+    }
   };
 
   const notifyAdminAboutApplication = async (payload: {
@@ -7574,98 +7852,32 @@ export default function App() {
       }
     }
 
-    const cred = await createUserWithEmailAndPassword(auth, email, password);
-    const cleanName = (displayName.trim() || email.split('@')[0] || 'Ribolovac').slice(0, 80);
-    if (cleanName) {
-      await updateProfile(cred.user, { displayName: cleanName });
-    }
-
-    const approvalStatus: UserApprovalStatus =
-      accountRole === 'angler' ? 'active' : 'pending_approval';
-    const regCountry = roleMeta?.countryCode || activeAdCountryCode || 'RS';
-    const trialUntilTs = Timestamp.fromMillis(Date.now() + 30 * 24 * 60 * 60 * 1000);
-
+    authRegistrationInFlightRef.current = true;
     try {
-      const userPayload: Record<string, unknown> = {
-        ownerId: cred.user.uid,
-        displayName: cleanName,
-        email: email.trim().toLowerCase().slice(0, 128),
-        accountRole,
-        approvalStatus,
-        trialEndsAt: trialUntilTs,
-        defaultStationId: activeStationId.slice(0, 64),
-        preferredLanguage: lang,
-        preferredCountryCode: regCountry,
-        muteShopOffers: notificationPrefs.muteShopOffers,
-        muteWardenAlerts: notificationPrefs.muteWardenAlerts,
-        muteAssocAlerts: notificationPrefs.muteAssocAlerts,
-        muteCommunityAlerts: notificationPrefs.muteCommunityAlerts,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      };
-      if (roleMeta?.organizationName?.trim()) {
-        userPayload.pendingOrgName = roleMeta.organizationName.trim().slice(0, 120);
-      }
-      await setDoc(doc(db, 'users', cred.user.uid), userPayload, { merge: true });
-
-      // Store Viber/WhatsApp contact phone strictly in isolated private collection (owner + Admin ONLY)
-      if (roleMeta?.contactPhone?.trim()) {
-        const contactPayload: Record<string, unknown> = {
-          ownerId: cred.user.uid,
-          phone: roleMeta.contactPhone.trim().slice(0, 40),
-          contactChannel: 'viber_whatsapp',
-          email: email.trim().toLowerCase().slice(0, 128),
-          accountRole,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        };
-        if (roleMeta.organizationName?.trim()) {
-          contactPayload.organizationName = roleMeta.organizationName.trim().slice(0, 120);
-        }
-        await setDoc(doc(db, 'user_private_contacts', cred.user.uid), contactPayload, { merge: true });
+      const cred = await createUserWithEmailAndPassword(auth, email, password);
+      const cleanName = (displayName.trim() || email.split('@')[0] || 'Ribolovac').slice(0, 80);
+      if (cleanName) {
+        await updateProfile(cred.user, { displayName: cleanName });
       }
 
-      // If registering as YouTuber, create pending profile in youtuber_profiles (no phone stored here!)
-      if (accountRole === 'youtuber' && roleMeta?.youtubeChannelUrl) {
-        await setDoc(doc(db, 'youtuber_profiles', cred.user.uid), {
-          ownerId: cred.user.uid,
-          displayName: cleanName.slice(0, 80),
-          channelName: (roleMeta.organizationName?.trim() || cleanName).slice(0, 100),
-          channelUrl: roleMeta.youtubeChannelUrl.trim().slice(0, 300),
-          shortDescription: (roleMeta.youtubeShortDesc || '').trim().slice(0, 140),
-          countryCode: regCountry,
-          status: 'pending',
-          warningsCount: 0,
-          rulesAccepted: true,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
+      try {
+        await saveNewUserProfileAndRoleDocs(cred.user, cleanName, roleMeta);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, `users/${cred.user.uid}`);
       }
 
-      if (accountRole !== 'angler') {
-        void notifyAdminAboutApplication({
-          applicantName: cleanName,
-          applicantEmail: email.trim().toLowerCase(),
-          role: accountRole,
-          organizationName: roleMeta?.organizationName?.trim(),
-          phone: roleMeta?.contactPhone?.trim(),
-          youtubeUrl: roleMeta?.youtubeChannelUrl?.trim(),
-          countryCode: regCountry,
-        });
+      try {
+        await sendEmailVerification(cred.user);
+      } catch {
+        // Verification email best effort
       }
-    } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, `users/${cred.user.uid}`);
-    }
 
-    try {
-      await sendEmailVerification(cred.user);
-      setAuthNotice(
-        accountRole === 'angler'
-          ? `Nalog je kreiran sa 30 dana besplatnog Premium pristupa! Poslali smo link za potvrdu na ${email}.`
-          : `Prijava je poslata Adminu na odobrenje (uključeno 30 dana probnog perioda). Poslali smo link za potvrdu na ${email}.`
-      );
-    } catch {
-      // Verification email best effort
+      // Sign out temporary creation session so user explicitly sees confirmation and signs in via email
+      setPendingProfileSetup(null);
+      migratedForUidRef.current = null;
+      await signOut(auth);
+    } finally {
+      authRegistrationInFlightRef.current = false;
     }
   };
 
@@ -15729,6 +15941,13 @@ export default function App() {
 
   const handleRejectPartnerAccount = async (uid: string) => {
     if (!isAdmin || !user) return;
+    const target = allUserProfiles.find((u) => u.ownerId === uid || u.id === uid);
+    if (
+      target?.email &&
+      target.email.trim().toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase()
+    ) {
+      throw new Error('Glavni Admin nalog ne može biti zabranjen.');
+    }
     await updateDoc(doc(db, 'users', uid), {
       approvalStatus: 'rejected',
       updatedAt: serverTimestamp(),
@@ -16421,6 +16640,42 @@ export default function App() {
       await setDoc(doc(db, 'on_water_chats', msgId), payload);
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `on_water_chats/${msgId}`);
+      throw error;
+    }
+  };
+
+  const handleDeleteOnWaterMessage = async (msgId: string) => {
+    if (!msgId) return;
+    if (isPresentationMode) {
+      setDemoOnWaterMessages((prev) =>
+        prev.filter((m) => m.id !== msgId || (m.senderId !== effectiveUid && !isAdmin))
+      );
+      return;
+    }
+    if (!user) return;
+    try {
+      await deleteDoc(doc(db, 'on_water_chats', msgId));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `on_water_chats/${msgId}`);
+      throw error;
+    }
+  };
+
+  const handleClearMyOnWaterMessages = async (msgIds: string[]) => {
+    const uniqueIds = Array.from(new Set(msgIds.filter(Boolean)));
+    if (uniqueIds.length === 0) return;
+    if (isPresentationMode) {
+      const idSet = new Set(uniqueIds);
+      setDemoOnWaterMessages((prev) =>
+        prev.filter((m) => !idSet.has(m.id) || (m.senderId !== effectiveUid && !isAdmin))
+      );
+      return;
+    }
+    if (!user) return;
+    try {
+      await Promise.all(uniqueIds.map((id) => deleteDoc(doc(db, 'on_water_chats', id))));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, 'on_water_chats/batch');
       throw error;
     }
   };
@@ -20521,12 +20776,12 @@ export default function App() {
                   onClick={() => openPremiumModal(undefined, 'premium')}
                   title={
                     myUserProfile?.premiumPermanent
-                      ? 'Trajni VIP Premijum aktivan'
+                      ? 'Trajni VIP Premium aktivan'
                       : userPremiumUntilMs && userPremiumUntilMs > Date.now()
-                        ? `Premijum aktivan do ${new Date(userPremiumUntilMs).toLocaleDateString('sr-RS')}`
+                        ? `Premium aktivan do ${new Date(userPremiumUntilMs).toLocaleDateString('sr-RS')}`
                         : trialDaysLeft > 0
-                          ? `Probni period: još ${trialDaysLeft} dana — klikni za godišnji Premijum`
-                          : 'Pređi na godišnji Premium'
+                          ? `Premium pristup: još ${trialDaysLeft} dana — klikni za godišnji Premium`
+                          : 'Aktiviraj godišnji Premium'
                   }
                   className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                     myUserProfile?.premiumPermanent || (userPremiumUntilMs && userPremiumUntilMs > Date.now())
@@ -20544,10 +20799,10 @@ export default function App() {
                   />
                   <span className="hidden md:inline">
                     {myUserProfile?.premiumPermanent || (userPremiumUntilMs && userPremiumUntilMs > Date.now())
-                      ? 'Premijum'
+                      ? 'Premium'
                       : !hasPremiumAccess
-                        ? 'Pređi na Premium'
-                        : `Probni (${trialDaysLeft}d)`}
+                        ? 'Premium'
+                        : `Premium (${trialDaysLeft}d)`}
                   </span>
                 </button>
                 {appSettings.donationsEnabled !== false && (
@@ -20898,6 +21153,8 @@ export default function App() {
                   onToggleWaterPresence={handleToggleWaterPresence}
                   onWaterMessages={isPresentationMode ? demoOnWaterMessages : onWaterMessages}
                   onSendOnWaterMessage={handleSendOnWaterMessage}
+                  onDeleteOnWaterMessage={handleDeleteOnWaterMessage}
+                  onClearMyOnWaterMessages={handleClearMyOnWaterMessages}
                   youtubers={activeYoutubers}
                   onReportYoutuber={handleReportYoutuber}
                 />
@@ -21773,7 +22030,10 @@ export default function App() {
           setIsAuthModalOpen(false);
         }}
         defaultCountryCode={activeAdCountryCode}
+        pendingProfileSetup={pendingProfileSetup}
         onGoogleLogin={handleGoogleLogin}
+        onCompletePendingProfileSetup={handleCompletePendingProfileSetup}
+        onCancelPendingProfileSetup={handleCancelPendingProfileSetup}
         onEmailLogin={handleEmailLogin}
         onEmailRegister={handleEmailRegister}
         onPasswordReset={handlePasswordReset}
@@ -22062,6 +22322,38 @@ export default function App() {
 
       {/* Autopilot Service Worker New Version Toast */}
       {!isPresentationMode && <PwaUpdateBanner />}
+
+      {/* Real-Time Banned / Suspended Member Lock Screen (Primary Admin & Admins ALWAYS exempt) */}
+      {!isPresentationMode &&
+        user &&
+        !isAdmin &&
+        myUserProfile?.approvalStatus === 'rejected' && (
+          <div className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-950/95 p-4 backdrop-blur-sm">
+            <div className="w-full max-w-md rounded-3xl border border-rose-500/40 bg-white p-6 text-center shadow-2xl space-y-4">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-100 text-rose-700">
+                <ShieldAlert className="h-7 w-7" aria-hidden="true" />
+              </div>
+              <div className="space-y-1.5">
+                <h2 className="font-display text-lg font-extrabold text-[#141E19]">
+                  {lang === 'sr' ? 'Pristup nalogu je zabranjen' : 'Account access suspended'}
+                </h2>
+                <p className="text-xs leading-relaxed text-[#47554E]">
+                  {lang === 'sr'
+                    ? 'Administrator EuroFishHub-a je privremeno ili trajno zabranio pristup ovom nalogu. Ako smatraš da je u pitanju greška, kontaktiraj podršku.'
+                    : 'An EuroFishHub administrator has restricted access to this account. If you believe this is an error, please contact support.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 text-sm font-bold text-white hover:bg-rose-700"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                {lang === 'sr' ? 'Odjavi se' : 'Sign out'}
+              </button>
+            </div>
+          </div>
+        )}
     </div>
     </EnabledCountriesProvider>
   );

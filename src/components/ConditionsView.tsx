@@ -153,6 +153,8 @@ interface ConditionsViewProps {
     recipient: { uid: string; displayName: string; waterName?: string },
     text: string
   ) => Promise<void>;
+  onDeleteOnWaterMessage?: (msgId: string) => Promise<void>;
+  onClearMyOnWaterMessages?: (msgIds: string[]) => Promise<void>;
   youtubers?: YoutuberProfile[];
   onReportYoutuber?: (yt: YoutuberProfile, reason: string) => Promise<void>;
 }
@@ -266,6 +268,8 @@ export const ConditionsView: React.FC<ConditionsViewProps> = ({
   onToggleWaterPresence,
   onWaterMessages = [],
   onSendOnWaterMessage,
+  onDeleteOnWaterMessage,
+  onClearMyOnWaterMessages,
   youtubers = [],
   onReportYoutuber,
 }) => {
@@ -732,6 +736,8 @@ export const ConditionsView: React.FC<ConditionsViewProps> = ({
           onTogglePresence={onToggleWaterPresence}
           onWaterMessages={onWaterMessages}
           onSendOnWaterMessage={onSendOnWaterMessage}
+          onDeleteOnWaterMessage={onDeleteOnWaterMessage}
+          onClearMyOnWaterMessages={onClearMyOnWaterMessages}
         />
       )}
 

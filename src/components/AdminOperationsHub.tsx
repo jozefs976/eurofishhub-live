@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Ban,
   Banknote,
   Bot,
   CheckCircle2,
@@ -8,6 +9,7 @@ import {
   Crown,
   ExternalLink,
   Flag,
+  Globe2,
   Heart,
   History,
   Loader2,
@@ -15,12 +17,16 @@ import {
   Phone,
   RotateCcw,
   Save,
+  Search,
   ShieldAlert,
+  ShieldCheck,
   Trash2,
   UserCheck,
+  Users,
   XCircle,
   Youtube,
 } from 'lucide-react';
+import { SUPER_ADMIN_EMAIL } from '../firebase';
 import {
   AppSiteSettings,
   PaymentSubmissionRecord,
@@ -85,6 +91,44 @@ function formatRoleSr(role?: string): string {
   }
 }
 
+const COUNTRY_NAMES_SR: Record<string, string> = {
+  RS: 'Srbija',
+  HR: 'Hrvatska',
+  BA: 'Bosna i Hercegovina',
+  ME: 'Crna Gora',
+  MK: 'Severna Makedonija',
+  SI: 'Slovenija',
+  HU: 'Mađarska',
+  SK: 'Slovačka',
+  CZ: 'Češka',
+  AT: 'Austrija',
+  DE: 'Nemačka',
+  CH: 'Švajcarska',
+  RO: 'Rumunija',
+  BG: 'Bugarska',
+  PL: 'Poljska',
+  IT: 'Italija',
+  FR: 'Francuska',
+  ES: 'Španija',
+  NL: 'Holandija',
+  BE: 'Belgija',
+  GR: 'Grčka',
+  SE: 'Švedska',
+  NO: 'Norveška',
+  DK: 'Danska',
+  FI: 'Finska',
+  GB: 'Velika Britanija',
+  IE: 'Irska',
+  PT: 'Portugal',
+  UA: 'Ukrajina',
+};
+
+function getCountryDisplaySr(code?: string): string {
+  const c = (code || 'RS').trim().toUpperCase();
+  const name = COUNTRY_NAMES_SR[c];
+  return name ? `${name} (${c})` : c;
+}
+
 export const AdminOperationsHub: React.FC<AdminOperationsHubProps> = ({
   mode,
   isAdmin,
@@ -131,10 +175,63 @@ export const AdminOperationsHub: React.FC<AdminOperationsHubProps> = ({
   const [ytReasonById, setYtReasonById] = useState<Record<string, string>>({});
   const [ytDurationById, setYtDurationById] = useState<Record<string, number>>({});
 
+  // Members directory filter & inline ban confirmation state
+  const [selectedCountry, setSelectedCountry] = useState<string>('ALL');
+  const [memberStatusFilter, setMemberStatusFilter] = useState<'all' | 'active' | 'banned'>('all');
+  const [memberSearch, setMemberSearch] = useState('');
+  const [confirmBanUid, setConfirmBanUid] = useState<string | null>(null);
+
   const pendingAccounts = useMemo(
     () => userProfiles.filter((u) => u.approvalStatus === 'pending_approval'),
     [userProfiles]
   );
+
+  const countryBreakdown = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const u of userProfiles) {
+      const code = (u.preferredCountryCode || 'RS').trim().toUpperCase() || 'RS';
+      counts.set(code, (counts.get(code) || 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .map(([code, count]) => ({ code, count, label: getCountryDisplaySr(code) }))
+      .sort((a, b) => b.count - a.count || a.code.localeCompare(b.code));
+  }, [userProfiles]);
+
+  const bannedCount = useMemo(
+    () => userProfiles.filter((u) => u.approvalStatus === 'rejected').length,
+    [userProfiles]
+  );
+
+  const filteredMembers = useMemo(() => {
+    const q = memberSearch.trim().toLowerCase();
+    return userProfiles
+      .filter((u) => {
+        const code = (u.preferredCountryCode || 'RS').trim().toUpperCase() || 'RS';
+        if (selectedCountry !== 'ALL' && code !== selectedCountry) return false;
+        if (memberStatusFilter === 'banned' && u.approvalStatus !== 'rejected') return false;
+        if (memberStatusFilter === 'active' && u.approvalStatus === 'rejected') return false;
+        if (q) {
+          const hay = [
+            u.displayName,
+            u.email,
+            u.pendingOrgName,
+            formatRoleSr(u.accountRole),
+            getCountryDisplaySr(code),
+          ]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const aBanned = a.approvalStatus === 'rejected' ? 1 : 0;
+        const bBanned = b.approvalStatus === 'rejected' ? 1 : 0;
+        if (aBanned !== bBanned) return bBanned - aBanned;
+        return (a.displayName || a.email || '').localeCompare(b.displayName || b.email || '');
+      });
+  }, [userProfiles, selectedCountry, memberStatusFilter, memberSearch]);
 
   const pendingPayments = useMemo(
     () => paymentSubmissions.filter((p) => p.status === 'pending'),
@@ -338,6 +435,252 @@ export const AdminOperationsHub: React.FC<AdminOperationsHubProps> = ({
                           Odbij
                         </button>
                       </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* ALL MEMBERS BY COUNTRY + DIRECT ADMIN BAN / UNBAN */}
+          <div className="rounded-2xl border border-slate-700/80 bg-slate-900/85 p-4 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-extrabold text-white flex items-center gap-2">
+                  <Globe2 className="w-5 h-5 text-emerald-400" />
+                  Svi članovi po državama ({userProfiles.length})
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Pregled registrovanih članova po državama i direktna zabrana / ukidanje zabrane pristupa iz Admin panela.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setMemberStatusFilter('all')}
+                  className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition-colors ${
+                    memberStatusFilter === 'all'
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                  }`}
+                >
+                  Svi ({userProfiles.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMemberStatusFilter('active')}
+                  className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition-colors ${
+                    memberStatusFilter === 'active'
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                  }`}
+                >
+                  Aktivni ({userProfiles.length - bannedCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMemberStatusFilter('banned')}
+                  className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition-colors ${
+                    memberStatusFilter === 'banned'
+                      ? 'bg-rose-500 text-white'
+                      : 'bg-slate-800 text-rose-300 hover:bg-slate-700'
+                  }`}
+                >
+                  Zabranjeni ({bannedCount})
+                </button>
+              </div>
+            </div>
+
+            {/* Country counters strip */}
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSelectedCountry('ALL')}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors ${
+                  selectedCountry === 'ALL'
+                    ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                    : 'border-slate-700 bg-slate-950/70 text-slate-300 hover:border-slate-500'
+                }`}
+              >
+                <Users className="h-3.5 w-3.5" />
+                <span>Sve države</span>
+                <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-white">
+                  {userProfiles.length}
+                </span>
+              </button>
+              {countryBreakdown.map((item) => {
+                const active = selectedCountry === item.code;
+                return (
+                  <button
+                    key={item.code}
+                    type="button"
+                    onClick={() => setSelectedCountry(item.code)}
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors ${
+                      active
+                        ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                        : 'border-slate-700 bg-slate-950/70 text-slate-300 hover:border-slate-500'
+                    }`}
+                  >
+                    <span>{item.label}</span>
+                    <span
+                      className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
+                        active ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-white'
+                      }`}
+                    >
+                      {item.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Quick search */}
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={memberSearch}
+                onChange={(e) => setMemberSearch(e.target.value)}
+                placeholder="Pretraži člana po imenu, email adresi, državi ili ulozi..."
+                className="min-h-[40px] w-full rounded-xl border border-slate-700 bg-slate-950/80 pl-9 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+
+            {/* Filtered Members List */}
+            {filteredMembers.length === 0 ? (
+              <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 text-center text-xs text-slate-400">
+                Nema pronađenih članova za izabrani filter.
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-[460px] overflow-y-auto pr-1">
+                {filteredMembers.map((u) => {
+                  const isBanned = u.approvalStatus === 'rejected';
+                  const isPending = u.approvalStatus === 'pending_approval';
+                  const isPrimaryAdminAccount =
+                    (u.email || '').trim().toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase();
+                  const countryCode = (u.preferredCountryCode || 'RS').trim().toUpperCase();
+                  const nowMs = Date.now();
+                  const membershipBadge = u.premiumPermanent
+                    ? { label: 'VIP Trajni', cls: 'bg-amber-500/20 text-amber-200 border border-amber-500/40' }
+                    : u.premiumUntilMs && u.premiumUntilMs > nowMs
+                      ? {
+                          label: `Premium do ${new Date(u.premiumUntilMs).toLocaleDateString('sr-RS')}`,
+                          cls: 'bg-emerald-500/20 text-emerald-200 border border-emerald-500/30',
+                        }
+                      : u.trialEndsAtMs && u.trialEndsAtMs > nowMs
+                        ? {
+                            label: `Premium (${Math.max(1, Math.ceil((u.trialEndsAtMs - nowMs) / 86400000))}d)`,
+                            cls: 'bg-sky-500/15 text-sky-200 border border-sky-500/30',
+                          }
+                        : { label: 'Osnovni', cls: 'bg-slate-800 text-slate-300' };
+
+                  return (
+                    <div
+                      key={u.id}
+                      className={`rounded-xl border p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+                        isBanned
+                          ? 'border-rose-500/40 bg-rose-950/30'
+                          : 'border-slate-800 bg-slate-950/70'
+                      }`}
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs sm:text-sm font-extrabold text-white truncate">
+                            {u.displayName || u.email || u.ownerId}
+                          </span>
+                          <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-slate-200">
+                            {getCountryDisplaySr(countryCode)}
+                          </span>
+                          <span className="rounded bg-slate-800/90 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
+                            {formatRoleSr(u.accountRole)}
+                          </span>
+                          <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${membershipBadge.cls}`}>
+                            {membershipBadge.label}
+                          </span>
+                          {isPrimaryAdminAccount && (
+                            <span className="inline-flex items-center gap-1 rounded bg-amber-500 px-1.5 py-0.5 text-[10px] font-extrabold text-slate-950">
+                              <ShieldCheck className="h-3 w-3" />
+                              Glavni Admin
+                            </span>
+                          )}
+                          {isBanned && (
+                            <span className="inline-flex items-center gap-1 rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                              <Ban className="h-3 w-3" />
+                              ZABRANJEN
+                            </span>
+                          )}
+                          {isPending && (
+                            <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">
+                              Na čekanju
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-slate-400 truncate">
+                          {u.email || '—'}
+                          {u.pendingOrgName ? ` · ${u.pendingOrgName}` : ''}
+                        </div>
+                      </div>
+
+                      {isAdmin && !isPrimaryAdminAccount && (
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {isBanned ? (
+                            <button
+                              type="button"
+                              disabled={busyId === `unban_${u.ownerId}`}
+                              onClick={() =>
+                                runAction(
+                                  `unban_${u.ownerId}`,
+                                  () => onApproveUserAccount(u.ownerId),
+                                  `Zabrana je uklonjena za člana ${u.displayName || u.email}.`
+                                )
+                              }
+                              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 px-3 text-xs font-extrabold text-slate-950 disabled:opacity-50 cursor-pointer"
+                            >
+                              {busyId === `unban_${u.ownerId}` ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <RotateCcw className="h-3.5 w-3.5" />
+                              )}
+                              Ukloni zabranu
+                            </button>
+                          ) : confirmBanUid === u.ownerId ? (
+                            <div className="inline-flex items-center gap-1 rounded-lg border border-rose-500/50 bg-rose-950/70 px-2 py-1 text-[11px]">
+                              <span className="font-bold text-rose-200">Zabrani?</span>
+                              <button
+                                type="button"
+                                disabled={busyId === `ban_${u.ownerId}`}
+                                onClick={async () => {
+                                  await runAction(
+                                    `ban_${u.ownerId}`,
+                                    () => onRejectUserAccount(u.ownerId),
+                                    `Članu ${u.displayName || u.email} je zabranjen pristup.`
+                                  );
+                                  setConfirmBanUid(null);
+                                }}
+                                className="rounded bg-rose-600 px-2 py-0.5 font-extrabold text-white hover:bg-rose-500 disabled:opacity-50"
+                              >
+                                Da
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmBanUid(null)}
+                                className="rounded bg-slate-800 px-2 py-0.5 font-semibold text-slate-200 hover:bg-slate-700"
+                              >
+                                Ne
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmBanUid(u.ownerId)}
+                              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-rose-500/45 bg-rose-500/15 hover:bg-rose-600 hover:text-white px-3 text-xs font-bold text-rose-300 transition-colors cursor-pointer"
+                            >
+                              <Ban className="h-3.5 w-3.5" />
+                              Zabrani
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
