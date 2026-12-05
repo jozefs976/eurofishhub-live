@@ -40,6 +40,7 @@ import {
   ForumRoom,
 } from '../types/fishing';
 import { compressImageFile } from '../utils/imageUtils';
+import { PhotoUploadButtons } from './PhotoUploadButtons';
 
 export interface ForumPostingOrgOption {
   id: string;
@@ -473,8 +474,7 @@ export const ForumChatView: React.FC<ForumChatViewProps> = ({
     }
   }, [activeTopicId]);
 
-  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const handlePhotoFile = async (file: File | undefined) => {
     if (!file) return;
     setPhotoBusy(true);
     setPostError(null);
@@ -485,7 +485,6 @@ export const ForumChatView: React.FC<ForumChatViewProps> = ({
       setPostError('Fotografija je prevelika ili nepodržanog formata.');
     } finally {
       setPhotoBusy(false);
-      e.target.value = '';
     }
   };
 
@@ -1177,16 +1176,13 @@ export const ForumChatView: React.FC<ForumChatViewProps> = ({
 
           {activeRoom === 'izvestaji_vode' && (
             <div className="flex flex-wrap items-center gap-3">
-              <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3.5 text-xs font-semibold text-[#134E3A] hover:bg-[#EEF2EC]">
-                <Camera className="h-4 w-4" aria-hidden="true" />
-                {photoBusy ? 'Obrada slike...' : 'Dodaj sliku (opciono)'}
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handlePhotoUpload}
-                  className="hidden"
-                />
-              </label>
+              <PhotoUploadButtons
+                onFilesSelected={(files) => handlePhotoFile(files[0])}
+                lang={lang}
+                busy={photoBusy}
+                busyLabel="Obrada slike..."
+                compact
+              />
               {photoDataUrl && (
                 <div className="inline-flex items-center gap-2 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] p-1.5">
                   <img

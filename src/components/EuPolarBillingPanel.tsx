@@ -28,6 +28,7 @@ import {
 } from '../config/polarPlans';
 import { EuBillingPlanId, EuBillingRequest } from '../types/fishing';
 import { compressImageFile } from '../utils/imageUtils';
+import { PhotoUploadButtons } from './PhotoUploadButtons';
 
 export interface EuPolarApplicationDraft {
   planId: EuBillingPlanId;
@@ -151,16 +152,21 @@ export const EuPolarBillingPanel: React.FC<EuPolarBillingPanelProps> = ({
     }
   };
 
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const [bannerPhotoBusy, setBannerPhotoBusy] = useState(false);
+
+  const handleImageUpload = async (files: File[]) => {
+    const file = files[0];
     if (!file) return;
     setErrorMsg(null);
+    setBannerPhotoBusy(true);
     try {
       const maxWidth = selectedPlan === 'eu_main_patron' || selectedPlan === 'eu_site_sponsor' ? 1280 : 960;
       const compressed = await compressImageFile(file, maxWidth, 0.78);
       setBannerImageDataUrl(compressed);
     } catch {
       setErrorMsg(isSr ? 'Nije uspelo učitavanje slike/banera.' : 'Failed to load image/banner.');
+    } finally {
+      setBannerPhotoBusy(false);
     }
   };
 
@@ -743,28 +749,21 @@ export const EuPolarBillingPanel: React.FC<EuPolarBillingPanelProps> = ({
 
         {/* High-res Banner / Photo upload */}
         <div className="space-y-2">
-          <label className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#134E3A]/40 bg-[#F7F8F5] px-3 text-xs font-bold text-[#134E3A] hover:bg-[#ECFDF5] cursor-pointer">
-            <Upload className="h-4 w-4" />
-            <span>
-              {bannerImageDataUrl
-                ? isSr
-                  ? 'Zameni baner / fotografiju'
-                  : 'Replace banner / photo'
-                : selectedPlan === 'eu_main_patron' || selectedPlan === 'eu_site_sponsor'
-                  ? isSr
-                    ? 'Postavi baner visoke rezolucije *'
-                    : 'Upload high-resolution banner *'
-                  : isSr
-                    ? 'Postavi fotografiju / logo (preporučeno)'
-                    : 'Upload photo / logo (recommended)'}
-            </span>
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              onChange={handleImageUpload}
-              className="sr-only"
-            />
-          </label>
+          <span className="block text-[11px] font-bold text-[#141E19]">
+            {selectedPlan === 'eu_main_patron' || selectedPlan === 'eu_site_sponsor'
+              ? isSr
+                ? 'Baner visoke rezolucije *'
+                : 'High-resolution banner *'
+              : isSr
+                ? 'Fotografija / logo (preporučeno)'
+                : 'Photo / logo (recommended)'}
+          </span>
+          <PhotoUploadButtons
+            onFilesSelected={handleImageUpload}
+            lang={isSr ? 'sr' : 'en'}
+            busy={bannerPhotoBusy}
+            compact
+          />
           {bannerImageDataUrl && (
             <div className="flex items-center gap-2.5 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] p-2">
               <img

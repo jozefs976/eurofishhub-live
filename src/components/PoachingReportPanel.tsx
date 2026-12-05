@@ -15,6 +15,7 @@ import { useI18n } from '../i18n/I18nContext';
 import { getPhaseBText } from '../i18n/phaseBTranslations';
 import { LangRecord, PoachingIncidentType, PoachingReport } from '../types/fishing';
 import { compressImageFile } from '../utils/imageUtils';
+import { PhotoUploadButtons } from './PhotoUploadButtons';
 
 interface PoachingReportPanelProps {
   activeRiver: string;
@@ -440,8 +441,7 @@ export const PoachingReportPanel: React.FC<PoachingReportPanelProps> = ({
     );
   };
 
-  const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const handlePhotoFile = async (file: File | undefined) => {
     if (!file) return;
     try {
       const compressed = await compressImageFile(file, 720, 0.65);
@@ -451,7 +451,6 @@ export const PoachingReportPanel: React.FC<PoachingReportPanelProps> = ({
     } catch {
       // ignore invalid image
     }
-    e.target.value = '';
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -630,16 +629,11 @@ export const PoachingReportPanel: React.FC<PoachingReportPanelProps> = ({
                       : cp.gpsBtn}
                 </button>
 
-                <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-xs font-semibold text-[#141E19] hover:bg-[#EEF2EC]">
-                  <Camera className="h-3.5 w-3.5 text-[#134E3A]" aria-hidden="true" />
-                  <span>{cp.photoBtn}</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handlePhotoSelect}
-                    className="hidden"
-                  />
-                </label>
+                <PhotoUploadButtons
+                  onFilesSelected={(files) => handlePhotoFile(files[0])}
+                  lang={lang}
+                  compact
+                />
 
                 {photoDataUrl && (
                   <button

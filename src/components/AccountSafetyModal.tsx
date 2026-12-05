@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   AlertTriangle,
+  Award,
   Building2,
   CheckCircle2,
   Crown,
@@ -19,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 import {
+  HonoraryBadgeTier,
   LangRecord,
   UserAccountRole,
   UserApprovalStatus,
@@ -41,6 +43,8 @@ interface AccountSafetyModalProps {
   hasActivePremium?: boolean;
   premiumPermanent?: boolean;
   premiumUntilMs?: number | null;
+  honoraryBadge?: HonoraryBadgeTier;
+  honoraryBadgeNote?: string;
   joinedOrgName?: string | null;
   joinedOrgCode?: string | null;
   privatePhone?: string | null;
@@ -303,6 +307,8 @@ export const AccountSafetyModal: React.FC<AccountSafetyModalProps> = ({
   hasActivePremium = false,
   premiumPermanent = false,
   premiumUntilMs,
+  honoraryBadge = 'none',
+  honoraryBadgeNote,
   joinedOrgName,
   joinedOrgCode,
   privatePhone,
@@ -508,6 +514,37 @@ export const AccountSafetyModal: React.FC<AccountSafetyModalProps> = ({
         {/* Account Role, Trial / Premium Status & Actions */}
         {isSignedIn && (
           <div className="rounded-2xl border border-[#134E3A]/25 bg-[#ECFDF5]/80 p-4 space-y-3">
+            {honoraryBadge && honoraryBadge !== 'none' && (
+              <div
+                className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-extrabold ${
+                  honoraryBadge === 'vip_patron'
+                    ? 'border-amber-300 bg-amber-50 text-amber-900'
+                    : honoraryBadge === 'sponsor'
+                      ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
+                      : 'border-sky-300 bg-sky-50 text-sky-900'
+                }`}
+              >
+                <Award className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <div>
+                  <div>
+                    {honoraryBadge === 'vip_patron'
+                      ? isSr
+                        ? 'VIP Pokrovitelj platforme EuroFishHub'
+                        : 'EuroFishHub VIP Patron'
+                      : honoraryBadge === 'sponsor'
+                        ? isSr
+                          ? 'Zvanični Sponzor zajednice EuroFishHub'
+                          : 'Official EuroFishHub Sponsor'
+                        : isSr
+                          ? 'Prijatelj sajta EuroFishHub'
+                          : 'EuroFishHub Site Friend'}
+                  </div>
+                  {honoraryBadgeNote && (
+                    <div className="text-[11px] font-semibold opacity-80">{honoraryBadgeNote}</div>
+                  )}
+                </div>
+              </div>
+            )}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="space-y-0.5">
                 <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#141E19]">

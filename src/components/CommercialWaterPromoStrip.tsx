@@ -42,6 +42,7 @@ export function formatPromoExpiry(iso?: string, lang: LanguageCode = 'sr'): stri
 interface CommercialWaterBottomBarProps {
   waters: CommercialWater[];
   lang: LanguageCode;
+  activeCountryCode?: string;
   isAdmin?: boolean;
   onOpenWaters: (waterId?: string) => void;
   onOpenAdmin?: () => void;
@@ -50,6 +51,7 @@ interface CommercialWaterBottomBarProps {
 export const CommercialWaterBottomBar: React.FC<CommercialWaterBottomBarProps> = ({
   waters,
   lang,
+  activeCountryCode,
   isAdmin = false,
   onOpenWaters,
   onOpenAdmin,
@@ -58,16 +60,27 @@ export const CommercialWaterBottomBar: React.FC<CommercialWaterBottomBarProps> =
   const [minimized, setMinimized] = useState(false);
   const [slideIdx, setSlideIdx] = useState(0);
 
-  const activeWaters = useMemo(() => waters.filter((w) => w.isActive), [waters]);
-  const promotedWaters = useMemo(
-    () => activeWaters.filter((w) => isWaterPromoActive(w)),
-    [activeWaters]
-  );
+  const activeWaters = useMemo(() => {
+    const allActive = waters.filter((w) => w.isActive);
+    const code = (activeCountryCode || '').trim().toUpperCase();
+    if (!code || code === 'ALL') return allActive;
+    const matched = allActive.filter((w) => (w.countryCode || 'RS').toUpperCase() === code);
+    return matched.length > 0 ? matched : allActive;
+  }, [waters, activeCountryCode]);
+
+  const promotedWaters = useMemo(() => {
+    const allActive = waters.filter((w) => w.isActive);
+    const allPromoted = allActive.filter((w) => isWaterPromoActive(w));
+    const code = (activeCountryCode || '').trim().toUpperCase();
+    if (!code || code === 'ALL') return allPromoted;
+    const countryPromoted = allPromoted.filter((w) => (w.countryCode || 'RS').toUpperCase() === code);
+    return countryPromoted.length > 0 ? countryPromoted : allPromoted;
+  }, [waters, activeCountryCode]);
 
   // Rotate discreetly between promoted commercial waters every 8s when >= 2
   useEffect(() => {
     setSlideIdx(0);
-  }, [promotedWaters.length]);
+  }, [promotedWaters.length, activeCountryCode]);
 
   useEffect(() => {
     if (minimized || promotedWaters.length <= 1) return;
@@ -252,18 +265,27 @@ export const CommercialWaterBottomBar: React.FC<CommercialWaterBottomBarProps> =
 interface CommercialWaterClassifiedsFooterCardProps {
   waters: CommercialWater[];
   lang: LanguageCode;
+  activeCountryCode?: string;
   onOpenWaters: (waterId?: string) => void;
 }
 
 export const CommercialWaterClassifiedsFooterCard: React.FC<
   CommercialWaterClassifiedsFooterCardProps
-> = ({ waters, lang, onOpenWaters }) => {
+> = ({ waters, lang, activeCountryCode, onOpenWaters }) => {
   const isSr = lang === 'sr';
-  const activeWaters = useMemo(() => waters.filter((w) => w.isActive), [waters]);
-  const promotedWaters = useMemo(
-    () => activeWaters.filter((w) => isWaterPromoActive(w)).slice(0, 3),
-    [activeWaters]
-  );
+  const activeWaters = useMemo(() => {
+    const allActive = waters.filter((w) => w.isActive);
+    const code = (activeCountryCode || '').trim().toUpperCase();
+    if (!code || code === 'ALL') return allActive;
+    const matched = allActive.filter((w) => (w.countryCode || 'RS').toUpperCase() === code);
+    return matched.length > 0 ? matched : allActive;
+  }, [waters, activeCountryCode]);
+
+  const featuredWaters = useMemo(() => {
+    const promoted = activeWaters.filter((w) => isWaterPromoActive(w));
+    if (promoted.length > 0) return promoted.slice(0, 3);
+    return activeWaters.slice(0, 3);
+  }, [activeWaters]);
 
   return (
     <section
@@ -310,41 +332,51 @@ export const CommercialWaterClassifiedsFooterCard: React.FC<
         </button>
       </div>
 
-      {promotedWaters.length > 0 && (
+      {featuredWaters.length > 0 && (
         <div className="grid grid-cols-1 gap-2.5 border-t border-[#DDE3DA] pt-3 sm:grid-cols-3">
-          {promotedWaters.map((w) => (
-            <button
-              key={w.id}
-              type="button"
-              onClick={() => onOpenWaters(w.id)}
-              className="group flex items-center gap-2.5 rounded-xl border border-[#DDE3DA] bg-white p-2.5 text-left transition-colors hover:border-[#134E3A]/45"
-            >
-              {w.photoDataUrl ? (
-                <img
-                  src={w.photoDataUrl}
-                  alt={w.name}
-                  referrerPolicy="no-referrer"
-                  className="h-11 w-14 shrink-0 rounded-lg object-cover bg-[#EEF2EC]"
-                />
-              ) : (
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#EEF2EC] text-[#134E3A]">
-                  <Waves className="h-4 w-4" aria-hidden="true" />
-                </div>
-              )}
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-bold text-[#141E19] group-hover:text-[#134E3A]">
-                  {w.name}
-                </p>
-                <p className="flex items-center gap-1 truncate text-[11px] text-[#5C6B63]">
-                  <MapPin className="h-3 w-3 shrink-0 text-[#134E3A]" aria-hidden="true" />
-                  <span className="truncate">{w.city}</span>
-                </p>
-                {w.promoBannerTagline && (
-                  <p className="truncate text-[11px] text-[#92400E]">{w.promoBannerTagline}</p>
+          {featuredWaters.map((w) => {
+            const isPromoted = isWaterPromoActive(w);
+            return (
+              <button
+                key={w.id}
+                type="button"
+                onClick={() => onOpenWaters(w.id)}
+                className="group flex items-center gap-2.5 rounded-xl border border-[#DDE3DA] bg-white p-2.5 text-left transition-colors hover:border-[#134E3A]/45"
+              >
+                {w.photoDataUrl ? (
+                  <img
+                    src={w.photoDataUrl}
+                    alt={w.name}
+                    referrerPolicy="no-referrer"
+                    className="h-11 w-14 shrink-0 rounded-lg object-cover bg-[#EEF2EC]"
+                  />
+                ) : (
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#EEF2EC] text-[#134E3A]">
+                    <Waves className="h-4 w-4" aria-hidden="true" />
+                  </div>
                 )}
-              </div>
-            </button>
-          ))}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1">
+                    {isPromoted && (
+                      <Crown className="h-3 w-3 shrink-0 text-[#D97706]" aria-hidden="true" />
+                    )}
+                    <p className="truncate text-xs font-bold text-[#141E19] group-hover:text-[#134E3A]">
+                      {w.name}
+                    </p>
+                  </div>
+                  <p className="flex items-center gap-1 truncate text-[11px] text-[#5C6B63]">
+                    <MapPin className="h-3 w-3 shrink-0 text-[#134E3A]" aria-hidden="true" />
+                    <span className="truncate">{w.city}</span>
+                  </p>
+                  {w.promoBannerTagline ? (
+                    <p className="truncate text-[11px] text-[#92400E]">{w.promoBannerTagline}</p>
+                  ) : w.fishSpecies ? (
+                    <p className="truncate text-[11px] text-[#5C6B63]">{w.fishSpecies}</p>
+                  ) : null}
+                </div>
+              </button>
+            );
+          })}
         </div>
       )}
     </section>

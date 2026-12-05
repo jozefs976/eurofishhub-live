@@ -27,6 +27,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
 import {
   CompetitionLiveStatus,
   CompetitionLiveUpdate,
@@ -37,6 +38,7 @@ import {
 } from '../types/fishing';
 import { compressImageFile } from '../utils/imageUtils';
 import { CompetitionSponsorStrip } from './CompetitionSponsorStrip';
+import { PhotoUploadButtons } from './PhotoUploadButtons';
 
 export const MAX_COMPETITION_REFEREES = 6;
 
@@ -195,6 +197,7 @@ export const CompetitionLiveCenterModal: React.FC<CompetitionLiveCenterModalProp
   demoReferees,
   memberCandidates = [],
 }) => {
+  const { lang } = useI18n();
   const hasControlAccess = canManage || isActiveReferee;
   const liveStatus: CompetitionLiveStatus = comp.liveStatus || 'scheduled';
   const [activeTab, setActiveTab] = useState<'feed' | 'control'>(
@@ -231,8 +234,6 @@ export const CompetitionLiveCenterModal: React.FC<CompetitionLiveCenterModalProp
   const [lightboxSrc, setLightboxSrc] = useState<{ src: string; caption: string } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
-
-  const photoInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     onLoadUpdates(comp.id, hasControlAccess);
@@ -412,9 +413,8 @@ export const CompetitionLiveCenterModal: React.FC<CompetitionLiveCenterModalProp
     }
   };
 
-  const handlePickPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (photoInputRef.current) photoInputRef.current.value = '';
+  const handlePickPhoto = async (files: File[]) => {
+    const file = files[0];
     if (!file) return;
     setErrorMsg(null);
     setPhotoBusy(true);
@@ -1353,28 +1353,14 @@ export const CompetitionLiveCenterModal: React.FC<CompetitionLiveCenterModalProp
                     />
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <input
-                          ref={photoInputRef}
-                          type="file"
-                          accept="image/*"
-                          disabled={photoBusy}
-                          onChange={handlePickPhoto}
-                          className="hidden"
+                      <div className="flex flex-wrap items-center gap-2">
+                        <PhotoUploadButtons
+                          onFilesSelected={handlePickPhoto}
+                          lang={lang}
+                          busy={photoBusy}
+                          busyLabel="Obrada slike..."
+                          compact
                         />
-                        <button
-                          type="button"
-                          disabled={photoBusy}
-                          onClick={() => photoInputRef.current?.click()}
-                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-xs font-semibold text-[#141E19] hover:bg-[#EEF2EC]"
-                        >
-                          <Camera className="h-3.5 w-3.5 text-[#134E3A]" aria-hidden="true" />
-                          {photoBusy
-                            ? 'Obrada slike...'
-                            : photoDataUrl
-                              ? 'Zameni sliku'
-                              : 'Dodaj fotografiju'}
-                        </button>
                         {photoDataUrl && (
                           <div className="flex items-center gap-1.5">
                             <img

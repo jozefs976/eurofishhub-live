@@ -46,6 +46,7 @@ import {
   WardenViolationType,
 } from '../types/fishing';
 import { DelegatesManagerPanel } from './DelegatesManagerPanel';
+import { PhotoUploadButtons } from './PhotoUploadButtons';
 import { PoachingReportPanel } from './PoachingReportPanel';
 import { WardenStatsPanel } from './WardenStatsPanel';
 import { compressImageFile } from '../utils/imageUtils';
@@ -1314,14 +1315,13 @@ export const WardensView: React.FC<WardensViewProps> = ({
     }
   };
 
-  const handleAddGalleryPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const fileList = e.target.files;
+  const handleAddGalleryPhotos = async (fileList: File[]) => {
     if (!fileList || fileList.length === 0) return;
     setWFormError(null);
     setWPhotoBusy(true);
     try {
       const remainingSlots = Math.max(0, 3 - wPhotos.length);
-      const pickedFiles = Array.from(fileList).slice(0, remainingSlots);
+      const pickedFiles = fileList.slice(0, remainingSlots);
       const compressed: string[] = [];
       for (const file of pickedFiles) {
         let dataUrl = await compressImageFile(file, 720, 0.7);
@@ -1341,7 +1341,6 @@ export const WardensView: React.FC<WardensViewProps> = ({
       setWFormError(wCopy.errPhotoLoad);
     } finally {
       setWPhotoBusy(false);
-      e.target.value = '';
     }
   };
 
@@ -1411,8 +1410,8 @@ export const WardensView: React.FC<WardensViewProps> = ({
     setMsgError(null);
   };
 
-  const handleMsgPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const handleMsgPhotoUpload = async (files: File[]) => {
+    const file = files[0];
     if (!file) return;
     setMsgError(null);
     setMsgPhotoBusy(true);
@@ -1430,7 +1429,6 @@ export const WardensView: React.FC<WardensViewProps> = ({
       setMsgError(wCopy.errPhotoLoad);
     } finally {
       setMsgPhotoBusy(false);
-      e.target.value = '';
     }
   };
 
@@ -2404,23 +2402,19 @@ export const WardensView: React.FC<WardensViewProps> = ({
 
                   {/* Photo Gallery Upload (up to 3 compressed images) */}
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-[#47554E]">
                         {c.warden.photosLabel} ({wPhotos.length}/3)
                       </span>
                       {wPhotos.length < 3 && (
-                        <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-xs font-semibold text-[#134E3A] hover:bg-[#EEF2EC]">
-                          <Camera className="h-3.5 w-3.5" aria-hidden="true" />
-                          {wPhotoBusy ? wCopy.uploadingPhoto : c.warden.addPhotosBtn}
-                          <input
-                            type="file"
-                            accept="image/*"
-                            multiple
-                            disabled={wPhotoBusy}
-                            onChange={handleAddGalleryPhotos}
-                            className="sr-only"
-                          />
-                        </label>
+                        <PhotoUploadButtons
+                          onFilesSelected={handleAddGalleryPhotos}
+                          lang={lang}
+                          multiple
+                          busy={wPhotoBusy}
+                          busyLabel={wCopy.uploadingPhoto}
+                          compact
+                        />
                       )}
                     </div>
 
@@ -2663,17 +2657,13 @@ export const WardensView: React.FC<WardensViewProps> = ({
               )}
 
               <div className="flex flex-wrap items-center gap-2">
-                <label className="inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-3 text-xs font-semibold text-[#134E3A] hover:bg-[#EEF2EC]">
-                  <Camera className="h-4 w-4" aria-hidden="true" />
-                  {msgPhotoBusy ? wCopy.uploadingPhoto : wCopy.msgPhotoBtn}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    disabled={msgPhotoBusy}
-                    onChange={handleMsgPhotoUpload}
-                    className="sr-only"
-                  />
-                </label>
+                <PhotoUploadButtons
+                  onFilesSelected={handleMsgPhotoUpload}
+                  lang={lang}
+                  busy={msgPhotoBusy}
+                  busyLabel={wCopy.uploadingPhoto}
+                  compact
+                />
 
                 <button
                   type="submit"

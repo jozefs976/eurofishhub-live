@@ -78,6 +78,18 @@ export type UserAccountRole =
 
 export type UserApprovalStatus = 'active' | 'pending_approval' | 'rejected';
 
+export type AiAgentPermissionKey =
+  | 'approve_accounts'
+  | 'approve_classifieds'
+  | 'approve_competitions'
+  | 'approve_associations'
+  | 'site_care'
+  | 'vip_orders'
+  | 'sponsors_patrons'
+  | 'creative_branding';
+
+export type HonoraryBadgeTier = 'none' | 'sponsor' | 'site_friend' | 'vip_patron';
+
 export interface AppSiteSettings {
   registrationCenterVisibility: RegistrationCenterVisibility;
   appTierMode?: AppTierMode;
@@ -91,13 +103,19 @@ export interface AppSiteSettings {
   maintenanceBanner?: string;
   // First-visit signup prompt toggle (default true)
   autoPromptSignupOnFirstVisit?: boolean;
-  // Admin AI Agent site-wide permissions & standing orders
+  // Admin AI Agent granular permissions & standing orders
   aiAgentEnabled?: boolean;
   aiAgentMode?: 'confirm' | 'auto';
-  aiAgentPermMembers?: boolean;
-  aiAgentPermModeration?: boolean;
-  aiAgentPermSettings?: boolean;
+  aiAgentPermissions?: AiAgentPermissionKey[];
   aiAgentStandingOrders?: string;
+  aiAgentPatronOrders?: string;
+  aiAgentFocusOrders?: string;
+  // Live AI Creative & Branding controls (always admin-confirmed)
+  patronWelcomeText?: string;
+  patronWelcomeSlogan?: string;
+  patronWelcomeUrl?: string;
+  siteCustomSlogan?: string;
+  siteCustomLogoDataUrl?: string;
   // Serbia direct bank transfer & donations settings
   serbiaBankRecipient?: string;
   serbiaBankAccount?: string;
@@ -2059,6 +2077,8 @@ export interface UserProfileRecord {
   subscriptionStatus?: string;
   premiumSource?: string;
   premiumCodeUsed?: string;
+  honoraryBadge?: HonoraryBadgeTier;
+  honoraryBadgeNote?: string;
   joinedOrgCode?: string;
   joinedOrgId?: string;
   joinedOrgName?: string;

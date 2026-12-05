@@ -22,6 +22,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
 import {
   CompetitionOfficialReport,
   CompetitionPodiumEntry,
@@ -30,6 +31,7 @@ import {
 } from '../types/fishing';
 import { compressImageFile } from '../utils/imageUtils';
 import { CompetitionSponsorStrip } from './CompetitionSponsorStrip';
+import { PhotoUploadButtons } from './PhotoUploadButtons';
 
 export const MAX_COMPETITION_REPORT_PHOTOS = 10;
 
@@ -140,6 +142,7 @@ export const CompetitionReportModal: React.FC<CompetitionReportModalProps> = ({
   onShareToForum,
   onOpenForum,
 }) => {
+  const { lang } = useI18n();
   const existing = comp.officialReport;
   const refereeDraft = comp.refereeDraftReport;
   const isRefereeDraftOnly = !canManage && isActiveReferee;
@@ -228,8 +231,6 @@ export const CompetitionReportModal: React.FC<CompetitionReportModalProps> = ({
 
   // Lightbox state
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
-
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     onLoadPhotos(comp.id);
@@ -394,9 +395,7 @@ export const CompetitionReportModal: React.FC<CompetitionReportModalProps> = ({
     }
   };
 
-  const handlePhotoFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
-    if (fileInputRef.current) fileInputRef.current.value = '';
+  const handlePhotoFilesSelected = async (files: File[]) => {
     if (files.length === 0) return;
 
     setErrorMsg(null);
@@ -1206,32 +1205,19 @@ export const CompetitionReportModal: React.FC<CompetitionReportModalProps> = ({
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="rounded-lg bg-white px-2.5 py-1 text-xs font-bold text-[#134E3A] border border-[#DDE3DA] tabular-nums">
                       {sortedPhotos.length} / {MAX_COMPETITION_REPORT_PHOTOS}
                     </span>
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/*"
+                    <PhotoUploadButtons
+                      onFilesSelected={handlePhotoFilesSelected}
+                      lang={lang}
                       multiple
+                      busy={uploadingPhotos}
                       disabled={uploadingPhotos || remainingSlots <= 0}
-                      onChange={handlePhotoFilesSelected}
-                      className="hidden"
+                      busyLabel={uploadProgressText || 'Slanje...'}
+                      compact
                     />
-                    <button
-                      type="button"
-                      disabled={uploadingPhotos || remainingSlots <= 0}
-                      onClick={() => fileInputRef.current?.click()}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#134E3A] px-3.5 text-xs font-semibold text-white hover:bg-[#0F3F2F] disabled:opacity-50"
-                    >
-                      <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                      {uploadingPhotos
-                        ? uploadProgressText || 'Slanje...'
-                        : remainingSlots > 0
-                          ? `Dodaj slike (još ${remainingSlots})`
-                          : 'Dostignut limit (10/10)'}
-                    </button>
                   </div>
                 </div>
 

@@ -111,6 +111,7 @@ import {
   ActiveTab,
   AdminRoleEntry,
   AiAgentAuditLogEntry,
+  AiAgentPermissionKey,
   AiAssistantSection,
   AiModerationCategory,
   AiModerationLog,
@@ -118,6 +119,7 @@ import {
   AppSiteSettings,
   AppTierMode,
   ApprovalStatus,
+  HonoraryBadgeTier,
   AssociationInviteCode,
   AssociationMemberCategory,
   AssociationMemberInfo,
@@ -261,7 +263,10 @@ import {
   EuBillingRequest,
   EuDonationRecord,
 } from './types/fishing';
-import { AdminAiProposedAction } from './components/AdminAiAgentPanel';
+import {
+  AdminAiProposedAction,
+  parseSponsorBannerActionValue,
+} from './components/AdminAiAgentPanel';
 import {
   buildDirectPolarCheckoutUrl,
   POLAR_PLANS,
@@ -1137,6 +1142,7 @@ export default function App() {
   const [adminWaterReports, setAdminWaterReports] = useState<CommercialWaterReport[]>([]);
   const [cloudWaters, setCloudWaters] = useState<CommercialWater[]>([]);
   const [myCloudWaters, setMyCloudWaters] = useState<CommercialWater[]>([]);
+  const [adminCloudWaters, setAdminCloudWaters] = useState<CommercialWater[]>([]);
   const [mySentWaterReservations, setMySentWaterReservations] = useState<CommercialWaterReservation[]>([]);
   const [incomingWaterReservations, setIncomingWaterReservations] = useState<CommercialWaterReservation[]>([]);
   const [localWaterReservations, setLocalWaterReservations] = useState<CommercialWaterReservation[]>([]);
@@ -1482,9 +1488,15 @@ export default function App() {
       autoPromptSignupOnFirstVisit: true,
       aiAgentEnabled: false,
       aiAgentMode: 'confirm',
-      aiAgentPermMembers: true,
-      aiAgentPermModeration: true,
-      aiAgentPermSettings: true,
+      aiAgentPermissions: [],
+      aiAgentStandingOrders: '',
+      aiAgentPatronOrders: '',
+      aiAgentFocusOrders: '',
+      patronWelcomeText: '',
+      patronWelcomeSlogan: '',
+      patronWelcomeUrl: '',
+      siteCustomSlogan: '',
+      siteCustomLogoDataUrl: '',
     };
   });
   const [editingCatch, setEditingCatch] = useState<CatchEntry | null>(null);
@@ -2891,6 +2903,7 @@ export default function App() {
       setAdminCompetitionReports([]);
       setAdminWaterReports([]);
       setAdminArchivedClassifieds([]);
+      setAdminCloudWaters([]);
       setAdminCloudWaterCameras([]);
       setAdminAiModerationLogs([]);
       setSecurityBans([]);
@@ -3527,6 +3540,91 @@ export default function App() {
       (error) => handleFirestoreError(error, OperationType.LIST, 'water_cameras')
     );
 
+    const unsubAdminWaters = isAdmin
+      ? onSnapshot(
+          collection(db, 'commercial_waters'),
+          (snapshot) => {
+            const items: CommercialWater[] = snapshot.docs.map((d) => {
+              const data = d.data();
+              const createdTs = data.createdAt?.toDate ? (data.createdAt.toDate() as Date) : null;
+              return {
+                id: d.id,
+                ownerId: String(data.ownerId || ''),
+                organizerEntityId: data.organizerEntityId ? String(data.organizerEntityId) : undefined,
+                authorName: String(data.authorName || 'Ribolovac'),
+                waterKind: (data.waterKind as CommercialWaterKind) || 'jezero',
+                name: String(data.name || ''),
+                countryCode: data.countryCode ? String(data.countryCode) : undefined,
+                countryName: data.countryName ? String(data.countryName) : undefined,
+                region: data.region ? String(data.region) : undefined,
+                city: String(data.city || ''),
+                fishSpecies: String(data.fishSpecies || ''),
+                dailyTicketPrice: Number(data.dailyTicketPrice || 0),
+                currency: data.currency === 'EUR' ? 'EUR' : 'RSD',
+                rulesAndConditions: String(data.rulesAndConditions || ''),
+                facilities: data.facilities ? String(data.facilities) : undefined,
+                amenities: Array.isArray(data.amenities)
+                  ? (data.amenities.filter((x): x is CommercialWaterAmenity => typeof x === 'string') as CommercialWaterAmenity[])
+                  : undefined,
+                fishingRegime:
+                  data.fishingRegime === 'uhvati_i_pusti' ||
+                  data.fishingRegime === 'otkup_nosenje' ||
+                  data.fishingRegime === 'kombinovano'
+                    ? (data.fishingRegime as CommercialWaterRegime)
+                    : undefined,
+                hostTips: data.hostTips ? String(data.hostTips) : undefined,
+                pegCount: typeof data.pegCount === 'number' ? data.pegCount : undefined,
+                maxRods: typeof data.maxRods === 'number' ? data.maxRods : undefined,
+                lakeRecord: data.lakeRecord ? String(data.lakeRecord) : undefined,
+                mandatoryGear: data.mandatoryGear ? String(data.mandatoryGear) : undefined,
+                reservationRequired:
+                  typeof data.reservationRequired === 'boolean' ? data.reservationRequired : undefined,
+                phone: String(data.phone || ''),
+                lat: typeof data.lat === 'number' ? data.lat : undefined,
+                lng: typeof data.lng === 'number' ? data.lng : undefined,
+                photoDataUrl: data.photoDataUrl ? String(data.photoDataUrl) : undefined,
+                rulesAccepted: typeof data.rulesAccepted === 'boolean' ? data.rulesAccepted : undefined,
+                legalDeclarationAccepted:
+                  typeof data.legalDeclarationAccepted === 'boolean'
+                    ? data.legalDeclarationAccepted
+                    : undefined,
+                legalDeclarationAtIso: data.legalDeclarationAt?.toDate
+                  ? (data.legalDeclarationAt.toDate() as Date).toISOString()
+                  : undefined,
+                legalDisclaimerVersion: data.legalDisclaimerVersion
+                  ? String(data.legalDisclaimerVersion)
+                  : undefined,
+                promoBannerRequested: Boolean(data.promoBannerRequested),
+                promoBannerActive: Boolean(data.promoBannerActive),
+                promoBannerTagline: data.promoBannerTagline
+                  ? String(data.promoBannerTagline)
+                  : undefined,
+                promoBannerDurationDays:
+                  typeof data.promoBannerDurationDays === 'number'
+                    ? data.promoBannerDurationDays
+                    : undefined,
+                promoBannerExpiresAtIso: data.promoBannerExpiresAt?.toDate
+                  ? (data.promoBannerExpiresAt.toDate() as Date).toISOString()
+                  : undefined,
+                promoBannerClicks:
+                  typeof data.promoBannerClicks === 'number' ? data.promoBannerClicks : 0,
+                isActive: Boolean(data.isActive),
+                createdAtIso: createdTs ? createdTs.toISOString() : undefined,
+                createdAtLabel: createdTs
+                  ? createdTs.toLocaleDateString(locale, {
+                      day: 'numeric',
+                      month: 'short',
+                    })
+                  : undefined,
+              };
+            });
+            items.sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
+            setAdminCloudWaters(items);
+          },
+          (error) => handleFirestoreError(error, OperationType.LIST, 'commercial_waters')
+        )
+      : () => setAdminCloudWaters([]);
+
     return () => {
       unsubAdminShops();
       unsubAdminComps();
@@ -3543,6 +3641,7 @@ export default function App() {
       unsubSecurityBans();
       unsubSecurityAuditLogs();
       unsubAdminWaterCameras();
+      unsubAdminWaters();
     };
   }, [authReady, canModeratePanel, isAdmin, locale]);
 
@@ -5891,15 +5990,51 @@ export default function App() {
               : true,
           aiAgentEnabled: Boolean(data.aiAgentEnabled),
           aiAgentMode: data.aiAgentMode === 'auto' ? 'auto' : 'confirm',
-          aiAgentPermMembers:
-            typeof data.aiAgentPermMembers === 'boolean' ? data.aiAgentPermMembers : true,
-          aiAgentPermModeration:
-            typeof data.aiAgentPermModeration === 'boolean' ? data.aiAgentPermModeration : true,
-          aiAgentPermSettings:
-            typeof data.aiAgentPermSettings === 'boolean' ? data.aiAgentPermSettings : true,
+          aiAgentPermissions: Array.isArray(data.aiAgentPermissions)
+            ? (data.aiAgentPermissions.filter(
+                (k: unknown): k is AiAgentPermissionKey =>
+                  k === 'approve_accounts' ||
+                  k === 'approve_classifieds' ||
+                  k === 'approve_competitions' ||
+                  k === 'approve_associations' ||
+                  k === 'site_care' ||
+                  k === 'vip_orders' ||
+                  k === 'sponsors_patrons' ||
+                  k === 'creative_branding'
+              ) as AiAgentPermissionKey[])
+            : [],
           aiAgentStandingOrders:
             typeof data.aiAgentStandingOrders === 'string'
               ? data.aiAgentStandingOrders.slice(0, 2000)
+              : '',
+          aiAgentPatronOrders:
+            typeof data.aiAgentPatronOrders === 'string'
+              ? data.aiAgentPatronOrders.slice(0, 2000)
+              : '',
+          aiAgentFocusOrders:
+            typeof data.aiAgentFocusOrders === 'string'
+              ? data.aiAgentFocusOrders.slice(0, 2000)
+              : '',
+          patronWelcomeText:
+            typeof data.patronWelcomeText === 'string'
+              ? data.patronWelcomeText.slice(0, 220)
+              : '',
+          patronWelcomeSlogan:
+            typeof data.patronWelcomeSlogan === 'string'
+              ? data.patronWelcomeSlogan.slice(0, 160)
+              : '',
+          patronWelcomeUrl:
+            typeof data.patronWelcomeUrl === 'string'
+              ? data.patronWelcomeUrl.slice(0, 300)
+              : '',
+          siteCustomSlogan:
+            typeof data.siteCustomSlogan === 'string'
+              ? data.siteCustomSlogan.slice(0, 140)
+              : '',
+          siteCustomLogoDataUrl:
+            typeof data.siteCustomLogoDataUrl === 'string' &&
+            data.siteCustomLogoDataUrl.startsWith('data:image/')
+              ? data.siteCustomLogoDataUrl.slice(0, 380000)
               : '',
           updatedBy: data.updatedBy ? String(data.updatedBy) : undefined,
           updatedAtIso: ts ? ts.toDate().toISOString() : undefined,
@@ -6018,6 +6153,13 @@ export default function App() {
           premiumUntilMs: premMs,
           premiumPermanent: Boolean(data.premiumPermanent),
           premiumSource: data.premiumSource ? String(data.premiumSource) : undefined,
+          honoraryBadge:
+            data.honoraryBadge === 'sponsor' ||
+            data.honoraryBadge === 'site_friend' ||
+            data.honoraryBadge === 'vip_patron'
+              ? data.honoraryBadge
+              : 'none',
+          honoraryBadgeNote: data.honoraryBadgeNote ? String(data.honoraryBadgeNote) : undefined,
           joinedOrgId: data.joinedOrgId ? String(data.joinedOrgId) : undefined,
           joinedOrgKind:
             data.joinedOrgKind === 'association' ||
@@ -6199,6 +6341,13 @@ export default function App() {
                 premiumPermanent: Boolean(data.premiumPermanent),
                 subscriptionStatus: data.subscriptionStatus ? String(data.subscriptionStatus) : undefined,
                 premiumSource: data.premiumSource ? String(data.premiumSource) : undefined,
+                honoraryBadge:
+                  data.honoraryBadge === 'sponsor' ||
+                  data.honoraryBadge === 'site_friend' ||
+                  data.honoraryBadge === 'vip_patron'
+                    ? data.honoraryBadge
+                    : 'none',
+                honoraryBadgeNote: data.honoraryBadgeNote ? String(data.honoraryBadgeNote) : undefined,
                 joinedOrgId: data.joinedOrgId ? String(data.joinedOrgId) : undefined,
                 joinedOrgName: data.joinedOrgName ? String(data.joinedOrgName) : undefined,
                 joinedOrgCode: data.joinedOrgCode ? String(data.joinedOrgCode) : undefined,
@@ -10774,17 +10923,26 @@ export default function App() {
     const uid = user.uid;
     const myApprovedOrgIds = new Set<string>();
     displayedCommercialOrganizers.forEach((o) => {
-      if (o.approvalStatus === 'approved' && (o.ownerId === uid || (o.delegates || []).some((d) => d.uid === uid))) {
+      if (
+        o.approvalStatus === 'approved' &&
+        (o.ownerId === uid || o.delegateUids?.includes(uid) || (o.delegates || []).some((d) => d.uid === uid))
+      ) {
         myApprovedOrgIds.add(o.id);
       }
     });
     associations.forEach((a) => {
-      if (a.approvalStatus === 'approved' && (a.ownerId === uid || (a.delegates || []).some((d) => d.uid === uid))) {
+      if (
+        a.approvalStatus === 'approved' &&
+        (a.ownerId === uid || a.delegateUids?.includes(uid) || (a.delegates || []).some((d) => d.uid === uid))
+      ) {
         myApprovedOrgIds.add(a.id);
       }
     });
     displayedNationalFederations.forEach((f) => {
-      if (f.approvalStatus === 'approved' && (f.ownerId === uid || (f.delegates || []).some((d) => d.uid === uid))) {
+      if (
+        f.approvalStatus === 'approved' &&
+        (f.ownerId === uid || f.delegateUids?.includes(uid) || (f.delegates || []).some((d) => d.uid === uid))
+      ) {
         myApprovedOrgIds.add(f.id);
       }
     });
@@ -11021,7 +11179,9 @@ export default function App() {
   const handleToggleWaterActive = async (water: CommercialWater) => {
     const isCloud =
       !isPresentationMode &&
-      (cloudWaters.some((w) => w.id === water.id) || myCloudWaters.some((w) => w.id === water.id));
+      (cloudWaters.some((w) => w.id === water.id) ||
+        myCloudWaters.some((w) => w.id === water.id) ||
+        adminCloudWaters.some((w) => w.id === water.id));
     if (user && isCloud) {
       try {
         await updateDoc(doc(db, 'commercial_waters', water.id), {
@@ -11041,7 +11201,9 @@ export default function App() {
   const handleDeleteWater = async (waterId: string) => {
     const isCloud =
       !isPresentationMode &&
-      (cloudWaters.some((w) => w.id === waterId) || myCloudWaters.some((w) => w.id === waterId));
+      (cloudWaters.some((w) => w.id === waterId) ||
+        myCloudWaters.some((w) => w.id === waterId) ||
+        adminCloudWaters.some((w) => w.id === waterId));
     if (user && isCloud) {
       try {
         await deleteDoc(doc(db, 'commercial_waters', waterId));
@@ -11123,7 +11285,9 @@ export default function App() {
     const cleanTagline = hasTaglineArg ? opts.tagline!.trim().slice(0, 100) : '';
     const isCloud =
       !isPresentationMode &&
-      (cloudWaters.some((w) => w.id === waterId) || myCloudWaters.some((w) => w.id === waterId));
+      (cloudWaters.some((w) => w.id === waterId) ||
+        myCloudWaters.some((w) => w.id === waterId) ||
+        adminCloudWaters.some((w) => w.id === waterId));
     if (user && isCloud) {
       const payload: Record<string, unknown> = {
         promoBannerActive: opts.active,
@@ -11786,11 +11950,58 @@ export default function App() {
             (a) =>
               a.id === comp.assocId &&
               a.approvalStatus === 'approved' &&
-              (a.ownerId === user.uid || Boolean(a.delegateUids?.includes(user.uid)))
-          ) ||
-          memberships.some((mem) => mem.assocId === comp.assocId))
+              (a.ownerId === user.uid ||
+                Boolean(a.delegateUids?.includes(user.uid)) ||
+                (a.delegates || []).some((d) => d.uid === user.uid))
+          ))
           ? comp.assocId
           : undefined;
+
+      const allowedFederationId =
+        comp.organizerEntityId &&
+        (isAdmin ||
+          displayedNationalFederations.some(
+            (f) =>
+              f.id === comp.organizerEntityId &&
+              f.approvalStatus === 'approved' &&
+              (f.ownerId === user.uid ||
+                Boolean(f.delegateUids?.includes(user.uid)) ||
+                (f.delegates || []).some((d) => d.uid === user.uid))
+          ))
+          ? comp.organizerEntityId.trim().slice(0, 64)
+          : undefined;
+
+      const allowedCommercialOrgId =
+        comp.organizerEntityId &&
+        (isAdmin ||
+          displayedCommercialOrganizers.some(
+            (o) =>
+              o.id === comp.organizerEntityId &&
+              o.approvalStatus === 'approved' &&
+              (o.ownerId === user.uid ||
+                Boolean(o.delegateUids?.includes(user.uid)) ||
+                (o.delegates || []).some((d) => d.uid === user.uid))
+          ))
+          ? comp.organizerEntityId.trim().slice(0, 64)
+          : undefined;
+
+      if (!isAdmin) {
+        if (resolvedScope === 'udruzenje' && !allowedAssocId) {
+          throw new Error(
+            'Samo odobreni predsednik ili ovlašćeni zamenik udruženja može objaviti takmičenje udruženja.'
+          );
+        }
+        if (resolvedScope === 'asocijacija' && !allowedFederationId) {
+          throw new Error(
+            'Samo odobreni nacionalni savez / asocijacija (ili ovlašćeni zamenik) može objaviti Kup asocijacije.'
+          );
+        }
+        if (resolvedScope === 'komercijalno' && !allowedCommercialOrgId) {
+          throw new Error(
+            'Samo odobreni organizator komercijalnog revira (ili ovlašćeni zamenik) može objaviti komercijalni kup.'
+          );
+        }
+      }
 
       const validInviteTargets =
         allowedAssocId && invitedAssocs && invitedAssocs.length > 0
@@ -11837,8 +12048,14 @@ export default function App() {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
-      if (comp.organizerEntityId && comp.organizerEntityId.trim()) {
-        payload.organizerEntityId = comp.organizerEntityId.trim().slice(0, 64);
+      const validatedOrganizerEntityId =
+        resolvedScope === 'asocijacija'
+          ? allowedFederationId
+          : resolvedScope === 'komercijalno'
+            ? allowedCommercialOrgId
+            : undefined;
+      if (validatedOrganizerEntityId) {
+        payload.organizerEntityId = validatedOrganizerEntityId;
       }
       if (comp.countryCode) payload.countryCode = comp.countryCode.slice(0, 8);
       if (comp.countryName) payload.countryName = comp.countryName.slice(0, 80);
@@ -14007,22 +14224,49 @@ export default function App() {
           : appSettings.aiAgentMode === 'auto'
             ? 'auto'
             : 'confirm',
-      aiAgentPermMembers:
-        patch.aiAgentPermMembers !== undefined
-          ? Boolean(patch.aiAgentPermMembers)
-          : appSettings.aiAgentPermMembers !== false,
-      aiAgentPermModeration:
-        patch.aiAgentPermModeration !== undefined
-          ? Boolean(patch.aiAgentPermModeration)
-          : appSettings.aiAgentPermModeration !== false,
-      aiAgentPermSettings:
-        patch.aiAgentPermSettings !== undefined
-          ? Boolean(patch.aiAgentPermSettings)
-          : appSettings.aiAgentPermSettings !== false,
+      aiAgentPermissions:
+        patch.aiAgentPermissions !== undefined
+          ? patch.aiAgentPermissions.slice(0, 12)
+          : (appSettings.aiAgentPermissions || []).slice(0, 12),
       aiAgentStandingOrders:
         patch.aiAgentStandingOrders !== undefined
           ? patch.aiAgentStandingOrders.trim().slice(0, 2000)
           : (appSettings.aiAgentStandingOrders || '').slice(0, 2000),
+      aiAgentPatronOrders:
+        patch.aiAgentPatronOrders !== undefined
+          ? patch.aiAgentPatronOrders.trim().slice(0, 2000)
+          : (appSettings.aiAgentPatronOrders || '').slice(0, 2000),
+      aiAgentFocusOrders:
+        patch.aiAgentFocusOrders !== undefined
+          ? patch.aiAgentFocusOrders.trim().slice(0, 2000)
+          : (appSettings.aiAgentFocusOrders || '').slice(0, 2000),
+      patronWelcomeText:
+        patch.patronWelcomeText !== undefined
+          ? patch.patronWelcomeText.trim().slice(0, 220)
+          : (appSettings.patronWelcomeText || '').slice(0, 220),
+      patronWelcomeSlogan:
+        patch.patronWelcomeSlogan !== undefined
+          ? patch.patronWelcomeSlogan.trim().slice(0, 160)
+          : (appSettings.patronWelcomeSlogan || '').slice(0, 160),
+      patronWelcomeUrl:
+        patch.patronWelcomeUrl !== undefined
+          ? (/^https?:\/\//i.test(patch.patronWelcomeUrl.trim())
+              ? patch.patronWelcomeUrl.trim().slice(0, 300)
+              : '')
+          : (appSettings.patronWelcomeUrl || '').slice(0, 300),
+      siteCustomSlogan:
+        patch.siteCustomSlogan !== undefined
+          ? patch.siteCustomSlogan.trim().slice(0, 140)
+          : (appSettings.siteCustomSlogan || '').slice(0, 140),
+      siteCustomLogoDataUrl:
+        patch.siteCustomLogoDataUrl !== undefined
+          ? (patch.siteCustomLogoDataUrl.startsWith('data:image/')
+              ? patch.siteCustomLogoDataUrl.slice(0, 380000)
+              : '')
+          : (appSettings.siteCustomLogoDataUrl || '').slice(0, 380000),
+      aiAgentPermMembers: deleteField(),
+      aiAgentPermModeration: deleteField(),
+      aiAgentPermSettings: deleteField(),
       updatedBy: (user.email || user.uid).slice(0, 128),
       updatedAt: serverTimestamp(),
     };
@@ -16122,10 +16366,23 @@ export default function App() {
     competitionTitle?: string;
     countryCode?: string;
   }): Promise<{ ok: boolean; message?: string }> => {
-    const cc =
+    const cc = (
       params.countryCode && params.countryCode !== 'ALL'
         ? params.countryCode
-        : activeAdCountryCode || 'EU';
+        : activeAdCountryCode && activeAdCountryCode !== 'ALL'
+          ? activeAdCountryCode
+          : 'RS'
+    ).toUpperCase();
+
+    // For Serbia (RS), always open the built-in Donations modal with dinar account + NBS IPS QR code
+    if (cc === 'RS') {
+      const reason = params.competitionTitle
+        ? `Dobrovoljna podrška sajtu nakon besplatne objave takmičenja „${params.competitionTitle}“ (RSD / NBS IPS QR).`
+        : 'Dobrovoljna podrška radu EuroFishHub sajta (objava takmičenja u Srbiji je 100% besplatna).';
+      openPremiumModal(reason, 'donation');
+      return { ok: true };
+    }
+
     const res = await handleStartPolarCheckout({
       planId: 'eu_donation',
       countryCode: cc,
@@ -16151,6 +16408,12 @@ export default function App() {
       } catch {
         // Non-blocking
       }
+    } else if (!res.ok) {
+      const fallbackReason = params.competitionTitle
+        ? `Dobrovoljna podrška sajtu nakon besplatne objave takmičenja „${params.competitionTitle}“.`
+        : 'Dobrovoljna podrška radu EuroFishHub sajta.';
+      openPremiumModal(fallbackReason, 'donation');
+      return { ok: true };
     }
     return res;
   };
@@ -16261,6 +16524,22 @@ export default function App() {
     }
   };
 
+  const handleAssignHonoraryBadge = async (
+    targetUid: string,
+    badge: HonoraryBadgeTier,
+    note?: string
+  ) => {
+    if (!isAdmin || !user) {
+      throw new Error('Samo glavni administrator može dodeliti počasni bedž.');
+    }
+    const cleanNote = (note || '').trim().slice(0, 100);
+    await updateDoc(doc(db, 'users', targetUid), {
+      honoraryBadge: badge,
+      honoraryBadgeNote: badge === 'none' || !cleanNote ? deleteField() : cleanNote,
+      updatedAt: serverTimestamp(),
+    });
+  };
+
   const handleExecuteAdminAiAction = async (
     act: AdminAiProposedAction,
     mode: 'confirm' | 'auto'
@@ -16287,11 +16566,38 @@ export default function App() {
           await appendAiAgentAuditLog(act.type, msg, 'executed', mode);
           return { ok: true, message: msg };
         }
+        case 'set_honorary_badge': {
+          if (!act.targetId) throw new Error('Nedostaje ID korisnika.');
+          const badge: HonoraryBadgeTier =
+            act.value === 'vip_patron' ||
+            act.value === 'sponsor' ||
+            act.value === 'site_friend' ||
+            act.value === 'none'
+              ? act.value
+              : 'site_friend';
+          await handleAssignHonoraryBadge(act.targetId, badge, act.reason);
+          const lbl =
+            badge === 'vip_patron'
+              ? 'VIP Pokrovitelj'
+              : badge === 'sponsor'
+                ? 'Zvanični Sponzor'
+                : badge === 'site_friend'
+                  ? 'Prijatelj sajta'
+                  : 'Uklonjen bedž';
+          const msg = `Počasni bedž (${lbl}): ${act.targetLabel}`;
+          await appendAiAgentAuditLog(act.type, msg, 'executed', mode);
+          return { ok: true, message: msg };
+        }
         case 'approve_member':
           if (!act.targetId) throw new Error('Nedostaje ID korisnika.');
           await handleApprovePartnerAccount(act.targetId);
           await appendAiAgentAuditLog(act.type, `Odobren nalog: ${act.targetLabel}`, 'executed', mode);
           return { ok: true, message: `Nalog odobren: ${act.targetLabel}` };
+        case 'reject_member':
+          if (!act.targetId) throw new Error('Nedostaje ID korisnika.');
+          await handleRejectPartnerAccount(act.targetId);
+          await appendAiAgentAuditLog(act.type, `Odbijen nalog: ${act.targetLabel}`, 'executed', mode);
+          return { ok: true, message: `Nalog odbijen: ${act.targetLabel}` };
         case 'ban_member':
           if (!act.targetId) throw new Error('Nedostaje ID korisnika.');
           await handleRejectPartnerAccount(act.targetId);
@@ -16307,16 +16613,58 @@ export default function App() {
           await handleAdminDeleteMember(act.targetId);
           await appendAiAgentAuditLog(act.type, `Obrisan član: ${act.targetLabel}`, 'executed', mode);
           return { ok: true, message: `Član obrisan: ${act.targetLabel}` };
+        case 'approve_warden':
+          if (!act.targetId) throw new Error('Nedostaje ID ribočuvara.');
+          await handleModerateWardenProfile(act.targetId, 'approved');
+          await appendAiAgentAuditLog(act.type, `Odobren ribočuvar: ${act.targetLabel}`, 'executed', mode);
+          return { ok: true, message: `Ribočuvar odobren: ${act.targetLabel}` };
+        case 'reject_warden':
+          if (!act.targetId) throw new Error('Nedostaje ID ribočuvara.');
+          await handleModerateWardenProfile(act.targetId, 'rejected');
+          await appendAiAgentAuditLog(act.type, `Odbijen ribočuvar: ${act.targetLabel}`, 'executed', mode);
+          return { ok: true, message: `Ribočuvar odbijen: ${act.targetLabel}` };
+        case 'approve_commercial_water':
+          if (!act.targetId) throw new Error('Nedostaje ID komercijalne vode.');
+          await updateDoc(doc(db, 'commercial_waters', act.targetId), {
+            isActive: true,
+            updatedAt: serverTimestamp(),
+          });
+          await appendAiAgentAuditLog(act.type, `Odobrena komercijalna voda: ${act.targetLabel}`, 'executed', mode);
+          return { ok: true, message: `Komercijalna voda aktivirana: ${act.targetLabel}` };
+        case 'reject_commercial_water':
+          if (!act.targetId) throw new Error('Nedostaje ID komercijalne vode.');
+          await updateDoc(doc(db, 'commercial_waters', act.targetId), {
+            isActive: false,
+            updatedAt: serverTimestamp(),
+          });
+          await appendAiAgentAuditLog(act.type, `Deaktivirana komercijalna voda: ${act.targetLabel}`, 'executed', mode);
+          return { ok: true, message: `Komercijalna voda deaktivirana: ${act.targetLabel}` };
+        case 'approve_youtuber': {
+          if (!act.targetId) throw new Error('Nedostaje ID YouTubera.');
+          const ytProf = adminYoutuberProfiles.find((p) => p.ownerId === act.targetId);
+          if (!ytProf) throw new Error('YouTuber profil nije pronađen.');
+          await handleApproveYoutuber(ytProf, 365);
+          await appendAiAgentAuditLog(act.type, `Odobren YouTuber: ${act.targetLabel}`, 'executed', mode);
+          return { ok: true, message: `YouTuber odobren (365 dana): ${act.targetLabel}` };
+        }
+        case 'reject_youtuber': {
+          if (!act.targetId) throw new Error('Nedostaje ID YouTubera.');
+          const ytProf = adminYoutuberProfiles.find((p) => p.ownerId === act.targetId);
+          if (!ytProf) throw new Error('YouTuber profil nije pronađen.');
+          await handleRejectYoutuber(ytProf, act.reason || 'Odbijeno putem AI Agenta');
+          await appendAiAgentAuditLog(act.type, `Odbijen YouTuber: ${act.targetLabel}`, 'executed', mode);
+          return { ok: true, message: `YouTuber odbijen: ${act.targetLabel}` };
+        }
         case 'approve_classified':
           if (!act.targetId) throw new Error('Nedostaje ID oglasa.');
           await handleModerateClassified(act.targetId, 'approved');
-          await appendAiAgentAuditLog(act.type, `Odobren oglas: ${act.targetLabel}`, 'executed', mode);
-          return { ok: true, message: `Oglas odobren: ${act.targetLabel}` };
+          await appendAiAgentAuditLog(act.type, `Odobren mali oglas: ${act.targetLabel}`, 'executed', mode);
+          return { ok: true, message: `Mali oglas odobren: ${act.targetLabel}` };
         case 'reject_classified':
           if (!act.targetId) throw new Error('Nedostaje ID oglasa.');
           await handleModerateClassified(act.targetId, 'rejected');
-          await appendAiAgentAuditLog(act.type, `Odbijen oglas: ${act.targetLabel}`, 'executed', mode);
-          return { ok: true, message: `Oglas odbijen: ${act.targetLabel}` };
+          await appendAiAgentAuditLog(act.type, `Odbijen mali oglas: ${act.targetLabel}`, 'executed', mode);
+          return { ok: true, message: `Mali oglas odbijen: ${act.targetLabel}` };
         case 'approve_association':
           if (!act.targetId) throw new Error('Nedostaje ID udruženja.');
           await handleModerateAssociation(act.targetId, 'approved');
@@ -16327,6 +16675,26 @@ export default function App() {
           await handleModerateAssociation(act.targetId, 'rejected');
           await appendAiAgentAuditLog(act.type, `Odbijeno udruženje: ${act.targetLabel}`, 'executed', mode);
           return { ok: true, message: `Udruženje odbijeno: ${act.targetLabel}` };
+        case 'approve_federation':
+          if (!act.targetId) throw new Error('Nedostaje ID saveza.');
+          await handleModerateNationalFederation(act.targetId, 'approved');
+          await appendAiAgentAuditLog(act.type, `Odobren savez: ${act.targetLabel}`, 'executed', mode);
+          return { ok: true, message: `Savez odobren: ${act.targetLabel}` };
+        case 'reject_federation':
+          if (!act.targetId) throw new Error('Nedostaje ID saveza.');
+          await handleModerateNationalFederation(act.targetId, 'rejected');
+          await appendAiAgentAuditLog(act.type, `Odbijen savez: ${act.targetLabel}`, 'executed', mode);
+          return { ok: true, message: `Savez odbijen: ${act.targetLabel}` };
+        case 'approve_commercial_org':
+          if (!act.targetId) throw new Error('Nedostaje ID organizatora.');
+          await handleModerateCommercialOrganizer(act.targetId, 'approved');
+          await appendAiAgentAuditLog(act.type, `Odobren komerc. organizator: ${act.targetLabel}`, 'executed', mode);
+          return { ok: true, message: `Komercijalni organizator odobren: ${act.targetLabel}` };
+        case 'reject_commercial_org':
+          if (!act.targetId) throw new Error('Nedostaje ID organizatora.');
+          await handleModerateCommercialOrganizer(act.targetId, 'rejected');
+          await appendAiAgentAuditLog(act.type, `Odbijen komerc. organizator: ${act.targetLabel}`, 'executed', mode);
+          return { ok: true, message: `Komercijalni organizator odbijen: ${act.targetLabel}` };
         case 'approve_competition':
           if (!act.targetId) throw new Error('Nedostaje ID takmičenja.');
           await handleModerateCompetition(act.targetId, 'approved');
@@ -16337,6 +16705,26 @@ export default function App() {
           await handleModerateCompetition(act.targetId, 'rejected');
           await appendAiAgentAuditLog(act.type, `Odbijeno takmičenje: ${act.targetLabel}`, 'executed', mode);
           return { ok: true, message: `Takmičenje odbijeno: ${act.targetLabel}` };
+        case 'approve_shop':
+          if (!act.targetId) throw new Error('Nedostaje ID radnje.');
+          await handleModerateShopAd(act.targetId, 'approved', 365);
+          await appendAiAgentAuditLog(act.type, `Odobrena radnja/sponzor: ${act.targetLabel}`, 'executed', mode);
+          return { ok: true, message: `Radnja/sponzor odobrena: ${act.targetLabel}` };
+        case 'reject_shop':
+          if (!act.targetId) throw new Error('Nedostaje ID radnje.');
+          await handleModerateShopAd(act.targetId, 'rejected', 0);
+          await appendAiAgentAuditLog(act.type, `Odbijena radnja/sponzor: ${act.targetLabel}`, 'executed', mode);
+          return { ok: true, message: `Radnja/sponzor odbijena: ${act.targetLabel}` };
+        case 'approve_camera':
+          if (!act.targetId) throw new Error('Nedostaje ID kamere.');
+          await handleModerateWaterCamera(act.targetId, 'approved');
+          await appendAiAgentAuditLog(act.type, `Odobrena javna kamera: ${act.targetLabel}`, 'executed', mode);
+          return { ok: true, message: `Javna kamera odobrena: ${act.targetLabel}` };
+        case 'reject_camera':
+          if (!act.targetId) throw new Error('Nedostaje ID kamere.');
+          await handleModerateWaterCamera(act.targetId, 'rejected');
+          await appendAiAgentAuditLog(act.type, `Odbijena javna kamera: ${act.targetLabel}`, 'executed', mode);
+          return { ok: true, message: `Javna kamera odbijena: ${act.targetLabel}` };
         case 'set_maintenance_banner':
           await handleUpdateAppSettings({ maintenanceBanner: act.value.trim().slice(0, 240) });
           await appendAiAgentAuditLog(
@@ -16371,8 +16759,111 @@ export default function App() {
         }
         case 'save_standing_orders':
           await handleUpdateAppSettings({ aiAgentStandingOrders: act.value.trim().slice(0, 2000) });
-          await appendAiAgentAuditLog(act.type, 'Sačuvane nove trajne naredbe AI Agenta.', 'executed', mode);
-          return { ok: true, message: 'Trajne naredbe su sačuvane i aktivne.' };
+          await appendAiAgentAuditLog(act.type, 'Sačuvane nove opšte/VIP trajne naredbe AI Agenta.', 'executed', mode);
+          return { ok: true, message: 'Opšte/VIP trajne naredbe su sačuvane.' };
+        case 'save_patron_orders':
+          await handleUpdateAppSettings({ aiAgentPatronOrders: act.value.trim().slice(0, 2000) });
+          await appendAiAgentAuditLog(act.type, 'Sačuvana pravila za Sponzore, Prijatelje i VIP Pokrovitelje.', 'executed', mode);
+          return { ok: true, message: 'Pravila za Sponzore, Prijatelje sajta i VIP Pokrovitelje su sačuvana.' };
+        case 'save_focus_orders':
+          await handleUpdateAppSettings({ aiAgentFocusOrders: act.value.trim().slice(0, 2000) });
+          await appendAiAgentAuditLog(act.type, 'Sačuvane pisane naredbe „Obrati pažnju na...“.', 'executed', mode);
+          return { ok: true, message: 'Pisane naredbe „Obrati pažnju na...“ su sačuvane.' };
+        case 'set_patron_welcome': {
+          const welcomeText = (act.targetLabel || '').trim().slice(0, 220);
+          const welcomeSlogan = welcomeText ? (act.value || '').trim().slice(0, 160) : '';
+          const rawUrl = (act.reason || '').trim();
+          const welcomeUrl = welcomeText && /^https?:\/\//i.test(rawUrl) ? rawUrl.slice(0, 300) : '';
+          await handleUpdateAppSettings({
+            patronWelcomeText: welcomeText,
+            patronWelcomeSlogan: welcomeSlogan,
+            patronWelcomeUrl: welcomeUrl,
+          });
+          await appendAiAgentAuditLog(
+            act.type,
+            welcomeText
+              ? `Objavljena traka generalnog pokrovitelja: „${welcomeText}“`
+              : 'Uklonjena traka generalnog pokrovitelja',
+            'executed',
+            mode
+          );
+          return {
+            ok: true,
+            message: welcomeText
+              ? 'Traka dobrodošlice generalnog pokrovitelja je objavljena na vrhu sajta.'
+              : 'Traka generalnog pokrovitelja je uklonjena.',
+          };
+        }
+        case 'set_site_slogan': {
+          const slogan = (act.value || '').trim().slice(0, 140);
+          await handleUpdateAppSettings({ siteCustomSlogan: slogan });
+          await appendAiAgentAuditLog(
+            act.type,
+            slogan ? `Postavljen slogan sajta: „${slogan}“` : 'Uklonjen slogan sajta',
+            'executed',
+            mode
+          );
+          return {
+            ok: true,
+            message: slogan ? `Slogan sajta je ažuriran: „${slogan}“.` : 'Prilagođeni slogan sajta je uklonjen.',
+          };
+        }
+        case 'generate_site_logo': {
+          const logoUrl =
+            act.previewDataUrl && act.previewDataUrl.startsWith('data:image/')
+              ? act.previewDataUrl
+              : act.value.startsWith('data:image/')
+                ? act.value
+                : '';
+          if (!logoUrl) {
+            throw new Error('Pregled AI logotipa još nije spreman — klikni „Regeneriši dizajn“ pa potvrdi.');
+          }
+          await handleUpdateAppSettings({ siteCustomLogoDataUrl: logoUrl.slice(0, 380000) });
+          await appendAiAgentAuditLog(
+            act.type,
+            `Objavljen novi AI logo sajta (${act.targetLabel || 'EuroFishHub'})`,
+            'executed',
+            mode
+          );
+          return { ok: true, message: 'Novi AI logo sajta je objavljen u zaglavlju!' };
+        }
+        case 'create_sponsor_banner': {
+          const parsed = parseSponsorBannerActionValue(act.value);
+          const brandName = (act.targetLabel || 'EuroFishHub Promo').trim().slice(0, 80);
+          const imageUrl =
+            act.previewDataUrl && act.previewDataUrl.startsWith('data:image/')
+              ? act.previewDataUrl
+              : undefined;
+          await handleSaveSponsorBanner({
+            brandName,
+            title: parsed.title,
+            subtitle: parsed.subtitle,
+            targetUrl: parsed.targetUrl || undefined,
+            imageUrl,
+            slotType: 'brand_banner',
+            placement: parsed.placement,
+            countryTag: parsed.countryTag,
+            isActive: true,
+          });
+          await appendAiAgentAuditLog(
+            act.type,
+            `Objavljen baner: ${brandName} — ${parsed.title} (${parsed.placement})`,
+            'executed',
+            mode
+          );
+          return { ok: true, message: `Baner „${brandName}“ je uspešno objavljen na sajtu.` };
+        }
+        case 'remove_sponsor_banner': {
+          if (!act.targetId) throw new Error('Nedostaje ID banera za brisanje.');
+          await handleDeleteSponsorBanner(act.targetId);
+          await appendAiAgentAuditLog(
+            act.type,
+            `Uklonjen baner: ${act.targetLabel || act.targetId}`,
+            'executed',
+            mode
+          );
+          return { ok: true, message: `Baner „${act.targetLabel || act.targetId}“ je uklonjen.` };
+        }
         default:
           throw new Error(`Nepoznata komanda: ${act.type}`);
       }
@@ -21122,6 +21613,40 @@ export default function App() {
           </span>
         </div>
       )}
+      {appSettings.patronWelcomeText && (
+        <div className="border-b border-amber-400/50 bg-gradient-to-r from-[#064E3B] via-[#0F766E] to-[#064E3B] px-3 py-2 text-center text-xs text-white shadow-xs">
+          {appSettings.patronWelcomeUrl && /^https?:\/\//i.test(appSettings.patronWelcomeUrl) ? (
+            <a
+              href={appSettings.patronWelcomeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 transition hover:opacity-90"
+            >
+              <Crown className="h-3.5 w-3.5 shrink-0 text-amber-300" aria-hidden="true" />
+              <span className="font-extrabold tracking-tight text-white">
+                {appSettings.patronWelcomeText}
+              </span>
+              {appSettings.patronWelcomeSlogan && (
+                <span className="text-[11px] font-semibold text-amber-200">
+                  · {appSettings.patronWelcomeSlogan}
+                </span>
+              )}
+            </a>
+          ) : (
+            <span className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5">
+              <Crown className="h-3.5 w-3.5 shrink-0 text-amber-300" aria-hidden="true" />
+              <span className="font-extrabold tracking-tight text-white">
+                {appSettings.patronWelcomeText}
+              </span>
+              {appSettings.patronWelcomeSlogan && (
+                <span className="text-[11px] font-semibold text-amber-200">
+                  · {appSettings.patronWelcomeSlogan}
+                </span>
+              )}
+            </span>
+          )}
+        </div>
+      )}
       {appSettings.maintenanceBanner && (
         <div className="border-b border-[#F59E0B]/40 bg-[#FFFBEB] px-3 py-2 text-center text-xs font-semibold text-[#92400E]">
           <span className="inline-flex items-center gap-1.5">
@@ -21139,13 +21664,20 @@ export default function App() {
             className="flex items-center gap-2.5 text-left shrink-0"
           >
             <img
-              src={ribolovackiDuhLogoImg}
+              src={appSettings.siteCustomLogoDataUrl || ribolovackiDuhLogoImg}
               alt={t.appName}
               referrerPolicy="no-referrer"
               className="h-9 w-9 rounded-xl object-cover border border-[#DDE3DA] shadow-xs"
             />
-            <span className="font-display text-sm sm:text-base font-bold tracking-tight text-[#134E3A] whitespace-nowrap">
-              {t.appName}
+            <span className="flex flex-col leading-tight">
+              <span className="font-display text-sm sm:text-base font-bold tracking-tight text-[#134E3A] whitespace-nowrap">
+                {t.appName}
+              </span>
+              {appSettings.siteCustomSlogan && (
+                <span className="max-w-[175px] truncate text-[10px] font-semibold text-[#47554E] sm:max-w-[230px]">
+                  {appSettings.siteCustomSlogan}
+                </span>
+              )}
             </span>
           </button>
 
@@ -21160,7 +21692,13 @@ export default function App() {
                 <React.Fragment key={item.id}>
                   <button
                     type="button"
-                    onClick={() => setActiveTab(item.id)}
+                    onClick={() => {
+                      if (item.id === 'takmicenja') {
+                        setCompetitionsSubTab('competitions');
+                        setFocusedWaterId(null);
+                      }
+                      setActiveTab(item.id);
+                    }}
                     className={`inline-flex items-center gap-1 rounded-xl px-2 xl:px-2.5 py-2 transition-colors whitespace-nowrap shrink-0 ${
                       isCurrent
                         ? isFirmAds
@@ -21239,6 +21777,30 @@ export default function App() {
                   setPhoneShowcaseOpen(true);
                 }}
               />
+            )}
+
+            {user && myUserProfile?.honoraryBadge && myUserProfile.honoraryBadge !== 'none' && (
+              <button
+                type="button"
+                onClick={() => setIsSafetyModalOpen(true)}
+                title={myUserProfile.honoraryBadgeNote || 'Počasni status na EuroFishHub platformi'}
+                className={`inline-flex min-h-[38px] items-center gap-1 rounded-xl border px-2.5 py-1.5 text-[11px] font-extrabold whitespace-nowrap shrink-0 ${
+                  myUserProfile.honoraryBadge === 'vip_patron'
+                    ? 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                    : myUserProfile.honoraryBadge === 'sponsor'
+                      ? 'border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
+                      : 'border-sky-300 bg-sky-50 text-sky-900 hover:bg-sky-100'
+                }`}
+              >
+                <Crown className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  {myUserProfile.honoraryBadge === 'vip_patron'
+                    ? 'VIP Pokrovitelj'
+                    : myUserProfile.honoraryBadge === 'sponsor'
+                      ? 'Sponzor'
+                      : 'Prijatelj sajta'}
+                </span>
+              </button>
             )}
 
             <button
@@ -22121,6 +22683,7 @@ export default function App() {
             waterCameras={displayedWaterCameras}
             onSubmitWaterCamera={handleSubmitWaterCamera}
             onDonateCompetition={handleDonateCompetition}
+            onOpenSiteDonations={(reason) => openPremiumModal(reason, 'donation')}
           />
         )}
 
@@ -22374,7 +22937,7 @@ export default function App() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between text-xs text-[#5C6B63]">
           <div className="flex items-center gap-2.5">
             <img
-              src={ribolovackiDuhLogoImg}
+              src={appSettings.siteCustomLogoDataUrl || ribolovackiDuhLogoImg}
               alt={t.appName}
               referrerPolicy="no-referrer"
               className="h-7 w-7 rounded-lg object-cover border border-[#DDE3DA]"
@@ -22394,6 +22957,7 @@ export default function App() {
           <CommercialWaterBottomBar
             waters={displayedWaters}
             lang={lang}
+            activeCountryCode={activeAdCountryCode}
             isAdmin={effectiveIsAdmin}
             onOpenWaters={handleOpenCommercialWaters}
             onOpenAdmin={() => setIsAdminModalOpen(true)}
@@ -22442,7 +23006,13 @@ export default function App() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => {
+                  if (item.id === 'takmicenja') {
+                    setCompetitionsSubTab('competitions');
+                    setFocusedWaterId(null);
+                  }
+                  setActiveTab(item.id);
+                }}
                 className={`flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 transition-colors whitespace-nowrap ${
                   isCurrent
                     ? isFirmAds
@@ -22632,7 +23202,9 @@ export default function App() {
           waterCameras={adminCloudWaterCameras}
           onModerateWaterCamera={handleModerateWaterCamera}
           onDeleteWaterCamera={handleDeleteWaterCamera}
-          commercialWaters={displayedWaters}
+          commercialWaters={
+            isAdmin && adminCloudWaters.length > 0 ? adminCloudWaters : displayedWaters
+          }
           onToggleWaterActive={handleToggleWaterActive}
           onDeleteWater={handleDeleteWater}
           onSetWaterPromo={isAdmin ? handleSetWaterPromo : undefined}
@@ -22674,7 +23246,9 @@ export default function App() {
           onRejectUserAccount={handleRejectPartnerAccount}
           onSetMemberTierStatus={handleSetMemberTierStatus}
           onDeleteMemberAccount={handleAdminDeleteMember}
+          onAssignHonoraryBadge={handleAssignHonoraryBadge}
           aiAgentAuditLogs={adminAiAgentAuditLogs}
+          defaultSiteLogoUrl={ribolovackiDuhLogoImg}
           onExecuteAdminAiAction={handleExecuteAdminAiAction}
           onRejectAdminAiAction={handleRejectAdminAiAction}
           onApprovePayment={handleApprovePayment}
@@ -22756,6 +23330,8 @@ export default function App() {
         hasActivePremium={hasPremiumAccess}
         premiumPermanent={Boolean(myUserProfile?.premiumPermanent)}
         premiumUntilMs={userPremiumUntilMs}
+        honoraryBadge={myUserProfile?.honoraryBadge}
+        honoraryBadgeNote={myUserProfile?.honoraryBadgeNote}
         joinedOrgName={myUserProfile?.joinedOrgName}
         joinedOrgCode={myUserProfile?.joinedOrgCode}
         privatePhone={myPrivateContact?.phone}

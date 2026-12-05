@@ -26,6 +26,7 @@ import {
 } from '../types/fishing';
 import { compressImageFile } from '../utils/imageUtils';
 import { DelegatesManagerPanel } from './DelegatesManagerPanel';
+import { PhotoUploadButtons } from './PhotoUploadButtons';
 
 const CUSTOM_OPTION = '__custom__';
 
@@ -196,10 +197,10 @@ export const WardenRegistrationCard: React.FC<WardenRegistrationCardProps> = ({
   };
 
   const handlePhotoUpload = async (
-    e: React.ChangeEvent<HTMLInputElement>,
+    files: File[],
     kind: 'portrait' | 'badge'
   ) => {
-    const file = e.target.files?.[0];
+    const file = files[0];
     if (!file) return;
     setRegError(null);
     setRegPhotoBusy(true);
@@ -219,7 +220,6 @@ export const WardenRegistrationCard: React.FC<WardenRegistrationCardProps> = ({
       setRegError('Nije uspelo učitavanje slike. Pokušaj ponovo.');
     } finally {
       setRegPhotoBusy(false);
-      e.target.value = '';
     }
   };
 
@@ -716,17 +716,12 @@ export const WardenRegistrationCard: React.FC<WardenRegistrationCardProps> = ({
                   </button>
                 </div>
               ) : (
-                <label className="inline-flex min-h-[38px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#991B1B]/40 bg-[#F7F8F5] px-3 text-xs font-semibold text-[#991B1B] hover:bg-[#FEF2F2]">
-                  <Camera className="h-3.5 w-3.5" aria-hidden="true" />
-                  {regPhotoBusy ? 'Obrada...' : 'Dodaj sliku'}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    disabled={regPhotoBusy}
-                    onChange={(e) => handlePhotoUpload(e, 'portrait')}
-                    className="sr-only"
-                  />
-                </label>
+                <PhotoUploadButtons
+                  onFilesSelected={(files) => handlePhotoUpload(files, 'portrait')}
+                  lang={lang}
+                  busy={regPhotoBusy}
+                  compact
+                />
               )}
             </div>
 
@@ -751,17 +746,12 @@ export const WardenRegistrationCard: React.FC<WardenRegistrationCardProps> = ({
                   </button>
                 </div>
               ) : (
-                <label className="inline-flex min-h-[38px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#991B1B]/40 bg-[#F7F8F5] px-3 text-xs font-semibold text-[#991B1B] hover:bg-[#FEF2F2]">
-                  <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                  {regPhotoBusy ? 'Obrada...' : 'Dodaj značku'}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    disabled={regPhotoBusy}
-                    onChange={(e) => handlePhotoUpload(e, 'badge')}
-                    className="sr-only"
-                  />
-                </label>
+                <PhotoUploadButtons
+                  onFilesSelected={(files) => handlePhotoUpload(files, 'badge')}
+                  lang={lang}
+                  busy={regPhotoBusy}
+                  compact
+                />
               )}
             </div>
           </div>

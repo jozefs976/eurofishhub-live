@@ -51,14 +51,15 @@ export function isCountryBannerMatch(
   const active = (activeCountryRaw || 'RS').trim().toUpperCase();
   const tag = (bannerCountryRaw || '').trim().toUpperCase();
 
+  if (active === 'ALL') return 'exact';
   if (tag && tag === active) return 'exact';
   if (!allowPanFallback) return 'none';
 
-  // Serbia stays strictly isolated from pan-EU banners
+  // Serbia stays strictly isolated from pan-EU banners, while GLOBAL / ALL banners serve as fallback
   if (active === 'RS') {
-    return tag === 'GLOBAL' ? 'fallback' : 'none';
+    return tag === 'GLOBAL' || tag === 'ALL' ? 'fallback' : 'none';
   }
-  if (!tag || tag === 'EU' || tag === 'GLOBAL') return 'fallback';
+  if (!tag || tag === 'EU' || tag === 'GLOBAL' || tag === 'ALL') return 'fallback';
   return 'none';
 }
 

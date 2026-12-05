@@ -1705,7 +1705,9 @@ export const AssociationsView: React.FC<AssociationsViewProps> = ({
                           </p>
                         )}
                       </div>
-                      {onPublishClubCompetition && (
+                      {onPublishClubCompetition &&
+                        activeAssociation.approvalStatus === 'approved' &&
+                        (isAdmin || isOwnerOrDelegateOfActiveAssoc) && (
                         <button
                           type="button"
                           onClick={() =>

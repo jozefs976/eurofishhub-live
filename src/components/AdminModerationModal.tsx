@@ -53,6 +53,7 @@ import { getPhaseBText } from '../i18n/phaseBTranslations';
 import { getPhaseDText } from '../i18n/phaseDTranslations';
 import { getPhaseGText } from '../i18n/phaseGTranslations';
 import { searchEuropeanLocations } from '../services/europeanRiversService';
+import { compressImageFile } from '../utils/imageUtils';
 import { normalizeWebsiteUrl, parseVideoSource } from '../utils/mediaUtils';
 import { AdminAccessCodesPanel } from './AdminAccessCodesPanel';
 import { AdminAiAgentPanel, AdminAiProposedAction } from './AdminAiAgentPanel';
@@ -60,6 +61,7 @@ import { AdminEuPolarTab } from './AdminEuPolarTab';
 import { AdminOperationsHub } from './AdminOperationsHub';
 import { AdminSecurityPanel } from './AdminSecurityPanel';
 import { LiveCameraViewerModal, ViewableCamera } from './LiveCameraViewerModal';
+import { PhotoUploadButtons } from './PhotoUploadButtons';
 import { formatPromoExpiry, isWaterPromoActive } from './CommercialWaterPromoStrip';
 import { isShopVipCurrentlyActive, MAX_VIP_SHOPS_PER_COUNTRY } from './ShopOffersBanner';
 import {
@@ -174,6 +176,7 @@ interface AdminModerationModalProps {
   onSaveSponsorBanner: (banner: Omit<SponsorBanner, 'id' | 'createdBy'>) => Promise<void>;
   onToggleSponsorBanner: (bannerId: string, isActive: boolean) => Promise<void>;
   onDeleteSponsorBanner: (bannerId: string) => Promise<void>;
+  defaultSiteLogoUrl?: string;
   onUpdateClassifiedReportStatus?: (reportId: string, status: 'resolved' | 'dismissed') => Promise<void>;
   onDeleteClassifiedReport?: (reportId: string) => Promise<void>;
   onUpdateShopReportStatus?: (reportId: string, status: 'resolved' | 'dismissed') => Promise<void>;
@@ -277,6 +280,11 @@ interface AdminModerationModalProps {
     tier: 'vip' | 'premium_1y' | 'standard'
   ) => Promise<void>;
   onDeleteMemberAccount?: (userId: string) => Promise<void>;
+  onAssignHonoraryBadge?: (
+    userId: string,
+    badge: import('../types/fishing').HonoraryBadgeTier,
+    note?: string
+  ) => Promise<void>;
   aiAgentAuditLogs?: AiAgentAuditLogEntry[];
   onExecuteAdminAiAction?: (
     action: AdminAiProposedAction,
@@ -703,6 +711,7 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
   onSaveSponsorBanner,
   onToggleSponsorBanner,
   onDeleteSponsorBanner,
+  defaultSiteLogoUrl,
   onUpdateClassifiedReportStatus,
   onDeleteClassifiedReport,
   onUpdateShopReportStatus,
@@ -767,6 +776,7 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
   onRejectUserAccount,
   onSetMemberTierStatus,
   onDeleteMemberAccount,
+  onAssignHonoraryBadge,
   aiAgentAuditLogs = [],
   onExecuteAdminAiAction,
   onRejectAdminAiAction,
@@ -950,6 +960,8 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
   const [sponsorShowOnMap, setSponsorShowOnMap] = useState(false);
   const [geocodingSponsor, setGeocodingSponsor] = useState(false);
   const [savingBanner, setSavingBanner] = useState(false);
+  const [bannerPhotoBusy, setBannerPhotoBusy] = useState(false);
+  const [bannerFormError, setBannerFormError] = useState<string | null>(null);
 
   // Admin quick-add Restricted Zone state
   const [newZoneTitle, setNewZoneTitle] = useState('');
@@ -1285,9 +1297,34 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
     }
   };
 
+  const handleBannerImageFiles = async (files: File[]) => {
+    const file = files[0];
+    if (!file) return;
+    setBannerFormError(null);
+    setBannerPhotoBusy(true);
+    try {
+      let dataUrl = await compressImageFile(file, 1200, 0.78, 240000);
+      if (dataUrl.length > 350000) {
+        dataUrl = await compressImageFile(file, 900, 0.65, 220000);
+      }
+      setImageUrl(dataUrl);
+    } catch (err) {
+      setBannerFormError(
+        err instanceof Error
+          ? err.message
+          : lang === 'sr'
+            ? 'Nije uspelo učitavanje slike banera.'
+            : 'Failed to load banner image.'
+      );
+    } finally {
+      setBannerPhotoBusy(false);
+    }
+  };
+
   const handleCreateBanner = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!brandName.trim() || !title.trim()) return;
+    setBannerFormError(null);
     setSavingBanner(true);
     try {
       let parsedLat = sponsorLat.trim() ? Number(sponsorLat.replace(',', '.')) : undefined;
@@ -1309,13 +1346,20 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
         }
       }
 
+      const trimmedImg = imageUrl.trim();
+      const safeImageUrl = trimmedImg
+        ? trimmedImg.startsWith('data:image/')
+          ? trimmedImg.slice(0, 380000)
+          : trimmedImg.slice(0, 500)
+        : undefined;
+
       await onSaveSponsorBanner({
         brandName: brandName.trim().slice(0, 80),
         title: title.trim().slice(0, 120),
         subtitle: subtitle.trim().slice(0, 240) || undefined,
         countryTag: countryTag.trim().slice(0, 40) || 'EU',
         targetUrl: targetUrl.trim().slice(0, 300) || undefined,
-        imageUrl: imageUrl.trim().slice(0, 300) || undefined,
+        imageUrl: safeImageUrl,
         slotType,
         placement: slotType === 'brand_banner' ? bannerPlacement : 'global',
         adClient: adClient.trim().slice(0, 64) || undefined,
@@ -1342,6 +1386,14 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
       setSponsorLat('');
       setSponsorLng('');
       setSponsorShowOnMap(false);
+    } catch (err) {
+      setBannerFormError(
+        err instanceof Error
+          ? err.message
+          : lang === 'sr'
+            ? 'Greška pri čuvanju banera.'
+            : 'Failed to save banner.'
+      );
     } finally {
       setSavingBanner(false);
     }
@@ -4227,19 +4279,47 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
                         className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-sm text-[#141E19]"
                       />
                     </div>
-                    <div>
+                    <div className="space-y-1.5">
                       <label className="block text-xs font-semibold text-[#47554E]">
-                        Image URL (optional)
+                        {lang === 'sr' ? 'Slika / baner (otpremi ili URL)' : 'Banner image (upload or URL)'}
                       </label>
-                      <input
-                        type="url"
-                        value={imageUrl}
-                        onChange={(e) => setImageUrl(e.target.value)}
-                        placeholder="https://..."
-                        className="mt-1 min-h-[42px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-sm text-[#141E19]"
+                      <PhotoUploadButtons
+                        onFilesSelected={handleBannerImageFiles}
+                        lang={lang}
+                        busy={bannerPhotoBusy}
+                        compact
                       />
+                      {imageUrl.startsWith('data:image/') ? (
+                        <div className="flex items-center gap-2 rounded-xl border border-[#DDE3DA] bg-white p-1.5">
+                          <img
+                            src={imageUrl}
+                            alt="Pregled banera"
+                            className="h-10 w-24 rounded-lg border border-[#DDE3DA] object-cover"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setImageUrl('')}
+                            className="rounded-lg border border-[#FCA5A5] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#991B1B] hover:bg-[#FEF2F2]"
+                          >
+                            {lang === 'sr' ? 'Ukloni sliku' : 'Remove'}
+                          </button>
+                        </div>
+                      ) : (
+                        <input
+                          type="url"
+                          value={imageUrl}
+                          onChange={(e) => setImageUrl(e.target.value)}
+                          placeholder="ili nalepi https://... (opciono)"
+                          className="min-h-[38px] w-full rounded-xl border border-[#DDE3DA] bg-white px-3 text-xs text-[#141E19]"
+                        />
+                      )}
                     </div>
                   </div>
+                  {bannerFormError && (
+                    <p className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-3 py-2 text-xs font-semibold text-[#991B1B]">
+                      {bannerFormError}
+                    </p>
+                  )}
 
                   {/* Sponsor Map Pin Fields */}
                   <div className="rounded-xl border border-[#DDE3DA] bg-white p-3 space-y-2.5">
@@ -5641,6 +5721,7 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
             }}
             onSetMemberTierStatus={onSetMemberTierStatus}
             onDeleteMemberAccount={onDeleteMemberAccount}
+            onAssignHonoraryBadge={onAssignHonoraryBadge}
             onSaveBankSettings={async (patch) => {
               if (onUpdateAppSettings) await onUpdateAppSettings(patch);
             }}
@@ -6260,29 +6341,35 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
         )}
 
         {/* TAB: UNRESTRICTED ADMIN AI AGENT WITH SITE-WIDE AUTHORITY */}
-        {isFullAdmin && tab === 'ai_agent' && onGetAuthToken && (
+        {isFullAdmin && tab === 'ai_agent' && (
           <AdminAiAgentPanel
-            lang={lang}
-            appSettings={appSettings}
+            userProfiles={userProfiles}
+            appSiteSettings={appSettings}
             auditLogs={aiAgentAuditLogs}
-            onGetAuthToken={onGetAuthToken}
-            onSaveAgentConfig={onUpdateAppSettings}
-            onExecuteAgentAction={onExecuteAdminAiAction}
-            onRejectAgentAction={onRejectAdminAiAction}
+            sponsorBanners={sponsorBanners}
+            defaultSiteLogoUrl={defaultSiteLogoUrl}
+            onUpdateAppSiteSettings={onUpdateAppSettings || (async () => {})}
+            onExecuteAction={
+              onExecuteAdminAiAction ||
+              (async () => ({ ok: false, message: 'Izvršavanje nije povezano.' }))
+            }
+            onRejectAction={onRejectAdminAiAction || (async () => {})}
+            onAssignHonoraryBadge={onAssignHonoraryBadge || (async () => {})}
+            onToggleSponsorBanner={onToggleSponsorBanner}
+            onDeleteSponsorBanner={onDeleteSponsorBanner}
             siteContext={[
               `Aktivne države (${enabledCountries.length}): ${enabledCountries.join(', ')}`,
               `Registrovani članovi: ${registeredMembersCount ?? userProfiles.length}`,
-              `Udruženja: ${associations.length} (na čekanju: ${pendingClubsCount})`,
-              `Savezi i komercijalni organizatori: ${nationalFederations.length + commercialOrganizers.length} (na čekanju: ${pendingEntitiesCount})`,
-              `Takmičenja i kupovi: ${competitions.length} (na čekanju: ${pendingCompsCount})`,
-              `Privredne / komercijalne vode: ${commercialWaters.length} (aktivni promo: ${activeWaterPromoCount}, zahtevi za promo: ${pendingWaterPromoCount})`,
+              `Udruženja: ${associations.length} (odobreno: ${associations.filter((a) => a.approvalStatus === 'approved').length}, na čekanju: ${pendingClubsCount})`,
+              `Savezi i komercijalni organizatori: ${nationalFederations.length + commercialOrganizers.length} (odobreno: ${nationalFederations.filter((f) => f.approvalStatus === 'approved').length + commercialOrganizers.filter((o) => o.approvalStatus === 'approved').length}, na čekanju: ${pendingEntitiesCount})`,
+              `Takmičenja i kupovi: ${competitions.length} (odobreno: ${competitions.filter((c) => c.approvalStatus === 'approved').length}, na čekanju: ${pendingCompsCount})`,
+              `Privredne / komercijalne vode: ${commercialWaters.length} (aktivno: ${commercialWaters.filter((w) => w.isActive).length}, neaktivno: ${commercialWaters.filter((w) => !w.isActive).length}, aktivni promo „Odmor za dušu“: ${activeWaterPromoCount}, zahtevi za promo: ${pendingWaterPromoCount})`,
               `Ribočuvari: ${wardenProfiles.length} (na čekanju: ${pendingWardensCount})`,
-              `Prodavnice i oglasi: ${shopsWithAds.length} (na čekanju: ${pendingAdsCount}, VIP zahtevi: ${vipRequestsCount})`,
+              `Prodavnice i sponzori: ${shopsWithAds.length} (na čekanju: ${pendingAdsCount}, VIP zahtevi: ${vipRequestsCount})`,
+              `YouTuberi na čekanju: ${youtuberProfiles.filter((y) => y.status === 'pending').length}`,
+              `Javne kamere na čekanju: ${waterCameras.filter((c) => c.approvalStatus === 'pending').length}`,
               `Mali oglasi na čekanju: ${pendingClassifieds.length}`,
-              `Otvorene prijave korisnika: ${totalOpenReportsCount} (oglasi: ${openClassifiedReportsCount}, prodavnice: ${openShopReportsCount}, takmičenja: ${openCompetitionReportsCount}, vode: ${openWaterReportsCount})`,
-              `Prijave krivolova: ${poachingReports.length}`,
-              `Rampe za čamce: ${mapRamps.length} · Zone zabrane: ${restrictedZones.length}`,
-              `Aktivne blokade bezbednosti: ${securityBans.filter((b) => b.active).length} · AI moderacija logovi: ${aiModerationLogs.length}`,
+              `Otvorene prijave korisnika: ${totalOpenReportsCount}`,
               `Režim aplikacije: ${appSettings.appTierMode === 'premium' ? 'Premijum v1.0' : 'Besplatni / DEMO'}`,
               `Baner obaveštenja: ${appSettings.maintenanceBanner || 'Nema'}`,
               `Prvo otvaranje „Napravi nalog“: ${appSettings.autoPromptSignupOnFirstVisit !== false ? 'UKLJUČENO' : 'ISKLJUČENO'}`,
@@ -6295,25 +6382,70 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
                   : u.premiumUntilMs && u.premiumUntilMs > Date.now()
                     ? `PREMIUM_DO_${new Date(u.premiumUntilMs).toISOString().slice(0, 10)}`
                     : 'OSNOVNI';
-                return `${u.ownerId} | ${u.displayName || '—'} | ${u.email || '—'} | ${u.preferredCountryCode || 'RS'} | ${u.accountRole || 'angler'} | ${u.approvalStatus || 'active'} | ${tier}`;
+                const badge = u.honoraryBadge && u.honoraryBadge !== 'none' ? u.honoraryBadge : 'none';
+                return `${u.ownerId} | ${u.displayName || '—'} | ${u.email || '—'} | ${u.preferredCountryCode || 'RS'} | ${u.accountRole || 'angler'} | ${u.approvalStatus || 'active'} | ${tier} | ${badge}`;
               })
               .join('\n')}
             pendingQueue={[
               ...userProfiles
                 .filter((u) => u.approvalStatus === 'pending_approval')
-                .slice(0, 30)
+                .slice(0, 25)
                 .map((u) => `member | ${u.ownerId} | ${u.displayName || u.email} (${u.accountRole}) | ${u.email || ''}`),
+              ...wardenProfiles
+                .filter((w) => w.approvalStatus === 'pending')
+                .slice(0, 20)
+                .map((w) => `warden | ${w.ownerId} | ${w.fullName} | ${w.river || ''} ${w.sector || ''}`),
+              ...commercialWaters
+                .filter((w) => !w.isActive)
+                .slice(0, 20)
+                .map((w) => `commercial_water | ${w.id} | ${w.name} | ${w.city || ''} (${w.countryCode || 'RS'})`),
+              ...youtuberProfiles
+                .filter((y) => y.status === 'pending')
+                .slice(0, 20)
+                .map((y) => `youtuber | ${y.ownerId} | ${y.channelName} | ${y.channelUrl || ''}`),
               ...pendingClassifieds
-                .slice(0, 30)
+                .slice(0, 25)
                 .map((c) => `classified | ${c.id} | ${c.title} | ${c.authorName || ''}`),
-              ...associations
-                .filter((a) => a.approvalStatus === 'pending')
-                .slice(0, 30)
-                .map((a) => `association | ${a.id} | ${a.name} | ${a.city || ''}`),
               ...competitions
                 .filter((c) => c.approvalStatus === 'pending')
-                .slice(0, 30)
-                .map((c) => `competition | ${c.id} | ${c.title} | ${c.organizerName || ''}`),
+                .slice(0, 25)
+                .map((c) => {
+                  const linkedAssoc = c.assocId ? associations.find((a) => a.id === c.assocId) : undefined;
+                  const linkedFed = c.organizerEntityId
+                    ? nationalFederations.find((f) => f.id === c.organizerEntityId)
+                    : undefined;
+                  const linkedComm = c.organizerEntityId
+                    ? commercialOrganizers.find((o) => o.id === c.organizerEntityId)
+                    : undefined;
+                  const orgMeta = linkedAssoc
+                    ? `Udruženje: ${linkedAssoc.name} [${linkedAssoc.approvalStatus === 'approved' ? 'ODOBRENA ORG' : linkedAssoc.approvalStatus}]`
+                    : linkedFed
+                      ? `Savez: ${linkedFed.name} [${linkedFed.approvalStatus === 'approved' ? 'ODOBRENA ORG' : linkedFed.approvalStatus}]`
+                      : linkedComm
+                        ? `Komerc. org: ${linkedComm.organizationName} [${linkedComm.approvalStatus === 'approved' ? 'ODOBRENA ORG' : linkedComm.approvalStatus}]`
+                        : `${c.organizerName || 'Nepoznato'} [BEZ POVEZANE ORG]`;
+                  return `competition | ${c.id} | ${c.title} | ${orgMeta} · ${c.waterName || ''} · ${c.city || ''} · ${c.eventDate || ''}`;
+                }),
+              ...associations
+                .filter((a) => a.approvalStatus === 'pending')
+                .slice(0, 25)
+                .map((a) => `association | ${a.id} | ${a.name} | ${a.city || ''} (${a.countryCode || 'RS'})`),
+              ...nationalFederations
+                .filter((f) => f.approvalStatus === 'pending')
+                .slice(0, 20)
+                .map((f) => `federation | ${f.id} | ${f.name} | ${f.countryCode || ''}`),
+              ...commercialOrganizers
+                .filter((o) => o.approvalStatus === 'pending')
+                .slice(0, 20)
+                .map((o) => `commercial_org | ${o.id} | ${o.organizationName} | ${o.waterName || ''} · ${o.city || ''}`),
+              ...shopsWithAds
+                .filter((s) => s.adApprovalStatus === 'pending')
+                .slice(0, 20)
+                .map((s) => `shop | ${s.id} | ${s.name} | ${s.city || ''}`),
+              ...waterCameras
+                .filter((c) => c.approvalStatus === 'pending')
+                .slice(0, 20)
+                .map((c) => `camera | ${c.id} | ${c.cameraLabel} (${c.waterName}) | ${c.city || ''}`),
             ].join('\n')}
           />
         )}

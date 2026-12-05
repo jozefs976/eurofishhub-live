@@ -19,6 +19,7 @@ import { getPhaseDText } from '../i18n/phaseDTranslations';
 import { translateSpecies } from '../i18n/translations';
 import { CatchEntry, GearItem, LanguageCode, WaterTrend } from '../types/fishing';
 import { compressImageFile, getDataUrlMimeType } from '../utils/imageUtils';
+import { PhotoUploadButtons } from './PhotoUploadButtons';
 
 const ERR_LENGTH_MAP: Record<LanguageCode, string> = {
   sr: 'Unesi dužinu ribe u centimetrima (npr. 45 cm).',
@@ -301,8 +302,7 @@ export const AddCatchSheet: React.FC<AddCatchSheetProps> = ({
     }
   };
 
-  const handlePhotosChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
+  const handlePhotoFiles = async (files: File[]) => {
     if (files.length === 0) return;
     setError(null);
     setIdentifyHint(null);
@@ -517,20 +517,14 @@ export const AddCatchSheet: React.FC<AddCatchSheetProps> = ({
             <span className="block text-xs font-semibold text-[#47554E]">
               {t.addCatch.mediaLabel}
             </span>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <label className="flex min-h-[50px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#134E3A]/45 bg-[#EEF2EC]/60 px-3 py-2 text-xs font-bold text-[#134E3A] hover:bg-[#EEF2EC]">
-                <Camera className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>
-                  {t.addCatch.addPhotos} ({photos.length})
-                </span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  onChange={handlePhotosChange}
-                  className="sr-only"
-                />
-              </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <PhotoUploadButtons
+                onFilesSelected={handlePhotoFiles}
+                lang={lang}
+                multiple
+                cameraLabel={lang === 'sr' ? `Slikaj (${photos.length})` : undefined}
+                galleryLabel={lang === 'sr' ? 'Iz arhive' : undefined}
+              />
 
               <label className="flex min-h-[50px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#134E3A]/40 bg-[#F7F8F5] px-3 py-2 text-xs font-semibold text-[#134E3A] hover:bg-[#EEF2EC]">
                 <Film className="h-4 w-4 shrink-0" aria-hidden="true" />

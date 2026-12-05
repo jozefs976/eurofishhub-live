@@ -1913,21 +1913,33 @@ async function startServer() {
       const memberDirectory = String(req.body?.memberDirectory || '').trim().slice(0, 14000);
       const pendingQueue = String(req.body?.pendingQueue || '').trim().slice(0, 8000);
       const standingOrders = String(req.body?.standingOrders || '').trim().slice(0, 2000);
+      const patronOrders = String(req.body?.patronOrders || '').trim().slice(0, 2000);
+      const focusOrders = String(req.body?.focusOrders || '').trim().slice(0, 2000);
+      const activeBanners = String(req.body?.activeBanners || '').trim().slice(0, 3500);
       const rawPerms = (req.body?.permissions && typeof req.body.permissions === 'object'
         ? req.body.permissions
         : {}) as {
         enabled?: boolean;
         mode?: 'confirm' | 'auto';
-        members?: boolean;
-        moderation?: boolean;
-        settings?: boolean;
+        list?: string[];
       };
+      const enabledMaster = Boolean(rawPerms.enabled);
+      const allowedSet = new Set<string>(
+        enabledMaster && Array.isArray(rawPerms.list)
+          ? rawPerms.list.map((k) => String(k || '').trim())
+          : []
+      );
       const perms = {
-        enabled: Boolean(rawPerms.enabled),
+        enabled: enabledMaster,
         mode: rawPerms.mode === 'auto' ? 'auto' : 'confirm',
-        members: Boolean(rawPerms.enabled && rawPerms.members),
-        moderation: Boolean(rawPerms.enabled && rawPerms.moderation),
-        settings: Boolean(rawPerms.enabled && rawPerms.settings),
+        approve_accounts: allowedSet.has('approve_accounts'),
+        approve_classifieds: allowedSet.has('approve_classifieds'),
+        approve_competitions: allowedSet.has('approve_competitions'),
+        approve_associations: allowedSet.has('approve_associations'),
+        site_care: allowedSet.has('site_care'),
+        vip_orders: allowedSet.has('vip_orders'),
+        sponsors_patrons: allowedSet.has('sponsors_patrons'),
+        creative_branding: allowedSet.has('creative_branding'),
       };
       const rawHistory = Array.isArray(req.body?.history) ? req.body.history.slice(-20) : [];
 
@@ -1949,30 +1961,46 @@ async function startServer() {
         'ALWAYS respond in JSON matching the responseSchema: { "reply": string, "actions": [...] }.',
         'If the admin is only asking a question, brainstorming, or drafting text, return "actions": [].',
         '',
-        'ACTIVE AGENT PERMISSIONS (STRICTLY OBEY):',
+        'ACTIVE AGENT PERMISSIONS (STRICTLY OBEY EACH CHECKED ITEM):',
         `- Master Authority Enabled: ${perms.enabled ? 'YES' : 'NO (PAUSED — return actions: [] and remind admin to activate permissions)'}`,
-        `- Execution Mode: ${perms.mode === 'auto' ? 'AUTO (actions execute immediately)' : 'CONFIRM (actions wait for 1-click admin confirmation)'}`,
-        `- Members & VIP/Premium Permission (set_member_tier, approve_member, ban_member, unban_member, delete_member): ${perms.members ? 'ALLOWED' : 'DENIED'}`,
-        `- Content Moderation Permission (approve_classified, reject_classified, approve_association, reject_association, approve_competition, reject_competition): ${perms.moderation ? 'ALLOWED' : 'DENIED'}`,
-        `- Site Settings Permission (set_maintenance_banner, set_app_tier_mode, set_auto_signup_prompt, save_standing_orders): ${perms.settings ? 'ALLOWED' : 'DENIED'}`,
+        `- Execution Mode: ${perms.mode === 'auto' ? 'AUTO (non-visual actions execute immediately; visual/branding/banner actions ALWAYS wait for 1-click admin confirmation)' : 'CONFIRM (actions wait for 1-click admin confirmation)'}`,
+        `1. [approve_accounts] Odobravanje SVIH naloga (approve_member, reject_member, approve_warden, reject_warden, approve_commercial_water, reject_commercial_water, approve_youtuber, reject_youtuber): ${perms.approve_accounts ? 'ALLOWED' : 'DENIED'}`,
+        `2. [approve_classifieds] Mali oglasi (approve_classified, reject_classified): ${perms.approve_classifieds ? 'ALLOWED' : 'DENIED'}`,
+        `3. [approve_competitions] Takmičenja (approve_competition, reject_competition): ${perms.approve_competitions ? 'ALLOWED' : 'DENIED'} — NAPOMENA: Objava svih takmičenja (Srbija i EU) je 100% BESPLATNA; prilikom odobravanja proveravaj isključivo propise (odobrena povezana organizacija, uredan datum/mesto/voda/pravila, bez zabranjenog ili obmanjujućeg sadržaja) — nikada ne odbijaj zbog naplate.`,
+        `4. [approve_associations] Udruženja, Savezi i Komercijalni organizatori (approve_association, reject_association, approve_federation, reject_federation, approve_commercial_org, reject_commercial_org): ${perms.approve_associations ? 'ALLOWED' : 'DENIED'}`,
+        `5. [site_care] Briga o sajtu (set_maintenance_banner, set_app_tier_mode, set_auto_signup_prompt, save_standing_orders, save_focus_orders, approve_camera, reject_camera): ${perms.site_care ? 'ALLOWED' : 'DENIED'}`,
+        `6. [vip_orders] Naredbe za VIP/Premium statuse i moderacija članova (set_member_tier, ban_member, unban_member, delete_member): ${perms.vip_orders ? 'ALLOWED' : 'DENIED'}`,
+        `7. [sponsors_patrons] Sponzori, Prijatelji sajta i VIP Pokrovitelji (set_honorary_badge, approve_shop, reject_shop, save_patron_orders): ${perms.sponsors_patrons ? 'ALLOWED' : 'DENIED'}`,
+        `8. [creative_branding] Kreativa, Baneri & Brending sajta (set_patron_welcome, set_site_slogan, generate_site_logo, create_sponsor_banner, remove_sponsor_banner, save_focus_orders): ${perms.creative_branding ? 'ALLOWED' : 'DENIED'}`,
         '',
         'CRITICAL SAFETY & ACCURACY RULES:',
-        '1. NEVER propose an action whose category is DENIED or when Master Authority is PAUSED. Instead, clearly tell the admin which permission switch to enable and return actions: [].',
-        `2. NEVER propose ban_member, delete_member, or standard downgrade on the Primary Admin (${PRIMARY_ADMIN_EMAIL}).`,
-        '3. When the admin asks to grant VIP, grant Premium (1 year), revoke VIP/Premium, ban, unban, approve, or delete a member by display name or email:',
-        '   - Search the REGISTERED MEMBERS DIRECTORY below.',
+        '1. NEVER propose an action whose permission category is DENIED or when Master Authority is PAUSED. Instead, clearly tell the admin which exact item to check in the "Ovlašćenja AI Agenta" dropdown and return actions: [].',
+        `2. NEVER propose ban_member, delete_member, reject_member, or standard downgrade on the Primary Admin (${PRIMARY_ADMIN_EMAIL}).`,
+        '3. When matching a member by display name or email (for VIP/Premium, honorary badges, approve/ban/delete):',
+        '   - Search REGISTERED MEMBERS DIRECTORY below.',
         '   - Match by exact email (case-insensitive) OR display name.',
-        '   - If EXACTLY ONE member matches, emit the action with targetId = their exact UID, targetLabel = "DisplayName (email)", value = "vip" | "premium_1y" | "standard" (for set_member_tier).',
-        '   - If MULTIPLE members match the same name, DO NOT GUESS! Emit actions: [] and list all matching members with their emails so the admin can confirm which exact one.',
-        '   - If NO member matches, emit actions: [] and clearly state no matching registered member was found.',
-        '4. For set_maintenance_banner: value is the banner message text (or empty string "" to clear/remove banner).',
-        '5. For set_app_tier_mode: value must be "demo" or "premium".',
-        '6. For set_auto_signup_prompt: value must be "true" or "false".',
-        '7. If the admin says "zapamti pravilo / trajna naredba / od sada radi..." and settings permission is ALLOWED, emit save_standing_orders with the full updated standing orders text.',
-        standingOrders ? `\nACTIVE STANDING ORDERS FROM ADMIN (FOLLOW UNTIL CHANGED):\n${standingOrders}` : '',
+        '   - If EXACTLY ONE member matches, emit the action with targetId = exact UID, targetLabel = "DisplayName (email)".',
+        '   - If MULTIPLE members match the same name, DO NOT GUESS! Emit actions: [] and list all matching members with their emails so the admin confirms which one.',
+        '   - If NO member matches, emit actions: [] and state that no registered member matched.',
+        '4. For set_member_tier: value MUST be "vip" (Trajni VIP), "premium_1y" (Premium 1 god), or "standard" (Osnovni).',
+        '5. For set_honorary_badge: value MUST be "sponsor" (Sponzor), "site_friend" (Prijatelj sajta), "vip_patron" (VIP Pokrovitelj), or "none" (ukloni bedž). Put optional short badge subtitle/note in reason.',
+        '6. For pending review ("pregledaj sve na čekanju" / "odobri sve"): ONLY emit actions for pending queue items whose permission category is ALLOWED. Skip categories that are DENIED and briefly mention which categories were skipped.',
+        '7. For set_maintenance_banner: value is banner text (or "" to clear). For set_app_tier_mode: "demo" or "premium". For set_auto_signup_prompt: "true" or "false".',
+        '8. If the admin gives a standing rule for general/VIP work and site_care is ALLOWED, emit save_standing_orders. If it is specifically a standing rule for Sponsors / Site Friends / VIP Patrons and sponsors_patrons is ALLOWED, emit save_patron_orders. If the admin writes an "obrati pažnju na..." focus order and either site_care or creative_branding is ALLOWED, emit save_focus_orders with the full updated focus orders text in value.',
+        '9. CREATIVE & BRANDING ACTIONS (ALWAYS previewed & confirmed by Admin with 1 click):',
+        '   - set_patron_welcome: targetLabel = top welcome strip text for General Patron (e.g. "Dobrodošli na EuroFishHub — Generalni pokrovitelj: [Ime]", or "" to remove strip); value = short patron slogan (optional); reason = optional https:// link URL (or "").',
+        '   - set_site_slogan: value = short memorable site slogan shown under the site logo (or "" to clear); targetLabel = "Slogan sajta".',
+        '   - generate_site_logo: targetLabel = short logo concept name (e.g. "Ribolovački Duh — Zlatni šaran & Dunav"); value = detailed vector logo design prompt describing colors, emblem motif (fish, waves, compass/crest), style, and typography so the visual generator draws a stunning 512x512 SVG logo.',
+        '   - create_sponsor_banner: targetLabel = Brand/Sponsor Name (or "EuroFishHub Promo" when filling empty banner slots); value MUST use pipe format: "title || subtitle || targetUrl || placement || countryTag || visualPrompt" where placement is "global" (all main site banner slots) or "commercial_waters" (commercial fishing waters tab), countryTag is ALL or country code (RS, HR, BA, ME, HU, RO, BG, DE, AT, SI, MK), targetUrl is a valid https:// URL or empty string, and visualPrompt describes the colors, mood, fishing visuals & layout for a 1200x320 banner; reason = short description.',
+        '   - When the admin asks to fill empty banners while the site has no real sponsors yet, propose 2 to 4 crisp, varied promo banners using create_sponsor_banner (placement "global" and "commercial_waters") inviting anglers, shops, and sponsors — and remind the admin that each banner previews live and can be deleted in 1 click when real sponsors arrive.',
+        '   - remove_sponsor_banner: targetId = exact banner ID from ACTIVE SPONSOR/PROMO BANNERS list below; targetLabel = brand/title of the banner.',
+        standingOrders ? `\nACTIVE STANDING ORDERS (GENERAL & VIP):\n${standingOrders}` : '',
+        patronOrders ? `\nACTIVE STANDING ORDERS (SPONSORS, SITE FRIENDS & VIP PATRONS):\n${patronOrders}` : '',
+        focusOrders ? `\nACTIVE WRITTEN FOCUS ORDERS ("OBRATI PAŽNJU NA..."):\n${focusOrders}` : '',
+        activeBanners ? `\nACTIVE SPONSOR / PROMO BANNERS (id | brand | title | placement | active | impressions | clicks):\n${activeBanners}` : '',
         siteContext ? `\nLIVE ADMIN PANEL SNAPSHOT:\n${siteContext}` : '',
-        memberDirectory ? `\nREGISTERED MEMBERS DIRECTORY (uid | name | email | country | role | status | tier):\n${memberDirectory}` : '',
-        pendingQueue ? `\nPENDING MODERATION QUEUE (kind | id | title | author):\n${pendingQueue}` : '',
+        memberDirectory ? `\nREGISTERED MEMBERS DIRECTORY (uid | name | email | country | role | status | tier | badge):\n${memberDirectory}` : '',
+        pendingQueue ? `\nPENDING APPROVAL QUEUE (kind | id | title | details):\n${pendingQueue}` : '',
       ]
         .filter(Boolean)
         .join('\n');
@@ -1992,7 +2020,6 @@ async function startServer() {
           structuredTurns.push({ role, parts: [{ text: txt }] });
         }
       }
-      // Gemini requires conversation to start with a user turn
       while (structuredTurns.length > 0 && structuredTurns[0].role !== 'user') {
         structuredTurns.shift();
       }
@@ -2004,21 +2031,52 @@ async function startServer() {
       }
 
       const ALLOWED_ACTION_TYPES = [
-        'set_member_tier',
+        // 1. approve_accounts
         'approve_member',
-        'ban_member',
-        'unban_member',
-        'delete_member',
+        'reject_member',
+        'approve_warden',
+        'reject_warden',
+        'approve_commercial_water',
+        'reject_commercial_water',
+        'approve_youtuber',
+        'reject_youtuber',
+        // 2. approve_classifieds
         'approve_classified',
         'reject_classified',
-        'approve_association',
-        'reject_association',
+        // 3. approve_competitions
         'approve_competition',
         'reject_competition',
+        // 4. approve_associations
+        'approve_association',
+        'reject_association',
+        'approve_federation',
+        'reject_federation',
+        'approve_commercial_org',
+        'reject_commercial_org',
+        // 5. site_care
         'set_maintenance_banner',
         'set_app_tier_mode',
         'set_auto_signup_prompt',
         'save_standing_orders',
+        'approve_camera',
+        'reject_camera',
+        // 6. vip_orders
+        'set_member_tier',
+        'ban_member',
+        'unban_member',
+        'delete_member',
+        // 7. sponsors_patrons
+        'set_honorary_badge',
+        'approve_shop',
+        'reject_shop',
+        'save_patron_orders',
+        // 8. creative_branding
+        'set_patron_welcome',
+        'set_site_slogan',
+        'generate_site_logo',
+        'create_sponsor_banner',
+        'remove_sponsor_banner',
+        'save_focus_orders',
       ] as const;
 
       type AdminAiActionType = (typeof ALLOWED_ACTION_TYPES)[number];
@@ -2029,6 +2087,54 @@ async function startServer() {
         value: string;
         reason: string;
       }
+
+      const ACTION_PERMISSION_MAP: Record<AdminAiActionType, keyof Omit<typeof perms, 'enabled' | 'mode'>> = {
+        approve_member: 'approve_accounts',
+        reject_member: 'approve_accounts',
+        approve_warden: 'approve_accounts',
+        reject_warden: 'approve_accounts',
+        approve_commercial_water: 'approve_accounts',
+        reject_commercial_water: 'approve_accounts',
+        approve_youtuber: 'approve_accounts',
+        reject_youtuber: 'approve_accounts',
+        approve_classified: 'approve_classifieds',
+        reject_classified: 'approve_classifieds',
+        approve_competition: 'approve_competitions',
+        reject_competition: 'approve_competitions',
+        approve_association: 'approve_associations',
+        reject_association: 'approve_associations',
+        approve_federation: 'approve_associations',
+        reject_federation: 'approve_associations',
+        approve_commercial_org: 'approve_associations',
+        reject_commercial_org: 'approve_associations',
+        set_maintenance_banner: 'site_care',
+        set_app_tier_mode: 'site_care',
+        set_auto_signup_prompt: 'site_care',
+        save_standing_orders: 'site_care',
+        approve_camera: 'site_care',
+        reject_camera: 'site_care',
+        set_member_tier: 'vip_orders',
+        ban_member: 'vip_orders',
+        unban_member: 'vip_orders',
+        delete_member: 'vip_orders',
+        set_honorary_badge: 'sponsors_patrons',
+        approve_shop: 'sponsors_patrons',
+        reject_shop: 'sponsors_patrons',
+        save_patron_orders: 'sponsors_patrons',
+        set_patron_welcome: 'creative_branding',
+        set_site_slogan: 'creative_branding',
+        generate_site_logo: 'creative_branding',
+        create_sponsor_banner: 'creative_branding',
+        remove_sponsor_banner: 'creative_branding',
+        save_focus_orders: 'site_care',
+      };
+
+      const PRIMARY_ADMIN_PROTECTED_ACTIONS = new Set<AdminAiActionType>([
+        'reject_member',
+        'ban_member',
+        'delete_member',
+        'set_member_tier',
+      ]);
 
       // Active free-tier models from the Gemini API catalog with retry + graceful fallback
       const candidateModels = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'] as const;
@@ -2064,19 +2170,19 @@ async function startServer() {
                           },
                           targetId: {
                             type: Type.STRING,
-                            description: 'Exact UID or document ID from directory/queue (or empty string for global settings).',
+                            description: 'Exact UID or document ID from directory/queue/banners (or empty string for global settings).',
                           },
                           targetLabel: {
                             type: Type.STRING,
-                            description: 'Human-readable target label (name/email/title).',
+                            description: 'Human-readable target label (name/email/brand/title).',
                           },
                           value: {
                             type: Type.STRING,
-                            description: 'Action parameter value (e.g. vip, premium_1y, standard, demo, premium, banner text, true/false).',
+                            description: 'Action parameter value (tier, badge, slogan, design prompt, pipe-delimited banner fields, or focus orders).',
                           },
                           reason: {
                             type: Type.STRING,
-                            description: 'Short reason for audit log.',
+                            description: 'Short reason for audit log, badge subtitle, or patron welcome URL.',
                           },
                         },
                         required: ['type', 'targetId', 'targetLabel', 'value', 'reason'],
@@ -2101,47 +2207,31 @@ async function startServer() {
                   .map((a) => ({
                     type: String(a.type || '') as AdminAiActionType,
                     targetId: String(a.targetId || '').trim().slice(0, 128),
-                    targetLabel: String(a.targetLabel || '').trim().slice(0, 160),
+                    targetLabel: String(a.targetLabel || '').trim().slice(0, 220),
                     value: String(a.value || '').trim().slice(0, 2000),
-                    reason: String(a.reason || '').trim().slice(0, 240),
+                    reason: String(a.reason || '').trim().slice(0, 320),
                   }))
                   .filter((a) => {
                     if (!ALLOWED_ACTION_TYPES.includes(a.type)) return false;
-                    // Strict server-side permission gate
-                    const isMemberAct = [
-                      'set_member_tier',
-                      'approve_member',
-                      'ban_member',
-                      'unban_member',
-                      'delete_member',
-                    ].includes(a.type);
-                    const isModAct = [
-                      'approve_classified',
-                      'reject_classified',
-                      'approve_association',
-                      'reject_association',
-                      'approve_competition',
-                      'reject_competition',
-                    ].includes(a.type);
-                    const isSettingsAct = [
-                      'set_maintenance_banner',
-                      'set_app_tier_mode',
-                      'set_auto_signup_prompt',
-                      'save_standing_orders',
-                    ].includes(a.type);
-                    if (isMemberAct && !perms.members) return false;
-                    if (isModAct && !perms.moderation) return false;
-                    if (isSettingsAct && !perms.settings) return false;
-                    // Hard guard: never touch primary admin account
+                    if (!perms.enabled) return false;
+                    if (a.type === 'save_focus_orders') {
+                      if (!perms.site_care && !perms.creative_branding) return false;
+                    } else {
+                      const requiredPerm = ACTION_PERMISSION_MAP[a.type];
+                      if (!perms[requiredPerm]) return false;
+                    }
+                    // Hard guard: never ban/delete/reject/downgrade primary admin account
                     if (
-                      isMemberAct &&
+                      PRIMARY_ADMIN_PROTECTED_ACTIONS.has(a.type) &&
                       a.targetLabel.toLowerCase().includes(PRIMARY_ADMIN_EMAIL)
                     ) {
-                      return false;
+                      if (a.type !== 'set_member_tier' || a.value === 'standard') {
+                        return false;
+                      }
                     }
                     return true;
                   })
-                  .slice(0, 25);
+                  .slice(0, 35);
               } catch {
                 answer = textOut;
                 actions = [];
@@ -2235,6 +2325,196 @@ async function startServer() {
           lang === 'sr'
             ? `Greška pri komunikaciji sa Admin AI Agentom.${detailSuffix}`
             : `Failed to reach Admin AI Agent.${detailSuffix}`,
+      });
+    }
+  });
+
+  // Admin AI Creative Studio: Bespoke Vector SVG Logo & Sponsor/Promo Banner Generator (free-tier compatible + strict XSS sanitization)
+  app.post('/api/ai/admin-generate-visual', async (req, res) => {
+    const lang = normalizeLang(req.body?.lang);
+    try {
+      const adminUser = await verifyAdminRequest(req);
+      if (!adminUser) {
+        res.status(403).json({
+          error:
+            lang === 'sr'
+              ? 'Generisanje vizuala je dozvoljeno isključivo glavnom administratoru.'
+              : 'Visual generation is restricted to the primary administrator.',
+        });
+        return;
+      }
+
+      const kind: 'logo' | 'banner' = req.body?.kind === 'logo' ? 'logo' : 'banner';
+      const prompt = String(req.body?.prompt || '').trim().slice(0, 1200);
+      const brandName = String(req.body?.brandName || 'EuroFishHub').trim().slice(0, 80);
+      const title = String(req.body?.title || '').trim().slice(0, 100);
+      const subtitle = String(req.body?.subtitle || '').trim().slice(0, 140);
+
+      const escapeXml = (s: string) =>
+        s
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+
+      const sanitizeSvg = (raw: string): string | null => {
+        const cleaned = raw
+          .replace(/```(?:svg|xml|html)?/gi, '')
+          .replace(/```/g, '')
+          .trim();
+        const match = cleaned.match(/<svg[\s\S]*?<\/svg>/i);
+        if (!match) return null;
+        let svg = match[0];
+        // Strip dangerous elements and event/script vectors
+        svg = svg
+          .replace(/<script[\s\S]*?<\/script>/gi, '')
+          .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '')
+          .replace(/<iframe[\s\S]*?<\/iframe>/gi, '')
+          .replace(/<object[\s\S]*?<\/object>/gi, '')
+          .replace(/<embed[\s\S]*?>/gi, '')
+          .replace(/<link[\s\S]*?>/gi, '')
+          .replace(/<meta[\s\S]*?>/gi, '')
+          .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+          .replace(/(?:xlink:)?href\s*=\s*(?:"\s*(?:javascript:|vbscript:|data:text\/html|https?:)[^"]*"|'\s*(?:javascript:|vbscript:|data:text\/html|https?:)[^']*')/gi, '')
+          .replace(/url\(\s*['"]?\s*https?:[^)]*\)/gi, 'none');
+        if (!/xmlns\s*=/i.test(svg)) {
+          svg = svg.replace(/<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+        }
+        if (svg.length < 120 || svg.length > 48000) return null;
+        return svg;
+      };
+
+      const buildFallbackSvg = (): string => {
+        if (kind === 'logo') {
+          const safeBrand = escapeXml(brandName || 'EuroFishHub');
+          const safeSub = escapeXml(title || 'RIBOLOVAČKI DUH');
+          return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#064e3b"/>
+      <stop offset="55%" stop-color="#0f766e"/>
+      <stop offset="100%" stop-color="#0c4a6e"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="50%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#b45309"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="218" fill="none" stroke="url(#gold)" stroke-width="8" stroke-opacity="0.9"/>
+  <circle cx="256" cy="256" r="198" fill="none" stroke="#99f6e4" stroke-width="2" stroke-opacity="0.35" stroke-dasharray="8 8"/>
+  <path d="M96 318 Q176 286 256 318 T416 318" fill="none" stroke="#5eead4" stroke-width="10" stroke-linecap="round" stroke-opacity="0.75"/>
+  <path d="M118 350 Q188 326 256 350 T394 350" fill="none" stroke="#38bdf8" stroke-width="7" stroke-linecap="round" stroke-opacity="0.65"/>
+  <path d="M135 232 C175 162 292 152 356 218 C374 202 396 186 410 176 C402 212 402 246 410 282 C394 270 374 256 356 240 C292 302 175 294 135 232 Z" fill="url(#gold)"/>
+  <circle cx="192" cy="218" r="9" fill="#064e3b"/>
+  <text x="256" y="408" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="30" font-weight="900" fill="#ffffff" letter-spacing="2">${safeBrand.slice(0, 18)}</text>
+  <text x="256" y="438" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="700" fill="#fde68a" letter-spacing="4">${safeSub.slice(0, 24)}</text>
+</svg>`;
+        }
+        const safeBrand = escapeXml(brandName || 'EuroFishHub');
+        const safeTitle = escapeXml(title || 'Zvanični Partner Ribolovačke Zajednice');
+        const safeSub = escapeXml(subtitle || 'Vode, vodostaji, dnevnici ulova i oprema na jednom mestu');
+        return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320">
+  <defs>
+    <linearGradient id="banBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#042f2e"/>
+      <stop offset="50%" stop-color="#0f766e"/>
+      <stop offset="100%" stop-color="#0c4a6e"/>
+    </linearGradient>
+    <linearGradient id="accentGold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#fbbf24"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="320" rx="24" fill="url(#banBg)"/>
+  <path d="M0 245 Q240 190 480 245 T960 245 T1200 225 L1200 320 L0 320 Z" fill="#14b8a6" fill-opacity="0.18"/>
+  <path d="M0 278 Q300 235 600 278 T1200 265 L1200 320 L0 320 Z" fill="#38bdf8" fill-opacity="0.18"/>
+  <rect x="48" y="44" width="230" height="36" rx="18" fill="url(#accentGold)"/>
+  <text x="163" y="68" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="900" fill="#1e293b">${safeBrand.slice(0, 22)}</text>
+  <text x="48" y="150" font-family="system-ui, -apple-system, sans-serif" font-size="44" font-weight="900" fill="#ffffff">${safeTitle.slice(0, 42)}</text>
+  <text x="48" y="198" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="600" fill="#ccfbf1">${safeSub.slice(0, 68)}</text>
+  <g transform="translate(915 76)">
+    <circle cx="110" cy="84" r="88" fill="#ffffff" fill-opacity="0.08" stroke="#fbbf24" stroke-width="3" stroke-opacity="0.65"/>
+    <path d="M40 86 C68 42 140 38 178 78 C190 68 202 58 212 52 C207 74 207 96 212 118 C202 110 190 100 178 92 C140 132 68 126 40 86 Z" fill="url(#accentGold)"/>
+    <circle cx="76" cy="78" r="6" fill="#042f2e"/>
+  </g>
+</svg>`;
+      };
+
+      const ai = getGeminiClient();
+      let finalSvg: string | null = null;
+      let usedModel = 'vector-studio';
+
+      if (ai) {
+        const visualInstruction =
+          kind === 'logo'
+            ? [
+                'You are an elite brand & emblem vector designer for EuroFishHub (Ribolovački Duh), a European fishing platform.',
+                'Output ONLY raw, valid, self-contained SVG markup starting with <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"> and ending with </svg>.',
+                'NO markdown fences, NO commentary, NO external images, NO scripts, NO foreignObject.',
+                'Design a bold, publication-grade circular/badge fishing emblem with layered linear gradients, crisp geometric fish/water/nature iconography, gold/emerald/deep-navy contrast, clean silhouettes, and crisp readable lettering if appropriate.',
+                'Keep SVG clean and under 25KB.',
+              ].join(' ')
+            : [
+                'You are an elite commercial ad & sports banner vector designer for EuroFishHub (Ribolovački Duh), a European fishing platform.',
+                'Output ONLY raw, valid, self-contained SVG markup starting with <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320"> and ending with </svg>.',
+                'NO markdown fences, NO commentary, NO external images, NO scripts, NO foreignObject.',
+                'Design a modern, high-converting horizontal sponsor/promo banner with atmospheric water/river gradients, bold crisp Serbian Latin typography (left-aligned title & subtitle inside safe margins x=54..800), subtle badge pill for the brand name, and an attractive stylized fishing illustration/emblem on the right (x=830..1150).',
+                'Ensure high contrast, zero text overlap, and keep SVG clean and under 30KB.',
+              ].join(' ');
+
+        const userBrief = [
+          `Kind: ${kind.toUpperCase()}`,
+          `Brand: ${brandName}`,
+          title ? `Title: ${title}` : '',
+          subtitle ? `Subtitle: ${subtitle}` : '',
+          `Creative Brief: ${prompt || (kind === 'logo' ? 'Modern European fishing platform emblem with emerald water waves, golden fish silhouette, and crisp badge border' : 'Clean modern European fishing promo banner with emerald river waves and bold headline')}`,
+        ]
+          .filter(Boolean)
+          .join('\n');
+
+        const candidateModels = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'] as const;
+        for (const modelName of candidateModels) {
+          try {
+            const response = await ai.models.generateContent({
+              model: modelName,
+              contents: userBrief,
+              config: {
+                systemInstruction: visualInstruction,
+              },
+            });
+            const candidate = sanitizeSvg(response.text || '');
+            if (candidate) {
+              finalSvg = candidate;
+              usedModel = modelName;
+              break;
+            }
+          } catch (err) {
+            console.error(`Admin visual generator error (${modelName}):`, extractGeminiErrorMeta(err));
+          }
+        }
+      }
+
+      if (!finalSvg) {
+        finalSvg = buildFallbackSvg();
+      }
+
+      const dataUrl = `data:image/svg+xml;base64,${Buffer.from(finalSvg, 'utf8').toString('base64')}`;
+      res.json({
+        dataUrl,
+        model: usedModel,
+        kind,
+      });
+    } catch (error) {
+      const meta = extractGeminiErrorMeta(error);
+      console.error('Admin visual generator fatal error:', meta);
+      res.status(500).json({
+        error:
+          lang === 'sr'
+            ? 'Greška pri generisanju vizuala. Pokušaj ponovo.'
+            : 'Failed to generate visual artwork.',
       });
     }
   });

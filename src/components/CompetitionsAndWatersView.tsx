@@ -62,6 +62,7 @@ import { useI18n } from '../i18n/I18nContext';
 import { getPhaseBText } from '../i18n/phaseBTranslations';
 import { getPhaseGText } from '../i18n/phaseGTranslations';
 import { searchEuropeanLocations } from '../services/europeanRiversService';
+import { PhotoUploadButtons } from './PhotoUploadButtons';
 import {
   ClassifiedCurrency,
   CommercialFeeStatus,
@@ -537,6 +538,7 @@ interface CompetitionsAndWatersViewProps {
     competitionTitle?: string;
     countryCode?: string;
   }) => Promise<{ ok: boolean; message?: string }>;
+  onOpenSiteDonations?: (reason?: string) => void;
 }
 
 const COMP_EXTRA: LangRecord<{
@@ -1448,6 +1450,7 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
   myRegion = '',
   onChangeMyRegion,
   onDonateCompetition,
+  onOpenSiteDonations,
 }) => {
   const { lang, m, locale } = useI18n();
   const { enabledCountries, isMultiCountry } = useEnabledCountries();
@@ -1460,6 +1463,7 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
     title: string;
     countryCode?: string;
   } | null>(null);
+  const [compDonationModalOpen, setCompDonationModalOpen] = useState(false);
   const [dismissedPanelDonationCard, setDismissedPanelDonationCard] = useState(false);
   const [compDonationBusy, setCompDonationBusy] = useState(false);
   const [compDonationMsg, setCompDonationMsg] = useState<string | null>(null);
@@ -1922,10 +1926,12 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
   }, [editingWater, waterOrgId, eligibleWaterOrgs, isAdmin]);
 
   useEffect(() => {
-    if (isClubMode && subTab !== 'competitions') {
-      setSubTab('competitions');
+    if (isClubMode) {
+      if (subTab !== 'competitions') setSubTab('competitions');
+    } else {
+      setSubTab(initialSubTab);
     }
-  }, [isClubMode, subTab]);
+  }, [isClubMode, initialSubTab]);
 
   useEffect(() => {
     if (preselectedAssoc) {
@@ -2072,6 +2078,7 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
     setEditingComp(comp);
     setCompScope(resolved);
     setCompAssocId(comp.assocId || '');
+    setCompOrganizerEntityId(comp.organizerEntityId || '');
     setCompOrganizerName(comp.organizerName);
     setCompEventKind(comp.eventKind);
     setCompDiscipline(comp.discipline);
@@ -2235,9 +2242,7 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
     setRegisterModalComp(comp);
   };
 
-  const handleCompPhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
+  const handleCompPhotoFile = async (file: File | undefined) => {
     if (!file) return;
     setCompPhotoBusy(true);
     setCompFormError(null);
@@ -2516,6 +2521,7 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
           setNotice(`${isSignedIn ? ui.savedCompPending : ui.savedCompLocal}${inviteSuffix}`);
         }
         setCompDonationPrompt({ title: cleanTitle, countryCode: compCountryCode });
+        setCompDonationModalOpen(true);
         setDismissedPanelDonationCard(false);
       }
       resetCompForm();
@@ -2774,9 +2780,7 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
     setShowWaterForm(true);
   };
 
-  const handleWaterPhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
+  const handleWaterPhotoFile = async (file: File | undefined) => {
     if (!file) return;
     setWaterPhotoBusy(true);
     setWaterFormError(null);
@@ -3891,6 +3895,20 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                 </button>
               </div>
 
+              <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-[#134E3A]/25 bg-[#ECFDF5]/70 px-3.5 py-2.5 text-xs text-[#14532D]">
+                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#134E3A]" aria-hidden="true" />
+                <p className="leading-relaxed">
+                  <strong>
+                    {lang === 'sr'
+                      ? 'Postavljanje oglasa za takmičenja je potpuno besplatno (za Srbiju i sve države).'
+                      : 'Publishing competition announcements is 100% free for all organizers.'}
+                  </strong>{' '}
+                  {lang === 'sr'
+                    ? 'AI Agent i Admin proveravaju samo da li je objava u skladu sa propisima pre javnog prikaza. Nakon objave možete dobrovoljno podržati rad sajta donacijom.'
+                    : 'AI Agent and Admin only verify compliance with platform rules before public display. After publishing, you may leave a voluntary site donation.'}
+                </p>
+              </div>
+
               <form onSubmit={handleCompSubmit} className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <div className="space-y-4">
                   {/* Unified Verified Scope Picker (Lokalno udruženje / Savez-Asocijacija / Komercijalno) */}
@@ -3935,7 +3953,7 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                               : 'border-[#DDE3DA] bg-[#F7F8F5] text-[#47554E]'
                           }`}
                         >
-                          Savez / Asocijacija Kup
+                          Savez / Asocijacija (Besplatno)
                         </button>
                       )}
                       {canPublishCommercialComp && (
@@ -3956,7 +3974,7 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                               : 'border-[#DDE3DA] bg-[#F7F8F5] text-[#47554E]'
                           }`}
                         >
-                          Komercijalni kup
+                          Komercijalni kup (Besplatno)
                         </button>
                       )}
                     </div>
@@ -4134,10 +4152,14 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                             type="file"
                             accept="image/*"
                             disabled={compSponsorLogoBusy}
-                            onChange={(e) => {
-                              const f = e.target.files?.[0] || null;
-                              void handleCompSponsorLogoUpload(f);
-                              e.currentTarget.value = '';
+                            onChange={async (e) => {
+                              const inputEl = e.currentTarget;
+                              const f = inputEl.files?.[0] || null;
+                              try {
+                                await handleCompSponsorLogoUpload(f);
+                              } finally {
+                                inputEl.value = '';
+                              }
                             }}
                             className="sr-only"
                           />
@@ -4224,10 +4246,14 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
                                 type="file"
                                 accept="image/*"
                                 disabled={compSponsorLogoBusy}
-                                onChange={(e) => {
-                                  const f = e.target.files?.[0] || null;
-                                  void handleOtherSponsorLogoUpload(sp.id, f);
-                                  e.currentTarget.value = '';
+                                onChange={async (e) => {
+                                  const inputEl = e.currentTarget;
+                                  const f = inputEl.files?.[0] || null;
+                                  try {
+                                    await handleOtherSponsorLogoUpload(sp.id, f);
+                                  } finally {
+                                    inputEl.value = '';
+                                  }
                                 }}
                                 className="sr-only"
                               />
@@ -4786,22 +4812,12 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
 
                   <div>
                     <div className="flex flex-wrap items-center gap-3">
-                      <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-4 py-2 text-xs font-semibold text-[#134E3A] hover:bg-[#EEF2EC]">
-                        <Camera className="h-4 w-4" aria-hidden="true" />
-                        <span>
-                          {compPhotoBusy
-                            ? ui.processingPhoto
-                            : compPhoto
-                              ? ui.changePhoto
-                              : ui.addPhotoPoster}
-                        </span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={handleCompPhotoChange}
-                          className="sr-only"
-                        />
-                      </label>
+                      <PhotoUploadButtons
+                        onFilesSelected={(files) => handleCompPhotoFile(files[0])}
+                        lang={lang}
+                        busy={compPhotoBusy}
+                        busyLabel={ui.processingPhoto}
+                      />
                       {compPhoto && (
                         <button
                           type="button"
@@ -5251,79 +5267,105 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
             </div>
           </section>
 
-          {/* Free competition publishing + optional voluntary Polar donation card */}
-          {onDonateCompetition && (compDonationPrompt || !dismissedPanelDonationCard) && (
-            <section
-              className={`rounded-2xl border p-3.5 sm:p-4 shadow-xs transition-all ${
-                compDonationPrompt
-                  ? 'border-rose-300 bg-rose-50/90'
-                  : 'border-[#DDE3DA] bg-[#F7F8F5]'
-              }`}
-            >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-start gap-2.5">
-                  <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-600">
-                    <Heart className="h-4 w-4" aria-hidden="true" />
+          {/* Free competition publishing + voluntary site donation card (Serbia RSD/IPS QR + EU) */}
+          {(onDonateCompetition || onOpenSiteDonations) &&
+            (compDonationPrompt || !dismissedPanelDonationCard) && (() => {
+              const targetCc = (
+                compDonationPrompt?.countryCode ||
+                (compCountryFilter !== 'ALL' ? compCountryFilter : activeCountryCode) ||
+                'RS'
+              ).toUpperCase();
+              const isSerbiaDonation = targetCc === 'RS' || targetCc === 'ALL';
+              return (
+                <section
+                  className={`rounded-2xl border p-3.5 sm:p-4 shadow-xs transition-all ${
+                    compDonationPrompt
+                      ? 'border-emerald-300 bg-emerald-50/90'
+                      : 'border-[#DDE3DA] bg-[#F7F8F5]'
+                  }`}
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-start gap-2.5">
+                      <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-600">
+                        <Heart className="h-4 w-4" aria-hidden="true" />
+                      </div>
+                      <div className="space-y-0.5">
+                        <p className="text-xs font-extrabold text-[#141E19]">
+                          {compDonationPrompt
+                            ? `Takmičenje „${compDonationPrompt.title}” je poslato na proveru propisa!`
+                            : lang === 'sr'
+                              ? 'Objava svih takmičenja je 100% besplatna (Srbija i EU)'
+                              : 'Publishing all competitions is 100% free'}
+                        </p>
+                        <p className="text-xs leading-relaxed text-[#33413A]">
+                          {lang === 'sr'
+                            ? 'AI Agent i Admin proveravaju samo da li je oglas u skladu sa propisima. Ako želiš da podržiš rad sajta, možeš ostaviti dobrovoljnu donaciju u iznosu po izboru (nije obavezno).'
+                            : 'AI Agent and Admin only verify compliance with platform rules. If you want to support EuroFishHub, you may leave a voluntary donation of any amount (optional).'}
+                        </p>
+                        {compDonationMsg && (
+                          <p className="text-[11px] font-semibold text-amber-800">{compDonationMsg}</p>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={compDonationBusy}
+                        onClick={async () => {
+                          setCompDonationMsg(null);
+                          if (isSerbiaDonation && onOpenSiteDonations) {
+                            const reason = compDonationPrompt?.title
+                              ? `Dobrovoljna podrška sajtu nakon besplatne objave takmičenja „${compDonationPrompt.title}“ (RSD / NBS IPS QR).`
+                              : 'Dobrovoljna podrška radu EuroFishHub sajta (objava takmičenja u Srbiji je 100% besplatna).';
+                            onOpenSiteDonations(reason);
+                            return;
+                          }
+                          if (!onDonateCompetition) return;
+                          setCompDonationBusy(true);
+                          try {
+                            const matchedComp = compDonationPrompt
+                              ? competitions.find((c) => c.title === compDonationPrompt.title)
+                              : undefined;
+                            const res = await onDonateCompetition({
+                              competitionId: matchedComp?.id,
+                              competitionTitle: compDonationPrompt?.title,
+                              countryCode: targetCc,
+                            });
+                            if (!res.ok && res.message) {
+                              setCompDonationMsg(res.message);
+                            }
+                          } finally {
+                            setCompDonationBusy(false);
+                          }
+                        }}
+                        className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-[#134E3A] px-3.5 text-xs font-bold text-white hover:bg-[#0F3F2F] disabled:opacity-60"
+                      >
+                        <Heart className="h-3.5 w-3.5 text-rose-300" aria-hidden="true" />
+                        <span>
+                          {isSerbiaDonation
+                            ? 'Podrži sajt donacijom (RSD / IPS QR)'
+                            : lang === 'sr'
+                              ? 'Doniraj po izboru'
+                              : 'Support with a donation'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCompDonationPrompt(null);
+                          setCompDonationModalOpen(false);
+                          setDismissedPanelDonationCard(true);
+                          setCompDonationMsg(null);
+                        }}
+                        className="inline-flex min-h-[38px] items-center justify-center rounded-xl border border-[#DDE3DA] bg-white px-3 text-xs font-semibold text-[#47554E] hover:bg-[#EEF2EC]"
+                      >
+                        {lang === 'sr' ? 'Nastavi bez donacije' : 'Continue without donating'}
+                      </button>
+                    </div>
                   </div>
-                  <div className="space-y-0.5">
-                    {compDonationPrompt && (
-                      <p className="text-xs font-extrabold text-rose-950">
-                        Takmičenje „{compDonationPrompt.title}” je uspešno objavljeno!
-                      </p>
-                    )}
-                    <p className="text-xs leading-relaxed text-[#33413A]">
-                      Objava takmičenja je besplatna. Ukoliko želite da podržite rad EuroFishHub
-                      platforme, možete ostaviti dobrovoljnu donaciju u iznosu po vašoj želji (nije
-                      obavezno).
-                    </p>
-                    {compDonationMsg && (
-                      <p className="text-[11px] font-semibold text-amber-800">{compDonationMsg}</p>
-                    )}
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    disabled={compDonationBusy}
-                    onClick={async () => {
-                      setCompDonationMsg(null);
-                      setCompDonationBusy(true);
-                      try {
-                        const matchedComp = compDonationPrompt
-                          ? competitions.find((c) => c.title === compDonationPrompt.title)
-                          : undefined;
-                        const res = await onDonateCompetition({
-                          competitionId: matchedComp?.id,
-                          competitionTitle: compDonationPrompt?.title,
-                          countryCode: compDonationPrompt?.countryCode || compCountryFilter,
-                        });
-                        if (!res.ok && res.message) {
-                          setCompDonationMsg(res.message);
-                        }
-                      } finally {
-                        setCompDonationBusy(false);
-                      }
-                    }}
-                    className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-[#134E3A] px-3.5 text-xs font-bold text-white hover:bg-[#0F3F2F] disabled:opacity-60"
-                  >
-                    <Heart className="h-3.5 w-3.5 text-rose-300" aria-hidden="true" />
-                    <span>Doniraj po izboru</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCompDonationPrompt(null);
-                      setDismissedPanelDonationCard(true);
-                      setCompDonationMsg(null);
-                    }}
-                    className="inline-flex min-h-[38px] items-center justify-center rounded-xl border border-[#DDE3DA] bg-white px-3 text-xs font-semibold text-[#47554E] hover:bg-[#EEF2EC]"
-                  >
-                    Nastavi bez donacije
-                  </button>
-                </div>
-              </div>
-            </section>
-          )}
+                </section>
+              );
+            })()}
 
           {/* Auto-rotating General Sponsor Strip across active competitions */}
           <CompetitionSponsorStrip
@@ -6863,22 +6905,12 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
 
                   <div>
                     <div className="flex flex-wrap items-center gap-3">
-                      <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-4 py-2 text-xs font-semibold text-[#134E3A] hover:bg-[#EEF2EC]">
-                        <Camera className="h-4 w-4" aria-hidden="true" />
-                        <span>
-                          {waterPhotoBusy
-                            ? ui.processingPhoto
-                            : waterPhoto
-                              ? ui.changePhoto
-                              : ui.addPhotoWater}
-                        </span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={handleWaterPhotoChange}
-                          className="sr-only"
-                        />
-                      </label>
+                      <PhotoUploadButtons
+                        onFilesSelected={(files) => handleWaterPhotoFile(files[0])}
+                        lang={lang}
+                        busy={waterPhotoBusy}
+                        busyLabel={ui.processingPhoto}
+                      />
                       {waterPhoto && (
                         <button
                           type="button"
@@ -8455,6 +8487,129 @@ export const CompetitionsAndWatersView: React.FC<CompetitionsAndWatersViewProps>
           onAdminSetPromo={isAdmin ? onSetWaterPromo : undefined}
         />
       )}
+
+      {/* Post-submission 100% Free Confirmation + Voluntary Site Donation Modal */}
+      {compDonationModalOpen && compDonationPrompt && (onOpenSiteDonations || onDonateCompetition) && (() => {
+        const modalCc = (compDonationPrompt.countryCode || activeCountryCode || 'RS').toUpperCase();
+        const isSerbiaModal = modalCc === 'RS' || modalCc === 'ALL';
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+            onClick={() => setCompDonationModalOpen(false)}
+          >
+            <div
+              className="w-full max-w-md rounded-2xl border border-[#DDE3DA] bg-white p-5 sm:p-6 shadow-2xl space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#134E3A]">
+                    <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#134E3A]">
+                      {lang === 'sr' ? 'Potpuno besplatna objava' : '100% Free Publishing'}
+                    </p>
+                    <h3 className="font-display text-base font-bold text-[#141E19]">
+                      {lang === 'sr'
+                        ? 'Takmičenje je poslato na proveru'
+                        : 'Competition submitted for review'}
+                    </h3>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCompDonationModalOpen(false)}
+                  aria-label={lang === 'sr' ? 'Zatvori' : 'Close'}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#DDE3DA] text-[#5C6B63] hover:bg-[#F7F8F5]"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+
+              <div className="rounded-xl border border-[#134E3A]/20 bg-[#F7F8F5] p-3.5 text-xs leading-relaxed text-[#33413A] space-y-1.5">
+                <p>
+                  <strong>„{compDonationPrompt.title}“</strong>{' '}
+                  {lang === 'sr'
+                    ? 'je uspešno primljeno. AI Agent i Admin proveravaju samo da li je oglas u skladu sa propisima pre javnog prikaza.'
+                    : 'has been received. AI Agent and Admin only check compliance with platform rules before public display.'}
+                </p>
+                <p className="text-[#134E3A] font-semibold">
+                  {lang === 'sr'
+                    ? 'Objava svih takmičenja u Srbiji i EU je 100% besplatna — bez skrivenih troškova.'
+                    : 'Publishing competitions is 100% free — no hidden fees.'}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-3.5 text-xs leading-relaxed text-[#33413A] space-y-1.5">
+                <div className="flex items-center gap-1.5 font-bold text-rose-900">
+                  <Heart className="h-3.5 w-3.5 text-rose-600 shrink-0" aria-hidden="true" />
+                  <span>
+                    {lang === 'sr'
+                      ? 'Podrži razvoj sajta dobrovoljnom donacijom (nije obavezno)'
+                      : 'Support EuroFishHub with a voluntary donation (optional)'}
+                  </span>
+                </div>
+                <p>
+                  {isSerbiaModal
+                    ? 'Ako želiš da pomogneš održavanje servera i besplatnih alata za ribolovce, jednim klikom otvaraš prozor Donacije sa dinarskim računom i NBS IPS QR kodom. Podržavaoci sajta mogu dobiti i počasni bedž „Prijatelj sajta“.'
+                    : 'If you would like to help keep competition listings and angler tools free, you can leave a voluntary donation of your choice. Supporters may also receive the honorary Site Friend badge.'}
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <button
+                  type="button"
+                  disabled={compDonationBusy}
+                  onClick={async () => {
+                    setCompDonationModalOpen(false);
+                    if (isSerbiaModal && onOpenSiteDonations) {
+                      onOpenSiteDonations(
+                        `Dobrovoljna podrška sajtu nakon besplatne objave takmičenja „${compDonationPrompt.title}“ (RSD / NBS IPS QR).`
+                      );
+                      return;
+                    }
+                    if (!onDonateCompetition) return;
+                    setCompDonationBusy(true);
+                    try {
+                      const matchedComp = competitions.find(
+                        (c) => c.title === compDonationPrompt.title
+                      );
+                      const res = await onDonateCompetition({
+                        competitionId: matchedComp?.id,
+                        competitionTitle: compDonationPrompt.title,
+                        countryCode: modalCc,
+                      });
+                      if (!res.ok && res.message) {
+                        setCompDonationMsg(res.message);
+                      }
+                    } finally {
+                      setCompDonationBusy(false);
+                    }
+                  }}
+                  className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#134E3A] px-4 text-xs font-bold text-white hover:bg-[#0F3F2F] disabled:opacity-60"
+                >
+                  <Heart className="h-4 w-4 text-rose-300" aria-hidden="true" />
+                  <span>
+                    {isSerbiaModal
+                      ? 'Podrži sajt donacijom (RSD / IPS QR)'
+                      : lang === 'sr'
+                        ? 'Podrži sajt donacijom'
+                        : 'Support with a donation'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCompDonationModalOpen(false)}
+                  className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-[#DDE3DA] bg-white px-4 text-xs font-semibold text-[#47554E] hover:bg-[#F7F8F5]"
+                >
+                  {lang === 'sr' ? 'Nastavi bez donacije' : 'Continue without donating'}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

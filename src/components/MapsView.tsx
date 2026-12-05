@@ -58,6 +58,7 @@ import {
   TackleShop,
   WaterCamera,
 } from '../types/fishing';
+import { isBannerExpired } from '../utils/bannerAnalytics';
 import {
   buildSampleSonarCsv,
   buildShopNavigationUrl,
@@ -651,6 +652,7 @@ export const MapsView: React.FC<MapsViewProps> = ({
       sponsorBanners.filter(
         (sp) =>
           sp.isActive !== false &&
+          !isBannerExpired(sp.expiresAtIso, sp.expiresAtMs) &&
           sp.showOnMap === true &&
           typeof sp.lat === 'number' &&
           typeof sp.lng === 'number' &&

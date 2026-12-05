@@ -83,6 +83,7 @@ import { compressImageFile } from '../utils/imageUtils';
 import { normalizeWebsiteUrl } from '../utils/mediaUtils';
 import { containsPhoneNumber, maskPhoneNumber } from '../utils/billingUtils';
 import { CommercialWaterClassifiedsFooterCard } from './CommercialWaterPromoStrip';
+import { PhotoUploadButtons } from './PhotoUploadButtons';
 
 interface ClassifiedsViewProps {
   ads: ClassifiedAd[];
@@ -2125,6 +2126,7 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
     title: string;
   } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [confirmDeleteAdId, setConfirmDeleteAdId] = useState<string | null>(null);
 
   // Notice & Action (DSA) Report Ad Modal state -> sends directly to Admin Panel
   const [reportModalAd, setReportModalAd] = useState<ClassifiedAd | null>(null);
@@ -2485,9 +2487,7 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
     );
   };
 
-  const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const fileList = Array.from(e.target.files || []);
-    e.target.value = '';
+  const handlePhotoFiles = async (fileList: File[]) => {
     if (fileList.length === 0) return;
 
     const remainingSlots = Math.max(0, MAX_AD_PHOTOS - photos.length);
@@ -2501,7 +2501,7 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
       for (const file of filesToProcess) {
         let compressed = await compressImageFile(file, 740, 0.62, 100000);
         if (compressed.length > 195000) {
-          compressed = await compressImageFile(file, 560, 0.5, 95000);
+          compressed = await compressImageFile(file, 540, 0.48, 92000);
         }
         if (compressed.length > 198000) {
           setFormError(extra.errImgSize);
@@ -4179,19 +4179,13 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
                 </div>
                 <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
                   {photos.length < MAX_AD_PHOTOS && (
-                    <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-4 py-2 text-xs font-semibold text-[#134E3A] hover:bg-[#EEF2EC]">
-                      <Camera className="h-4 w-4" aria-hidden="true" />
-                      <span>
-                        {photoBusy ? extra.processingPhoto : upg.addPhotosBtn}
-                      </span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        multiple
-                        onChange={handlePhotoSelect}
-                        className="sr-only"
-                      />
-                    </label>
+                    <PhotoUploadButtons
+                      onFilesSelected={handlePhotoFiles}
+                      lang={lang}
+                      multiple
+                      busy={photoBusy}
+                      busyLabel={extra.processingPhoto}
+                    />
                   )}
                   <span className="text-[11px] text-[#5C6B63]">{upg.maxPhotosHint}</span>
                 </div>
@@ -4929,50 +4923,68 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
                       );
                     })()}
 
-                    {canManage && (
+                    {isOwner && (
                       <div className="flex items-center gap-1.5">
-                        {isOwner && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => openEditForm(ad)}
-                              title={m.classifieds.editBtn}
-                              aria-label={m.classifieds.editBtn}
-                              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] text-[#141E19] hover:bg-[#EEF2EC]"
-                            >
-                              <Edit3 className="h-4 w-4" aria-hidden="true" />
-                            </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditForm(ad)}
+                          title={m.classifieds.editBtn}
+                          aria-label={m.classifieds.editBtn}
+                          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] text-[#141E19] hover:bg-[#EEF2EC]"
+                        >
+                          <Edit3 className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            setActionError(null);
+                            try {
+                              await onToggleAdActive(ad);
+                            } catch (err) {
+                              setActionError(err instanceof Error ? err.message : upg.activeLimitReached);
+                            }
+                          }}
+                          title={ad.isActive ? m.classifieds.pauseBtn : m.classifieds.activateBtn}
+                          aria-label={ad.isActive ? m.classifieds.pauseBtn : m.classifieds.activateBtn}
+                          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] text-[#141E19] hover:bg-[#EEF2EC]"
+                        >
+                          {ad.isActive ? (
+                            <PauseCircle className="h-4 w-4 text-[#B45309]" aria-hidden="true" />
+                          ) : (
+                            <PlayCircle className="h-4 w-4 text-[#134E3A]" aria-hidden="true" />
+                          )}
+                        </button>
+                        {confirmDeleteAdId === ad.id ? (
+                          <div className="inline-flex items-center gap-1 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-2 py-1">
                             <button
                               type="button"
                               onClick={async () => {
-                                setActionError(null);
-                                try {
-                                  await onToggleAdActive(ad);
-                                } catch (err) {
-                                  setActionError(err instanceof Error ? err.message : upg.activeLimitReached);
-                                }
+                                setConfirmDeleteAdId(null);
+                                await onDeleteAd(ad.id);
                               }}
-                              title={ad.isActive ? m.classifieds.pauseBtn : m.classifieds.activateBtn}
-                              aria-label={ad.isActive ? m.classifieds.pauseBtn : m.classifieds.activateBtn}
-                              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] text-[#141E19] hover:bg-[#EEF2EC]"
+                              className="rounded-lg bg-[#991B1B] px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-[#7F1D1D]"
                             >
-                              {ad.isActive ? (
-                                <PauseCircle className="h-4 w-4 text-[#B45309]" aria-hidden="true" />
-                              ) : (
-                                <PlayCircle className="h-4 w-4 text-[#134E3A]" aria-hidden="true" />
-                              )}
+                              {lang === 'sr' ? 'Potvrdi' : 'Confirm'}
                             </button>
-                          </>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteAdId(null)}
+                              className="rounded-lg border border-[#DDE3DA] bg-white px-2 py-1.5 text-[11px] font-semibold text-[#47554E] hover:bg-[#F7F8F5]"
+                            >
+                              {lang === 'sr' ? 'Otkaži' : 'Cancel'}
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteAdId(ad.id)}
+                            title={m.classifieds.deleteBtn}
+                            aria-label={m.classifieds.deleteBtn}
+                            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2]"
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          </button>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => onDeleteAd(ad.id)}
-                          title={m.classifieds.deleteBtn}
-                          aria-label={m.classifieds.deleteBtn}
-                          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2]"
-                        >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        </button>
                       </div>
                     )}
                   </div>
@@ -5205,6 +5217,7 @@ export const ClassifiedsView: React.FC<ClassifiedsViewProps> = ({
         <CommercialWaterClassifiedsFooterCard
           waters={commercialWaters}
           lang={lang}
+          activeCountryCode={activeCountryCode}
           onOpenWaters={onOpenCommercialWaters}
         />
       )}

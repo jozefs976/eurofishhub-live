@@ -54,6 +54,11 @@ interface AdminOperationsHubProps {
     tier: 'vip' | 'premium_1y' | 'standard'
   ) => Promise<void>;
   onDeleteMemberAccount?: (userId: string) => Promise<void>;
+  onAssignHonoraryBadge?: (
+    userId: string,
+    badge: import('../types/fishing').HonoraryBadgeTier,
+    note?: string
+  ) => Promise<void>;
   onSaveBankSettings: (patch: {
     serbiaBankRecipient: string;
     serbiaBankAccount: string;
@@ -148,6 +153,7 @@ export const AdminOperationsHub: React.FC<AdminOperationsHubProps> = ({
   onRejectUserAccount,
   onSetMemberTierStatus,
   onDeleteMemberAccount,
+  onAssignHonoraryBadge,
   onSaveBankSettings,
   onApprovePayment,
   onRejectPayment,
@@ -623,10 +629,26 @@ export const AdminOperationsHub: React.FC<AdminOperationsHubProps> = ({
                               Na čekanju
                             </span>
                           )}
+                          {u.honoraryBadge === 'vip_patron' && (
+                            <span className="rounded border border-amber-400/60 bg-amber-500/25 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-200">
+                              ★ VIP Pokrovitelj
+                            </span>
+                          )}
+                          {u.honoraryBadge === 'sponsor' && (
+                            <span className="rounded border border-emerald-400/60 bg-emerald-500/25 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-200">
+                              ★ Zvanični Sponzor
+                            </span>
+                          )}
+                          {u.honoraryBadge === 'site_friend' && (
+                            <span className="rounded border border-sky-400/60 bg-sky-500/25 px-1.5 py-0.5 text-[10px] font-extrabold text-sky-200">
+                              ★ Prijatelj sajta
+                            </span>
+                          )}
                         </div>
                         <div className="text-[11px] text-slate-400 truncate">
                           {u.email || '—'}
                           {u.pendingOrgName ? ` · ${u.pendingOrgName}` : ''}
+                          {u.honoraryBadgeNote ? ` · ${u.honoraryBadgeNote}` : ''}
                         </div>
                       </div>
 
@@ -682,6 +704,73 @@ export const AdminOperationsHub: React.FC<AdminOperationsHubProps> = ({
                                   >
                                     Osnovni
                                   </button>
+                                )}
+                                {onAssignHonoraryBadge && (
+                                  <>
+                                    <span className="mx-0.5 text-slate-500">|</span>
+                                    <button
+                                      type="button"
+                                      disabled={busyId === `badge_${u.ownerId}`}
+                                      onClick={async () => {
+                                        await runAction(
+                                          `badge_${u.ownerId}`,
+                                          () => onAssignHonoraryBadge(u.ownerId, 'vip_patron'),
+                                          `Dodeljen bedž VIP Pokrovitelj: ${u.displayName || u.email}.`
+                                        );
+                                        setTierMenuUid(null);
+                                      }}
+                                      className="rounded bg-amber-600/80 px-2 py-0.5 font-extrabold text-white hover:bg-amber-500 disabled:opacity-50"
+                                    >
+                                      VIP Pokrovitelj
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={busyId === `badge_${u.ownerId}`}
+                                      onClick={async () => {
+                                        await runAction(
+                                          `badge_${u.ownerId}`,
+                                          () => onAssignHonoraryBadge(u.ownerId, 'sponsor'),
+                                          `Dodeljen bedž Zvanični Sponzor: ${u.displayName || u.email}.`
+                                        );
+                                        setTierMenuUid(null);
+                                      }}
+                                      className="rounded bg-emerald-600/80 px-2 py-0.5 font-extrabold text-white hover:bg-emerald-500 disabled:opacity-50"
+                                    >
+                                      Sponzor
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={busyId === `badge_${u.ownerId}`}
+                                      onClick={async () => {
+                                        await runAction(
+                                          `badge_${u.ownerId}`,
+                                          () => onAssignHonoraryBadge(u.ownerId, 'site_friend'),
+                                          `Dodeljen bedž Prijatelj sajta: ${u.displayName || u.email}.`
+                                        );
+                                        setTierMenuUid(null);
+                                      }}
+                                      className="rounded bg-sky-600/80 px-2 py-0.5 font-extrabold text-white hover:bg-sky-500 disabled:opacity-50"
+                                    >
+                                      Prijatelj sajta
+                                    </button>
+                                    {u.honoraryBadge && u.honoraryBadge !== 'none' && (
+                                      <button
+                                        type="button"
+                                        disabled={busyId === `badge_${u.ownerId}`}
+                                        onClick={async () => {
+                                          await runAction(
+                                            `badge_${u.ownerId}`,
+                                            () => onAssignHonoraryBadge(u.ownerId, 'none', ''),
+                                            `Uklonjen počasni bedž za člana ${u.displayName || u.email}.`
+                                          );
+                                          setTierMenuUid(null);
+                                        }}
+                                        className="rounded bg-slate-700 px-1.5 py-0.5 font-bold text-slate-300 hover:bg-rose-700 hover:text-white disabled:opacity-50"
+                                      >
+                                        Bez bedža
+                                      </button>
+                                    )}
+                                  </>
                                 )}
                                 <button
                                   type="button"

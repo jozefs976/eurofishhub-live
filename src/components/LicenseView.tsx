@@ -43,6 +43,7 @@ import { compressImageFile, getDataUrlMimeType } from '../utils/imageUtils';
 import { AssociationMemberCard } from './AssociationMemberCard';
 import { OrgChatPanel } from './OrgChatPanel';
 import { ParsedQrLicense, QrScannerModal } from './QrScannerModal';
+import { PhotoUploadButtons } from './PhotoUploadButtons';
 
 const LICENSE_QR_EXTRA: LangRecord<
   { scanCamera: string; lastQr: string; loadedForm: string }
@@ -531,8 +532,7 @@ export const LicenseView: React.FC<LicenseViewProps> = ({
     [countryRegulations, today]
   );
 
-  const handleScanPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const handleScanPhotoFile = async (file: File | undefined) => {
     if (!file) return;
     setError(null);
     setStatusMessage(null);
@@ -816,27 +816,16 @@ export const LicenseView: React.FC<LicenseViewProps> = ({
                 <span>{qrExtra.scanCamera}</span>
               </button>
 
-              <label className="flex min-h-[60px] cursor-pointer items-center justify-center gap-2.5 rounded-2xl border-2 border-dashed border-[#134E3A]/40 bg-[#EEF2EC] px-4 py-3 text-xs sm:text-sm font-semibold text-[#134E3A] transition-colors hover:bg-[#E1E9DF]">
-                {scanning ? (
-                  <>
-                    <Loader2 className="h-5 w-5 animate-spin shrink-0" aria-hidden="true" />
-                    <span>{t.license.scanningText}</span>
-                  </>
-                ) : (
-                  <>
-                    <Camera className="h-5 w-5 shrink-0" aria-hidden="true" />
-                    <span>{t.license.scanBtnText}</span>
-                  </>
-                )}
-                <input
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  onChange={handleScanPhoto}
-                  disabled={scanning}
-                  className="sr-only"
+              <div className="flex flex-col justify-center gap-1.5 rounded-2xl border-2 border-dashed border-[#134E3A]/35 bg-[#EEF2EC]/70 px-3.5 py-2.5">
+                <span className="text-[11px] font-bold text-[#134E3A]">{t.license.scanBtnText}</span>
+                <PhotoUploadButtons
+                  onFilesSelected={(files) => handleScanPhotoFile(files[0])}
+                  lang={lang}
+                  busy={scanning}
+                  busyLabel={t.license.scanningText}
+                  compact
                 />
-              </label>
+              </div>
             </div>
 
             {lastScannedQr && (

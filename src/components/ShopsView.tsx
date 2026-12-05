@@ -73,6 +73,7 @@ import {
   ShopOffersBanner,
 } from './ShopOffersBanner';
 import { SponsorBannerSlot } from './SponsorBannerSlot';
+import { PhotoUploadButtons } from './PhotoUploadButtons';
 
 const SHOP_RULES_ACK_KEY = 'eurofishhub_shop_rules_ack_v1';
 
@@ -1211,12 +1212,10 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
     );
   };
 
-  const handlePhotoSelect = async (
-    e: React.ChangeEvent<HTMLInputElement>,
+  const handlePhotoFile = async (
+    file: File | undefined,
     target: 'create' | 'edit'
   ) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
     if (!file) return;
     setShopFormError(null);
     if (target === 'create') setPhotoBusy(true);
@@ -2386,21 +2385,13 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
                 <div className="space-y-1">
                   <p className="text-xs font-semibold text-[#47554E]">{ui.photoLabel}</p>
                   <div className="flex flex-wrap items-center gap-2">
-                    <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#DDE3DA] bg-white px-3 text-xs font-semibold text-[#134E3A] hover:bg-[#EEF2EC]">
-                      <Camera className="h-3.5 w-3.5" aria-hidden="true" />
-                      {photoBusy
-                        ? ui.processingPhoto
-                        : shopPhotoDataUrl
-                          ? ui.changePhotoBtn
-                          : ui.addPhotoBtn}
-                      <input
-                        type="file"
-                        accept="image/*"
-                        disabled={photoBusy}
-                        onChange={(e) => handlePhotoSelect(e, 'create')}
-                        className="sr-only"
-                      />
-                    </label>
+                    <PhotoUploadButtons
+                      onFilesSelected={(files) => handlePhotoFile(files[0], 'create')}
+                      lang={lang}
+                      busy={photoBusy}
+                      busyLabel={ui.processingPhoto}
+                      compact
+                    />
                     {shopPhotoDataUrl && (
                       <button
                         type="button"
@@ -3181,21 +3172,13 @@ export const ShopsView: React.FC<ShopsViewProps> = ({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
-                          <label className="inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-xl border border-[#DDE3DA] bg-white px-2.5 text-xs font-semibold text-[#134E3A]">
-                            <Camera className="h-3.5 w-3.5" aria-hidden="true" />
-                            {editPhotoBusy
-                              ? ui.processingPhoto
-                              : editPhotoDataUrl
-                                ? ui.changePhotoBtn
-                                : ui.addPhotoBtn}
-                            <input
-                              type="file"
-                              accept="image/*"
-                              disabled={editPhotoBusy}
-                              onChange={(e) => handlePhotoSelect(e, 'edit')}
-                              className="sr-only"
-                            />
-                          </label>
+                          <PhotoUploadButtons
+                            onFilesSelected={(files) => handlePhotoFile(files[0], 'edit')}
+                            lang={lang}
+                            busy={editPhotoBusy}
+                            busyLabel={ui.processingPhoto}
+                            compact
+                          />
                           {editPhotoDataUrl && (
                             <button
                               type="button"
