@@ -1,4 +1,5 @@
 import { EUROPEAN_WATERS_EXTRA_STATIONS } from './europeanWatersCatalog';
+import { SERBIA_FULL_COURSE_STATIONS } from './serbiaFullRiversCatalog';
 import { RiverHistoryPoint, RiverStation, WaterClarity, WaterTrend } from '../types/fishing';
 
 function buildHistory(currentCm: number, delta24h: number, currentTemp: number): RiverHistoryPoint[] {
@@ -129,10 +130,25 @@ const BASE_RIVER_STATIONS: RiverStation[] = [
   makeStation('dnieper-kyiv', 'Dnipro / Dnieper', 'Kyiv', 'UA', 'Ukraine', 'northern_eastern', 50.458, 30.531, 294, 5, 10.2, 'Blago zamućena', 580, ['Smuđ', 'Som', 'Štuka', 'Šaran', 'Deverika'], 1460),
 ];
 
-const _baseIds = new Set(BASE_RIVER_STATIONS.map((s) => s.id));
+const _seenIds = new Set<string>(BASE_RIVER_STATIONS.map((s) => s.id));
+const _mergedFullCourse: RiverStation[] = [];
+for (const s of SERBIA_FULL_COURSE_STATIONS) {
+  if (!_seenIds.has(s.id)) {
+    _seenIds.add(s.id);
+    _mergedFullCourse.push(s);
+  }
+}
+const _mergedExtra: RiverStation[] = [];
+for (const s of EUROPEAN_WATERS_EXTRA_STATIONS) {
+  if (!_seenIds.has(s.id)) {
+    _seenIds.add(s.id);
+    _mergedExtra.push(s);
+  }
+}
 export const DEFAULT_RIVER_STATIONS: RiverStation[] = [
   ...BASE_RIVER_STATIONS,
-  ...EUROPEAN_WATERS_EXTRA_STATIONS.filter((s) => !_baseIds.has(s.id)),
+  ..._mergedFullCourse,
+  ..._mergedExtra,
 ];
 
 export const POPULAR_SPECIES = [

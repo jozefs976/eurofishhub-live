@@ -1,4 +1,4 @@
-EUROFISHHUB — CIST IZVORNI KOD ZA ARHIVU, GITHUB I VERCEL (2026-12-04)
+EUROFISHHUB — CIST IZVORNI KOD ZA ARHIVU, GITHUB I VERCEL (2026-12-05)
 ========================================================================
 
 Ovaj ZIP sadrzi kompletan cist izvorni kod (bez node_modules i bez dist foldera):

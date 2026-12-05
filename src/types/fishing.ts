@@ -89,6 +89,15 @@ export interface AppSiteSettings {
   killSwitchClassifieds?: boolean;
   killSwitchRegistrations?: boolean;
   maintenanceBanner?: string;
+  // First-visit signup prompt toggle (default true)
+  autoPromptSignupOnFirstVisit?: boolean;
+  // Admin AI Agent site-wide permissions & standing orders
+  aiAgentEnabled?: boolean;
+  aiAgentMode?: 'confirm' | 'auto';
+  aiAgentPermMembers?: boolean;
+  aiAgentPermModeration?: boolean;
+  aiAgentPermSettings?: boolean;
+  aiAgentStandingOrders?: string;
   // Serbia direct bank transfer & donations settings
   serbiaBankRecipient?: string;
   serbiaBankAccount?: string;
@@ -98,6 +107,16 @@ export interface AppSiteSettings {
   aiAutoApprovePayments?: boolean;
   updatedBy?: string;
   updatedAtIso?: string;
+}
+
+export interface AiAgentAuditLogEntry {
+  id: string;
+  action: string;
+  summary: string;
+  status: 'executed' | 'rejected' | 'failed';
+  mode: 'confirm' | 'auto';
+  actorEmail: string;
+  createdAtIso?: string;
 }
 
 export type SecurityBanTargetType = 'uid' | 'email' | 'phone' | 'device';
@@ -274,6 +293,10 @@ export interface RiverStation {
   dischargeM3s?: number;
   dataSource?: string;
   isCustom?: boolean;
+  basin?: string;
+  upstreamRhmzId?: string;
+  downstreamRhmzId?: string;
+  rhmzWeight?: number;
 }
 
 export interface HourlyForecastItem {

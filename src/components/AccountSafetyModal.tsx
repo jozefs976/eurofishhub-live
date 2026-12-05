@@ -525,9 +525,13 @@ export const AccountSafetyModal: React.FC<AccountSafetyModalProps> = ({
                           ? isSr
                             ? `Besplatni probni period: još ${trialDaysLeft} dana`
                             : `Free 30-day trial: ${trialDaysLeft} days left`
-                          : isSr
-                            ? 'Besplatni režim (osnovni pregled)'
-                            : 'Free tier (basic viewing)'}
+                          : hasActivePremium
+                            ? isSr
+                              ? 'DEMO režim (pun pristup svim funkcijama)'
+                              : 'DEMO mode (full access to all features)'
+                            : isSr
+                              ? 'Besplatni režim (osnovni pregled)'
+                              : 'Free tier (basic viewing)'}
                   </span>
                 </div>
                 <p className="text-[11px] text-[#47554E]">

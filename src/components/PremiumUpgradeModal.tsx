@@ -489,9 +489,13 @@ export const PremiumUpgradeModal: React.FC<PremiumUpgradeModalProps> = ({
               <ShieldCheck className="h-4 w-4 shrink-0 text-[#134E3A]" aria-hidden="true" />
               {premiumExpiryLabel
                 ? `${isSr ? 'Aktivno' : 'Active'}: ${premiumExpiryLabel}`
-                : isSr
-                  ? `Probni period aktivan: još ${trialDaysLeft} dana punog pristupa`
-                  : `Free trial active: ${trialDaysLeft} days remaining`}
+                : trialDaysLeft != null && trialDaysLeft > 0
+                  ? isSr
+                    ? `Probni period aktivan: još ${trialDaysLeft} dana punog pristupa`
+                    : `Free trial active: ${trialDaysLeft} days remaining`
+                  : isSr
+                    ? 'DEMO režim aktivan: sve funkcije su besplatno otključane (30 dana promo kreće tek prelaskom na Premium)'
+                    : 'DEMO mode active: all features are unlocked for free (30-day promo starts when switching to Premium)'}
             </span>
           </div>
         )}

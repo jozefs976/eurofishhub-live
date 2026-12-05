@@ -357,15 +357,70 @@ export const ConditionsView: React.FC<ConditionsViewProps> = ({
     return t.conditions.activityModerate;
   };
 
+  const normalizeSearchStr = (raw: string) =>
+    raw
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'dj');
+
   const stationGroups = useMemo(() => {
     const customStations = stations.filter((s) => s.isCustom);
-    const groups = REGION_ORDER.map((reg) => ({
+    const nonCustom = stations.filter((s) => !s.isCustom);
+
+    const resolveBasin = (s: RiverStation): string | null => {
+      if (s.basin) return s.basin;
+      if (s.countryCode !== 'RS') return null;
+      const r = normalizeSearchStr(`${s.river} ${s.parentRiver || ''}`);
+      if (r.includes('tamis') || r.includes('brzava') || r.includes('nadela')) return 'Tamiš — ceo tok';
+      if (r.includes('dunav') || r.includes('danube') || r.includes('karas') || r.includes('nera') || r.includes('mlava') || r.includes('pek') || r.includes('timok') || r.includes('dtd')) return 'Dunav — ceo tok';
+      if (r.includes('tisa') || r.includes('tisza') || r.includes('begej') || r.includes('jegricka') || r.includes('zlatica') || r.includes('krivaja')) return 'Tisa i pritoke';
+      if (r.includes('sava') || r.includes('drina') || r.includes('lim') || r.includes('uvac') || r.includes('bosut') || r.includes('kolubara') || r.includes('gradac')) return 'Sava i Drina sa pritokama';
+      if (r.includes('morava') || r.includes('ibar') || r.includes('nisava') || r.includes('toplica') || r.includes('rzav') || r.includes('resava') || r.includes('rasina')) return 'Morava i pritoke';
+      return null;
+    };
+
+    const BASIN_ORDER = [
+      'Tamiš — ceo tok',
+      'Dunav — ceo tok',
+      'Tisa i pritoke',
+      'Sava i Drina sa pritokama',
+      'Morava i pritoke',
+    ];
+
+    const usedIds = new Set<string>();
+    const basinGroups = BASIN_ORDER.map((b) => {
+      const items = nonCustom.filter((s) => resolveBasin(s) === b);
+      items.forEach((it) => usedIds.add(it.id));
+      return {
+        key: `basin_${b}`,
+        label: b,
+        items,
+      };
+    }).filter((g) => g.items.length > 0);
+
+    const regionGroups = REGION_ORDER.map((reg) => ({
       key: reg,
       label: translateRegion(reg, lang),
-      items: stations.filter((s) => !s.isCustom && (s.region || 'balkan') === reg),
+      items: nonCustom.filter((s) => !usedIds.has(s.id) && (s.region || 'balkan') === reg),
     })).filter((g) => g.items.length > 0);
-    return { customStations, groups };
+
+    return { customStations, groups: [...basinGroups, ...regionGroups] };
   }, [stations, lang]);
+
+  const instantStationMatches = useMemo(() => {
+    const q = normalizeSearchStr(cityQuery.trim());
+    if (q.length < 2) return [];
+    const tokens = q.split(/\s+/).filter(Boolean);
+    return stations
+      .filter((s) => {
+        const hay = normalizeSearchStr(
+          `${s.river} ${s.station} ${s.parentRiver || ''} ${s.basin || ''} ${s.countryName || ''} ${s.countryCode || ''}`
+        );
+        return tokens.every((tok) => hay.includes(tok));
+      })
+      .slice(0, 8);
+  }, [cityQuery, stations]);
 
   const hourlyActivity = useMemo(() => {
     const snap: WeatherSnapshot = weather || {
@@ -562,7 +617,11 @@ export const ConditionsView: React.FC<ConditionsViewProps> = ({
                       type="text"
                       value={cityQuery}
                       onChange={(e) => setCityQuery(e.target.value)}
-                      placeholder={t.conditions.searchCityPlaceholder}
+                      placeholder={
+                        lang === 'sr'
+                          ? 'Pretraži reku, mesto ili pritoku (npr. Uzdin, Dunav Pančevo, Karaš)...'
+                          : t.conditions.searchCityPlaceholder
+                      }
                       className="min-h-[40px] w-full rounded-xl border border-white/25 bg-white/15 pl-8 pr-3 text-xs text-white placeholder:text-white/75 backdrop-blur-md focus:border-[#F59E0B] focus:outline-none"
                     />
                   </div>
@@ -578,6 +637,37 @@ export const ConditionsView: React.FC<ConditionsViewProps> = ({
                     )}
                   </button>
                 </form>
+
+                {instantStationMatches.length > 0 && (
+                  <div className="rounded-xl border border-white/25 bg-[#0D2B20]/95 p-2 space-y-1.5 backdrop-blur-md">
+                    <p className="px-1 text-[10px] font-bold uppercase tracking-wider text-[#F59E0B]">
+                      {lang === 'sr'
+                        ? 'Deonice i pritoke (klikni za izbor):'
+                        : 'Matching river stretches & tributaries:'}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {instantStationMatches.map((m) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => {
+                            onSelectStation(m.id);
+                            setCityQuery('');
+                            setCityResults([]);
+                            setCityStatusMsg(null);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-white/20 bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#F59E0B] hover:text-[#141E19] transition-colors"
+                        >
+                          <Waves className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span>
+                            {m.river} — {m.station}
+                            {m.parentRiver ? ` (${m.parentRiver})` : ''}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {cityStatusMsg && (
                   <p className="text-[11px] text-[#FEF3C7]">{cityStatusMsg}</p>

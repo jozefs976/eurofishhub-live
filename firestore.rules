@@ -16,10 +16,9 @@ service cloud.firestore {
     }
 
     function isPrimaryAdmin() {
-      return isSignedIn()
+      return isVerifiedUser()
         && 'email' in request.auth.token
-        && request.auth.token.email.lower() == 'jozefs76@gmail.com'
-        && request.auth.token.email_verified == true;
+        && authEmail() == 'jozefs76@gmail.com';
     }
 
     function isStr(v, min, max) {
@@ -76,10 +75,10 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      let em = ('email' in request.auth.token) ? request.auth.token.email.lower() : '';
       return isVerifiedUser()
-        && (em == 'jozefs76@gmail.com'
-          || (em != '' && exists(/databases/$(database)/documents/admin_roles/$(em))));
+        && 'email' in request.auth.token
+        && (authEmail() == 'jozefs76@gmail.com'
+          || exists(/databases/$(database)/documents/admin_roles/$(authEmail())));
     }
 
     function isModerator() {
@@ -133,6 +132,18 @@ service cloud.firestore {
 
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isExOwner() {
+      return existing().ownerId == request.auth.uid;
+    }
+
+    function isInOwner() {
+      return incoming().ownerId == request.auth.uid;
+    }
+
+    function isResOwner() {
+      return resource.data.ownerId == request.auth.uid;
     }
 
     function isOwnerUpsert(userId, docId) {
@@ -1802,6 +1813,8 @@ service cloud.firestore {
       return data.keys().hasOnly([
           'registrationCenterVisibility', 'appTierMode', 'premiumModeStartedAt', 'premiumLockedModules', 'enabledCountries', 'publicAppUrl',
           'killSwitchAi', 'killSwitchClassifieds', 'killSwitchRegistrations', 'maintenanceBanner',
+          'autoPromptSignupOnFirstVisit',
+          'aiAgentEnabled', 'aiAgentMode', 'aiAgentPermMembers', 'aiAgentPermModeration', 'aiAgentPermSettings', 'aiAgentStandingOrders',
           'serbiaBankRecipient', 'serbiaBankAccount', 'serbiaPaymentPurpose', 'serbiaDonationPurpose',
           'donationsEnabled', 'aiAutoApprovePayments',
           'updatedBy', 'updatedAt'
@@ -1816,6 +1829,13 @@ service cloud.firestore {
         && optBool(data, 'killSwitchClassifieds')
         && optBool(data, 'killSwitchRegistrations')
         && optStr(data, 'maintenanceBanner', 240)
+        && optBool(data, 'autoPromptSignupOnFirstVisit')
+        && optBool(data, 'aiAgentEnabled')
+        && optIn(data, 'aiAgentMode', ['confirm', 'auto'])
+        && optBool(data, 'aiAgentPermMembers')
+        && optBool(data, 'aiAgentPermModeration')
+        && optBool(data, 'aiAgentPermSettings')
+        && optStr(data, 'aiAgentStandingOrders', 2000)
         && optStr(data, 'serbiaBankRecipient', 100)
         && optStr(data, 'serbiaBankAccount', 40)
         && optStr(data, 'serbiaPaymentPurpose', 80)
@@ -1824,6 +1844,16 @@ service cloud.firestore {
         && optBool(data, 'aiAutoApprovePayments')
         && isStr(data.updatedBy, 1, 128)
         && data.updatedAt is timestamp;
+    }
+
+    function isValidAiAgentAuditLog(data) {
+      return data.keys().hasOnly(['action', 'summary', 'status', 'mode', 'actorEmail', 'createdAt'])
+        && isStr(data.action, 2, 80)
+        && isStr(data.summary, 2, 300)
+        && data.status in ['executed', 'rejected', 'failed']
+        && data.mode in ['confirm', 'auto']
+        && isStr(data.actorEmail, 3, 128)
+        && data.createdAt is timestamp;
     }
 
     function isAllianceOrgActor(orgKind, orgId) {
@@ -2178,11 +2208,11 @@ service cloud.firestore {
       allow get: if isValidId(shopId)
         && (
           (existing().isPublic == true && existing().adApprovalStatus == 'approved')
-          || (isSignedIn() && existing().ownerId == request.auth.uid)
+          || (isSignedIn() && isExOwner())
           || (isModerator() && modOwnsDoc(existing()))
         );
       allow list: if (resource.data.isPublic == true && resource.data.adApprovalStatus == 'approved')
-        || (isSignedIn() && resource.data.ownerId == request.auth.uid)
+        || (isSignedIn() && isResOwner())
         || isModerator();
       allow create, update: if isValidId(shopId)
         && isValidTackleShop(incoming())
@@ -2190,7 +2220,7 @@ service cloud.firestore {
         && (resource == null
           ? (
             isVerifiedUser()
-            && incoming().ownerId == request.auth.uid
+            && isInOwner()
             && incoming().rulesAccepted == true
             && incoming().legalDeclarationAccepted == true
             && incoming().legalDeclarationAt == request.time
@@ -2208,13 +2238,13 @@ service cloud.firestore {
             && (
               (
                 isVerifiedUser()
-                && existing().ownerId == request.auth.uid
+                && isExOwner()
                 && unchanged('adApprovalStatus')
                 && chg().hasOnly(['allowMessages', 'vipBannerRequested', 'showOnMap', 'updatedAt'])
               )
               || (
                 isVerifiedUser()
-                && existing().ownerId == request.auth.uid
+                && isExOwner()
                 && incoming().adApprovalStatus == 'pending'
                 && !chg().hasAny([
                   'ownerId', 'region', 'adDurationDays', 'adExpiresAt',
@@ -2239,7 +2269,7 @@ service cloud.firestore {
               || isValidSponsorCodeRedeem(incoming(), existing(), shopId)
             )
           ));
-      allow delete: if (isVerifiedUser() && existing().ownerId == request.auth.uid) || (isModerator() && modOwnsDoc(existing()));
+      allow delete: if (isVerifiedUser() && isExOwner()) || (isModerator() && modOwnsDoc(existing()));
 
       match /messages/{msgId} {
         allow read, write: if isAdmin();
@@ -2266,17 +2296,17 @@ service cloud.firestore {
     match /sos_alerts/{alertId} {
       allow read, write: if isAdmin();
       allow read: if resource.data.isActive == true
-        || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+        || (isSignedIn() && isResOwner());
       allow create, update: if isValidId(alertId)
         && isSignedIn()
         && isValidSosAlert(incoming())
         && tsUpd()
         && (resource == null
-          ? (incoming().ownerId == request.auth.uid && tsNew())
-          : (existing().ownerId == request.auth.uid
+          ? (isInOwner() && tsNew())
+          : (isExOwner()
             && unch(['ownerId', 'createdAt'])
             && chg().hasOnly(['isActive', 'updatedAt'])));
-      allow delete: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow delete: if isSignedIn() && isExOwner();
     }
 
     match /admin_roles/{emailId} {
@@ -2443,7 +2473,7 @@ service cloud.firestore {
                 )
                 || (
                   isVerifiedUser()
-                  && incoming().ownerId == request.auth.uid
+                  && isInOwner()
                   && 'registeredByOrgId' in incoming()
                   && 'registeredByOrgType' in incoming()
                   && (
@@ -2469,7 +2499,7 @@ service cloud.firestore {
       allow delete: if (
         isOwner(wardenId)
         || (isModerator() && modOwnsDoc(existing()))
-        || (isVerifiedUser() && existing().ownerId == request.auth.uid && 'registeredByOrgId' in existing())
+        || (isVerifiedUser() && isExOwner() && 'registeredByOrgId' in existing())
       );
     }
 
@@ -2497,9 +2527,9 @@ service cloud.firestore {
     match /classified_ads/{adId} {
       allow read, write: if isAdmin();
       allow get: if isValidId(adId)
-        && (existing().isActive == true || (isSignedIn() && existing().ownerId == request.auth.uid) || (isModerator() && modOwnsDoc(existing())));
+        && (existing().isActive == true || (isSignedIn() && isExOwner()) || (isModerator() && modOwnsDoc(existing())));
       allow list: if resource.data.isActive == true
-        || (isSignedIn() && resource.data.ownerId == request.auth.uid)
+        || (isSignedIn() && isResOwner())
         || isModerator();
       allow create, update: if isValidId(adId)
         && isVerifiedUser()
@@ -2507,7 +2537,7 @@ service cloud.firestore {
         && tsUpd()
         && (resource == null
           ? (
-            incoming().ownerId == request.auth.uid
+            isInOwner()
             && (!('isDeleted' in incoming()) || incoming().isDeleted == false)
             && (!('approvalStatus' in incoming()) || incoming().approvalStatus == 'pending')
             && (!('sellerRatingSum' in incoming()) || incoming().sellerRatingSum == 0)
@@ -2524,7 +2554,7 @@ service cloud.firestore {
             unch(['ownerId', 'createdAt'])
             && (
               (
-                existing().ownerId == request.auth.uid
+                isExOwner()
                 && (!('expiresAt' in existing()) || unchanged('expiresAt'))
                 && (!('isDeleted' in existing()) || existing().isDeleted == false)
                 && (!('isDeleted' in incoming()) || incoming().isDeleted == false)
@@ -2537,7 +2567,7 @@ service cloud.firestore {
                 ])
               )
               || (
-                (existing().ownerId == request.auth.uid || (isModerator() && modOwnsDoc(existing())))
+                (isExOwner() || (isModerator() && modOwnsDoc(existing())))
                 && (!('expiresAt' in existing()) || unchanged('expiresAt'))
                 && (!('isDeleted' in existing()) || existing().isDeleted == false)
                 && incoming().isActive == false
@@ -2552,7 +2582,7 @@ service cloud.firestore {
                 ])
               )
               || (
-                existing().ownerId == request.auth.uid
+                isExOwner()
                 && (!('isDeleted' in existing()) || existing().isDeleted == false)
                 && incoming().isActive == true
                 && incoming().expiresAt is timestamp
@@ -2633,14 +2663,14 @@ service cloud.firestore {
     match /commercial_waters/{waterId} {
       allow read, write: if isAdmin();
       allow read: if resource.data.isActive == true
-        || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+        || (isSignedIn() && isResOwner());
       allow create, update: if isValidId(waterId)
         && isValidCommercialWater(incoming())
         && tsUpd()
         && (resource == null
           ? (
             isVerifiedUser()
-            && incoming().ownerId == request.auth.uid
+            && isInOwner()
             && tsNew()
             && ('rulesAccepted' in incoming()) && incoming().rulesAccepted == true
             && ('legalDeclarationAccepted' in incoming()) && incoming().legalDeclarationAccepted == true
@@ -2657,7 +2687,7 @@ service cloud.firestore {
               (
                 isVerifiedUser()
                 && (
-                  existing().ownerId == request.auth.uid
+                  isExOwner()
                   || (('organizerEntityId' in existing()) && isAnyOrgOwnerOrDelegate(existing().organizerEntityId))
                 )
                 && !chg().hasAny([
@@ -2678,7 +2708,7 @@ service cloud.firestore {
               )
             )
           ));
-      allow delete: if isValidId(waterId) && isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow delete: if isValidId(waterId) && isVerifiedUser() && isExOwner();
 
       match /reviews/{reviewId} {
         allow read, write: if isAdmin();
@@ -2800,12 +2830,12 @@ service cloud.firestore {
       allow get: if isValidId(compId)
         && (
           (existing().isActive == true && existing().approvalStatus == 'approved')
-          || (isSignedIn() && existing().ownerId == request.auth.uid)
+          || (isSignedIn() && isExOwner())
           || isCompetitionManager(existing())
           || (isModerator() && modOwnsDoc(existing()))
         );
       allow list: if (resource.data.isActive == true && resource.data.approvalStatus == 'approved')
-        || (isSignedIn() && resource.data.ownerId == request.auth.uid)
+        || (isSignedIn() && isResOwner())
         || isModerator();
       allow create, update: if isValidId(compId)
         && isValidCompetition(incoming())
@@ -2813,7 +2843,7 @@ service cloud.firestore {
         && (resource == null
           ? (
             isVerifiedUser()
-            && incoming().ownerId == request.auth.uid
+            && isInOwner()
             && incoming().legalDeclarationAccepted == true
             && incoming().legalDeclarationAt == request.time
             && (!('registeredCount' in incoming()) || incoming().registeredCount == 0)
@@ -2901,7 +2931,7 @@ service cloud.firestore {
               )
             )
           ));
-      allow delete: if (isVerifiedUser() && existing().ownerId == request.auth.uid) || (isModerator() && modOwnsDoc(existing()));
+      allow delete: if (isVerifiedUser() && isExOwner()) || (isModerator() && modOwnsDoc(existing()));
 
       match /referee_codes/{codeId} {
         allow read, write: if isAdmin();
@@ -2977,7 +3007,7 @@ service cloud.firestore {
               get(/databases/$(database)/documents/competitions/$(compId)).data.isActive == true
               && get(/databases/$(database)/documents/competitions/$(compId)).data.approvalStatus == 'approved'
             )
-            || (isSignedIn() && (existing().ownerId == request.auth.uid || existing().organizerOwnerId == request.auth.uid))
+            || (isSignedIn() && (isExOwner() || existing().organizerOwnerId == request.auth.uid))
           );
         allow list: if resource.data.compId == compId;
         allow create: if isValidId(compId)
@@ -2992,7 +3022,7 @@ service cloud.firestore {
           && tsNew()
           && tsUpd();
         allow update: if false;
-        allow delete: if isVerifiedUser() && (existing().ownerId == request.auth.uid || existing().organizerOwnerId == request.auth.uid);
+        allow delete: if isVerifiedUser() && (isExOwner() || existing().organizerOwnerId == request.auth.uid);
 
         match /private/{docId} {
           allow read, write: if isAdmin();
@@ -3001,7 +3031,7 @@ service cloud.firestore {
             && isValidId(docId)
             && docId == 'contact'
             && isSignedIn()
-            && (existing().ownerId == request.auth.uid || existing().organizerOwnerId == request.auth.uid);
+            && (isExOwner() || existing().organizerOwnerId == request.auth.uid);
           allow list: if false;
           allow create: if isValidId(compId)
             && isValidId(regId)
@@ -3014,7 +3044,7 @@ service cloud.firestore {
             && tsNew()
             && tsUpd();
           allow update: if false;
-          allow delete: if isVerifiedUser() && (existing().ownerId == request.auth.uid || existing().organizerOwnerId == request.auth.uid);
+          allow delete: if isVerifiedUser() && (isExOwner() || existing().organizerOwnerId == request.auth.uid);
         }
       }
     }
@@ -3065,7 +3095,7 @@ service cloud.firestore {
     match /competition_leagues/{leagueId} {
       allow read, write: if isAdmin();
       allow read: if resource.data.isActive == true
-        || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+        || (isSignedIn() && isResOwner());
       allow create, update: if isValidId(leagueId)
         && isValidCompetitionLeague(incoming())
         && tsUpd()
@@ -3073,7 +3103,7 @@ service cloud.firestore {
           resource == null
             ? (
               isVerifiedUser()
-              && incoming().ownerId == request.auth.uid
+              && isInOwner()
               && (!('assocId' in incoming()) || (
                 exists(/databases/$(database)/documents/associations/$(incoming().assocId))
                 && exists(/databases/$(database)/documents/associations/$(incoming().assocId)/members/$(request.auth.uid))
@@ -3082,20 +3112,20 @@ service cloud.firestore {
             )
             : (
               unch(['ownerId', 'createdAt'])
-              && isVerifiedUser() && existing().ownerId == request.auth.uid
+              && isVerifiedUser() && isExOwner()
               && chg().hasOnly([
                 'title', 'seasonYear', 'discipline', 'countryCode', 'organizerName',
                 'roundsCount', 'scoringMode', 'sponsorName', 'bigFishNote', 'entries', 'isActive', 'updatedAt'
               ])
             )
         );
-      allow delete: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow delete: if isVerifiedUser() && isExOwner();
     }
 
     match /national_federations/{fedId} {
       allow read, write: if isAdmin();
       allow read: if resource.data.approvalStatus == 'approved'
-        || (isSignedIn() && resource.data.ownerId == request.auth.uid)
+        || (isSignedIn() && isResOwner())
         || isModerator();
       allow create, update: if isValidId(fedId)
         && isValidNationalFederation(incoming())
@@ -3103,7 +3133,7 @@ service cloud.firestore {
         && (resource == null
           ? (
             isVerifiedUser()
-            && incoming().ownerId == request.auth.uid
+            && isInOwner()
             && incoming().legalDeclarationAccepted == true
             && incoming().legalDeclarationAt == request.time
             && incoming().approvalStatus == 'pending'
@@ -3114,14 +3144,14 @@ service cloud.firestore {
             && (
               (
                 isVerifiedUser()
-                && existing().ownerId == request.auth.uid
+                && isExOwner()
                 && existing().approvalStatus == 'approved'
                 && unchanged('approvalStatus')
                 && chg().hasOnly(['delegateUids', 'delegates', 'updatedAt'])
               )
               || (
                 isVerifiedUser()
-                && existing().ownerId == request.auth.uid
+                && isExOwner()
                 && existing().approvalStatus != 'suspended'
                 && incoming().approvalStatus == 'pending'
                 && !chg().hasAny([
@@ -3135,13 +3165,13 @@ service cloud.firestore {
               )
             )
           ));
-      allow delete: if (isVerifiedUser() && existing().ownerId == request.auth.uid) || (isModerator() && modOwnsDoc(existing()));
+      allow delete: if (isVerifiedUser() && isExOwner()) || (isModerator() && modOwnsDoc(existing()));
     }
 
     match /commercial_organizers/{orgId} {
       allow read, write: if isAdmin();
       allow read: if resource.data.approvalStatus == 'approved'
-        || (isSignedIn() && resource.data.ownerId == request.auth.uid)
+        || (isSignedIn() && isResOwner())
         || isModerator();
       allow create, update: if isValidId(orgId)
         && isValidCommercialOrganizer(incoming())
@@ -3149,7 +3179,7 @@ service cloud.firestore {
         && (resource == null
           ? (
             isVerifiedUser()
-            && incoming().ownerId == request.auth.uid
+            && isInOwner()
             && incoming().legalDeclarationAccepted == true
             && incoming().legalDeclarationAt == request.time
             && incoming().approvalStatus == 'pending'
@@ -3160,14 +3190,14 @@ service cloud.firestore {
             && (
               (
                 isVerifiedUser()
-                && existing().ownerId == request.auth.uid
+                && isExOwner()
                 && existing().approvalStatus == 'approved'
                 && unchanged('approvalStatus')
                 && chg().hasOnly(['delegateUids', 'delegates', 'updatedAt'])
               )
               || (
                 isVerifiedUser()
-                && existing().ownerId == request.auth.uid
+                && isExOwner()
                 && existing().approvalStatus != 'suspended'
                 && incoming().approvalStatus == 'pending'
                 && !chg().hasAny([
@@ -3181,18 +3211,18 @@ service cloud.firestore {
               )
             )
           ));
-      allow delete: if (isVerifiedUser() && existing().ownerId == request.auth.uid) || (isModerator() && modOwnsDoc(existing()));
+      allow delete: if (isVerifiedUser() && isExOwner()) || (isModerator() && modOwnsDoc(existing()));
     }
 
     match /water_presence/{userId} {
       allow read, write: if isAdmin();
       allow read: if resource.data.isOnWater == true
-        || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+        || (isSignedIn() && isResOwner());
       allow create, update: if isValidId(userId)
         && isVerifiedUser()
         && userId == request.auth.uid
         && isValidWaterPresence(incoming())
-        && incoming().ownerId == request.auth.uid
+        && isInOwner()
         && tsUpd()
         && (resource == null
           || (unchanged('ownerId')
@@ -3200,7 +3230,7 @@ service cloud.firestore {
               'displayName', 'isOnWater', 'waterName', 'city', 'countryCode',
               'assocName', 'note', 'lat', 'lng', 'updatedAt', 'expiresAt'
             ])));
-      allow delete: if isVerifiedUser() && userId == request.auth.uid && existing().ownerId == request.auth.uid;
+      allow delete: if isVerifiedUser() && userId == request.auth.uid && isExOwner();
     }
 
     match /on_water_chats/{msgId} {
@@ -3225,7 +3255,7 @@ service cloud.firestore {
           resource == null
             ? (
               isVerifiedUser()
-              && incoming().ownerId == request.auth.uid
+              && isInOwner()
               && incoming().legalDeclarationAccepted == true
               && incoming().legalDeclarationAt == request.time
               && incoming().approvalStatus == 'pending'
@@ -3236,7 +3266,7 @@ service cloud.firestore {
               && (
                 (
                   isVerifiedUser()
-                  && existing().ownerId == request.auth.uid
+                  && isExOwner()
                   && existing().approvalStatus != 'suspended'
                   && unchanged('approvalStatus')
                   && chg().hasOnly(['name', 'river', 'city', 'region', 'countryCode', 'email', 'phone', 'managementZone', 'description', 'delegateUids', 'delegates', 'updatedAt'])
@@ -3248,11 +3278,11 @@ service cloud.firestore {
               )
             )
         );
-      allow delete: if (isVerifiedUser() && existing().ownerId == request.auth.uid) || (isModerator() && modOwnsDoc(existing()));
+      allow delete: if (isVerifiedUser() && isExOwner()) || (isModerator() && modOwnsDoc(existing()));
 
       match /secrets/{secretId} {
         allow read, write: if isAdmin();
-        allow get: if isValidId(assocId) && isValidId(secretId) && isSignedIn() && existing().ownerId == request.auth.uid;
+        allow get: if isValidId(assocId) && isValidId(secretId) && isSignedIn() && isExOwner();
         allow list: if false;
         allow create, update: if isValidId(assocId)
           && isValidId(secretId)
@@ -3264,12 +3294,12 @@ service cloud.firestore {
             resource == null
               ? (tsNew() && getAfter(/databases/$(database)/documents/associations/$(assocId)).data.ownerId == request.auth.uid)
               : (
-                existing().ownerId == request.auth.uid
+                isExOwner()
                 && unch(['ownerId', 'createdAt'])
                 && chg().hasOnly(['joinCode', 'updatedAt'])
               )
           );
-        allow delete: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+        allow delete: if isVerifiedUser() && isExOwner();
       }
 
       match /roster/{entryId} {
@@ -3679,6 +3709,16 @@ service cloud.firestore {
         && tsNew();
     }
 
+    match /ai_agent_audit_logs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isValidId(logId)
+        && isAdmin()
+        && isValidAiAgentAuditLog(incoming())
+        && tsNew();
+      allow update: if false;
+      allow delete: if isPrimaryAdmin();
+    }
+
     match /map_ramps/{rampId} {
       allow read, write: if isAdmin();
       allow read: if resource.data.isActive == true;
@@ -3742,11 +3782,11 @@ service cloud.firestore {
     match /org_book_records/{recordId} {
       allow read, write: if isAdmin();
       allow get: if isValidId(recordId) && isSignedIn() && (
-        existing().ownerId == request.auth.uid
+        isExOwner()
         || canManageOrgBooks(existing().orgKind, existing().orgId)
       );
       allow list: if isSignedIn() && (
-        resource.data.ownerId == request.auth.uid
+        isResOwner()
         || ('allowedUids' in resource.data && request.auth.uid in resource.data.allowedUids)
       );
       allow create, update: if isValidId(recordId)
@@ -3755,7 +3795,7 @@ service cloud.firestore {
         && tsUpd()
         && (resource == null
           ? (
-            incoming().ownerId == request.auth.uid
+            isInOwner()
             && tsNew()
             && canManageOrgBooks(incoming().orgKind, incoming().orgId)
           )
@@ -3775,7 +3815,7 @@ service cloud.firestore {
                   )
                   || (
                     existing().recordType == 'vault_key'
-                    && existing().ownerId == request.auth.uid
+                    && isExOwner()
                     && chg().hasOnly([
                       'title', 'notes', 'reportBody', 'updatedByName', 'updatedByRole', 'allowedUids', 'updatedAt'
                     ])
@@ -3790,7 +3830,7 @@ service cloud.firestore {
           ));
       allow delete: if isVerifiedUser()
         && (
-          (existing().recordType == 'vault_key' && existing().ownerId == request.auth.uid)
+          (existing().recordType == 'vault_key' && isExOwner())
           || (existing().recordType in ['vault_key', 'ledger', 'sponsor_donor', 'report'] && isOrgOwnerOnly(existing().orgKind, existing().orgId))
         );
     }
@@ -3856,7 +3896,7 @@ service cloud.firestore {
     match /water_cameras/{cameraId} {
       allow read, write: if isAdmin();
       allow read: if (resource.data.approvalStatus == 'approved' && resource.data.isPublic == true)
-        || (isSignedIn() && resource.data.ownerId == request.auth.uid)
+        || (isSignedIn() && isResOwner())
         || (isModerator() && modOwnsDoc(resource.data));
       allow create, update: if isValidId(cameraId)
         && isValidWaterCamera(incoming())
@@ -3864,7 +3904,7 @@ service cloud.firestore {
         && (resource == null
           ? (
             isVerifiedUser()
-            && incoming().ownerId == request.auth.uid
+            && isInOwner()
             && incoming().publicViewDeclarationAccepted == true
             && incoming().legalDisclaimerVersion == 'v1.0'
             && incoming().legalDeclarationAt == request.time
@@ -3884,7 +3924,7 @@ service cloud.firestore {
               )
               || (
                 isVerifiedUser()
-                && existing().ownerId == request.auth.uid
+                && isExOwner()
                 && incoming().approvalStatus == 'pending'
                 && chg().hasOnly([
                   'waterName', 'cameraLabel', 'city', 'countryCode', 'streamMode',
@@ -3893,7 +3933,7 @@ service cloud.firestore {
               )
             )
           ));
-      allow delete: if (isVerifiedUser() && existing().ownerId == request.auth.uid) || (isModerator() && modOwnsDoc(existing()));
+      allow delete: if (isVerifiedUser() && isExOwner()) || (isModerator() && modOwnsDoc(existing()));
     }
 
     match /access_codes/{codeId} {
@@ -3949,17 +3989,17 @@ service cloud.firestore {
 
     match /org_code_requests/{reqId} {
       allow read, write: if isAdmin();
-      allow read: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow read: if isSignedIn() && isResOwner();
       allow create: if isValidId(reqId)
         && isValidOrgCodeRequest(incoming())
         && tsUpd()
         && isVerifiedUser()
-        && incoming().ownerId == request.auth.uid
+        && isInOwner()
         && incoming().status == 'pending'
         && isApprovedOrgActor(incoming().orgKind, incoming().orgId)
         && tsNew();
       allow update: if false;
-      allow delete: if isVerifiedUser() && existing().ownerId == request.auth.uid && existing().status == 'pending';
+      allow delete: if isVerifiedUser() && isExOwner() && existing().status == 'pending';
     }
 
     match /chat_announcements/{announcementId} {
@@ -4033,14 +4073,14 @@ service cloud.firestore {
     match /payment_submissions/{subId} {
       allow read, write: if isAdmin();
       allow read: if isSignedIn()
-        && (resource.data.ownerId == request.auth.uid || (isModerator() && modOwnsDoc(resource.data)));
+        && (isResOwner() || (isModerator() && modOwnsDoc(resource.data)));
       allow create, update: if isValidId(subId)
         && isValidPaymentSubmission(incoming())
         && tsUpd()
         && (resource == null
           ? (
             isSignedIn()
-            && incoming().ownerId == request.auth.uid
+            && isInOwner()
             && tsNew()
             && (
               (incoming().status == 'pending' && !incoming().keys().hasAny(['reviewedBy', 'reviewedAt']))
@@ -4061,13 +4101,13 @@ service cloud.firestore {
             && unch(['ownerId', 'kind', 'method', 'amount', 'currency', 'referenceCode', 'createdAt'])
             && chg().hasOnly(['status', 'reviewedBy', 'reviewNote', 'reviewedAt', 'aiCheckStatus', 'aiCheckSummary', 'updatedAt'])
           ));
-      allow delete: if isSignedIn() && existing().ownerId == request.auth.uid && existing().status == 'pending';
+      allow delete: if isSignedIn() && isExOwner() && existing().status == 'pending';
     }
 
     match /org_join_codes/{codeId} {
       allow read, write: if isAdmin();
       allow get: if isValidId(codeId) && isSignedIn();
-      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow list: if isSignedIn() && isResOwner();
       allow create, update: if isValidId(codeId)
         && isValidOrgJoinCode(incoming(), codeId)
         && tsUpd()
@@ -4075,21 +4115,21 @@ service cloud.firestore {
           ? (
             tsNew()
             && isVerifiedUser()
-            && incoming().ownerId == request.auth.uid
+            && isInOwner()
             && isApprovedOrgActor(incoming().orgKind, incoming().orgId)
           )
           : (
             unch(['code', 'orgKind', 'orgId', 'ownerId', 'createdAt'])
-            && isVerifiedUser() && existing().ownerId == request.auth.uid
+            && isVerifiedUser() && isExOwner()
             && chg().hasOnly(['isActive', 'orgName', 'countryCode', 'updatedAt'])
           ));
-      allow delete: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow delete: if isVerifiedUser() && isExOwner();
     }
 
     match /youtuber_profiles/{userId} {
       allow read, write: if isAdmin();
       allow read: if resource.data.status == 'active'
-        || (isSignedIn() && (resource.data.ownerId == request.auth.uid || (isModerator() && modOwnsDoc(resource.data))));
+        || (isSignedIn() && (isResOwner() || (isModerator() && modOwnsDoc(resource.data))));
       allow create, update: if isValidId(userId)
         && isValidYoutuberProfile(incoming(), userId)
         && tsUpd()
@@ -4207,36 +4247,36 @@ service cloud.firestore {
     match /eu_billing_requests/{requestId} {
       allow read, write: if isAdmin();
       allow read: if resource.data.status in ['active', 'published']
-        || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+        || (isSignedIn() && isResOwner());
       allow create, update: if isValidId(requestId)
         && isSignedIn()
         && isValidEuBillingRequest(incoming())
         && tsUpd()
         && (resource == null
           ? (
-            incoming().ownerId == request.auth.uid
+            isInOwner()
             && incoming().status == 'pending_review'
             && !incoming().keys().hasAny(['reviewedBy', 'reviewedAt', 'polarOrderId', 'polarSubscriptionId', 'activatedAtIso', 'expiresAt', 'expiresAtIso', 'impressionsCount', 'clicksCount'])
             && tsNew()
           )
           : (
-            (existing().ownerId == request.auth.uid
+            (isExOwner()
               && existing().status == 'pending_review'
               && unch(['ownerId', 'planId', 'status', 'createdAt'])
               && chg().hasOnly(['aiReviewNote', 'aiReviewVerdict', 'aiReviewScore', 'updatedAt']))
             || (existing().status in ['active', 'published']
               && (isInc1('impressionsCount') || isInc1('clicksCount')))
           ));
-      allow delete: if isSignedIn() && existing().ownerId == request.auth.uid && existing().status in ['pending_review', 'rejected'];
+      allow delete: if isSignedIn() && isExOwner() && existing().status in ['pending_review', 'rejected'];
     }
 
     match /donations/{donationId} {
       allow read, write: if isAdmin();
-      allow read: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow read: if isSignedIn() && isResOwner();
       allow create: if isValidId(donationId)
         && isSignedIn()
         && incoming().keys().hasOnly(['ownerId', 'donorName', 'donorEmail', 'countryCode', 'amountEur', 'currency', 'competitionId', 'competitionTitle', 'polarOrderId', 'note', 'status', 'createdAt', 'updatedAt'])
-        && incoming().ownerId == request.auth.uid
+        && isInOwner()
         && isStr(incoming().donorName, 1, 80)
         && isNum(incoming().amountEur, 0, 100000) && incoming().currency == 'EUR'
         && incoming().status == 'pending'

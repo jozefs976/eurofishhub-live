@@ -88,6 +88,8 @@ interface AuthModalProps {
   onPasswordReset: (email: string) => Promise<void>;
   onResendVerificationEmail?: () => Promise<void>;
   onCheckEmailVerified?: () => Promise<boolean>;
+  appTierMode?: 'demo' | 'premium';
+  isFirstVisitPrompt?: boolean;
 }
 
 interface AuthCopyItem {
@@ -323,6 +325,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onPasswordReset,
   onResendVerificationEmail,
   onCheckEmailVerified,
+  appTierMode = 'demo',
+  isFirstVisitPrompt = false,
 }) => {
   const { lang, t } = useI18n();
   const pb = getPhaseBText(lang);
@@ -987,6 +991,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </div>
         ) : (
           <>
+            {/* Welcome banner for Demo vs Premium */}
+            <div className="rounded-xl border border-[#134E3A]/25 bg-[#ECFDF5] px-3.5 py-2.5 text-xs font-semibold text-[#065F46]">
+              {appTierMode === 'demo'
+                ? lang === 'sr'
+                  ? 'DEMO verzija — besplatna registracija, sve funkcije su otključane bez ograničenja!'
+                  : 'DEMO version — free registration, all features unlocked with no limits!'
+                : lang === 'sr'
+                  ? 'Napravi nalog i dobijaš 30 dana besplatnog Premium pristupa svim funkcijama!'
+                  : 'Create an account and get 30 days of free full Premium access!'}
+            </div>
+
             {/* Step 1: Create Account first -> Step 2: Sign in with email */}
             <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#EEF2EC] p-1">
               <button
@@ -1126,6 +1141,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 G
               </span>
               {pb.authGoogleBtn}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCloseModal}
+              className="mt-1 inline-flex min-h-[42px] w-full items-center justify-center rounded-xl border border-[#DDE3DA] bg-[#F7F8F5] px-4 text-xs font-bold text-[#47554E] transition-colors hover:bg-[#EEF2EC] hover:text-[#141E19]"
+            >
+              {isFirstVisitPrompt
+                ? lang === 'sr'
+                  ? 'Prvo pogledaj sajt (zatvori)'
+                  : 'Browse site first (close)'
+                : lang === 'sr'
+                  ? 'Zatvori i nastavi pregled sajta'
+                  : 'Close and continue browsing'}
             </button>
           </>
         )}

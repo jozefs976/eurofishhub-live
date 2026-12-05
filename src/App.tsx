@@ -51,6 +51,7 @@ import {
   getDoc,
   getDocs,
   increment,
+  limit,
   onSnapshot,
   orderBy,
   query,
@@ -109,6 +110,7 @@ import {
   AccessCodeRecord,
   ActiveTab,
   AdminRoleEntry,
+  AiAgentAuditLogEntry,
   AiAssistantSection,
   AiModerationCategory,
   AiModerationLog,
@@ -259,6 +261,7 @@ import {
   EuBillingRequest,
   EuDonationRecord,
 } from './types/fishing';
+import { AdminAiProposedAction } from './components/AdminAiAgentPanel';
 import {
   buildDirectPolarCheckoutUrl,
   POLAR_PLANS,
@@ -1236,6 +1239,8 @@ export default function App() {
   const compLiveUpdateUnsubsRef = useRef<Record<string, () => void>>({});
   const [myAiModerationLogs, setMyAiModerationLogs] = useState<AiModerationLog[]>([]);
   const [adminAiModerationLogs, setAdminAiModerationLogs] = useState<AiModerationLog[]>([]);
+  const [adminAiAgentAuditLogs, setAdminAiAgentAuditLogs] = useState<AiAgentAuditLogEntry[]>([]);
+  const [isFirstVisitAuthPrompt, setIsFirstVisitAuthPrompt] = useState(false);
   const [nearestShopsResult, setNearestShopsResult] = useState<
     Array<{
       shop: TackleShop;
@@ -1474,6 +1479,12 @@ export default function App() {
       enabledCountries: savedCountries,
       appTierMode: 'demo',
       premiumLockedModules: ['private_cameras', 'sonar', 'private_spots', 'advanced_diary'],
+      autoPromptSignupOnFirstVisit: true,
+      aiAgentEnabled: false,
+      aiAgentMode: 'confirm',
+      aiAgentPermMembers: true,
+      aiAgentPermModeration: true,
+      aiAgentPermSettings: true,
     };
   });
   const [editingCatch, setEditingCatch] = useState<CatchEntry | null>(null);
@@ -1715,6 +1726,59 @@ export default function App() {
                 dataSource: eu.dataSource || euResp?.source || st.dataSource,
                 history7d: nextHistory,
               };
+            }
+
+            // Live RHMZ interpolation for intermediate river stretches & tributaries (e.g. Tamiš - Uzdin)
+            if (st.upstreamRhmzId || st.downstreamRhmzId) {
+              const up = st.upstreamRhmzId ? rhmzMap.get(st.upstreamRhmzId) : undefined;
+              const down = st.downstreamRhmzId ? rhmzMap.get(st.downstreamRhmzId) : undefined;
+              if (up || down) {
+                const w = typeof st.rhmzWeight === 'number' ? Math.min(1, Math.max(0, st.rhmzWeight)) : 0.5;
+                const nextLevel =
+                  up && down
+                    ? Math.round(up.waterLevelCm * (1 - w) + down.waterLevelCm * w)
+                    : (up || down)!.waterLevelCm;
+                const nextDelta =
+                  up && down
+                    ? Math.round(up.delta24hCm * (1 - w) + down.delta24hCm * w)
+                    : (up || down)!.delta24hCm;
+                const nextTrend =
+                  nextDelta >= 5 ? 'porast' : nextDelta <= -5 ? 'opadanje' : 'stagnira';
+                const upTemp = up?.waterTempC;
+                const downTemp = down?.waterTempC;
+                const nextTemp =
+                  upTemp !== undefined && downTemp !== undefined
+                    ? Number((upTemp * (1 - w) + downTemp * w).toFixed(1))
+                    : upTemp ?? downTemp ?? st.waterTempC;
+                const prevDayLevel = nextLevel - nextDelta;
+                const oldPrevDayLevel =
+                  st.history7d.length >= 2
+                    ? st.history7d[st.history7d.length - 2].levelCm
+                    : prevDayLevel;
+                const shift = prevDayLevel - oldPrevDayLevel;
+                const nextHistory = st.history7d.map((pt, idx) => {
+                  if (idx === st.history7d.length - 1) {
+                    return { ...pt, levelCm: nextLevel, waterTempC: nextTemp };
+                  }
+                  if (idx === st.history7d.length - 2) {
+                    return { ...pt, levelCm: prevDayLevel };
+                  }
+                  return { ...pt, levelCm: Math.round(pt.levelCm + shift) };
+                });
+                const srcLabel =
+                  up && down
+                    ? `RHMZ procena (${up.stationName} ↔ ${down.stationName})`
+                    : `RHMZ (${(up || down)!.stationName})`;
+                return {
+                  ...st,
+                  waterLevelCm: nextLevel,
+                  delta24hCm: nextDelta,
+                  trend: nextTrend,
+                  waterTempC: nextTemp,
+                  dataSource: srcLabel,
+                  history7d: nextHistory,
+                };
+              }
             }
 
             return st;
@@ -3340,6 +3404,34 @@ export default function App() {
           setAdminAiModerationLogs([]);
         };
 
+    const unsubAdminAiAgentAudit = isAdmin
+      ? onSnapshot(
+          query(collection(db, 'ai_agent_audit_logs'), orderBy('createdAt', 'desc'), limit(50)),
+          (snapshot) => {
+            const items: AiAgentAuditLogEntry[] = snapshot.docs.map((d) => {
+              const data = d.data();
+              const createdTs = data.createdAt?.toDate ? (data.createdAt.toDate() as Date) : null;
+              return {
+                id: d.id,
+                action: String(data.action || ''),
+                summary: String(data.summary || ''),
+                status:
+                  data.status === 'failed' || data.status === 'rejected'
+                    ? data.status
+                    : 'executed',
+                mode: data.mode === 'auto' ? 'auto' : 'confirm',
+                actorEmail: String(data.actorEmail || ''),
+                createdAtIso: createdTs ? createdTs.toISOString() : undefined,
+              };
+            });
+            setAdminAiAgentAuditLogs(items);
+          },
+          () => setAdminAiAgentAuditLogs([])
+        )
+      : () => {
+          setAdminAiAgentAuditLogs([]);
+        };
+
     const unsubSecurityBans = isAdmin
       ? onSnapshot(
           collection(db, 'security_bans'),
@@ -3447,6 +3539,7 @@ export default function App() {
       unsubAdminFederations();
       unsubAdminOrganizers();
       unsubAdminAiLogs();
+      unsubAdminAiAgentAudit();
       unsubSecurityBans();
       unsubSecurityAuditLogs();
       unsubAdminWaterCameras();
@@ -5792,6 +5885,22 @@ export default function App() {
           donationsEnabled:
             typeof data.donationsEnabled === 'boolean' ? data.donationsEnabled : true,
           aiAutoApprovePayments: Boolean(data.aiAutoApprovePayments),
+          autoPromptSignupOnFirstVisit:
+            typeof data.autoPromptSignupOnFirstVisit === 'boolean'
+              ? data.autoPromptSignupOnFirstVisit
+              : true,
+          aiAgentEnabled: Boolean(data.aiAgentEnabled),
+          aiAgentMode: data.aiAgentMode === 'auto' ? 'auto' : 'confirm',
+          aiAgentPermMembers:
+            typeof data.aiAgentPermMembers === 'boolean' ? data.aiAgentPermMembers : true,
+          aiAgentPermModeration:
+            typeof data.aiAgentPermModeration === 'boolean' ? data.aiAgentPermModeration : true,
+          aiAgentPermSettings:
+            typeof data.aiAgentPermSettings === 'boolean' ? data.aiAgentPermSettings : true,
+          aiAgentStandingOrders:
+            typeof data.aiAgentStandingOrders === 'string'
+              ? data.aiAgentStandingOrders.slice(0, 2000)
+              : '',
           updatedBy: data.updatedBy ? String(data.updatedBy) : undefined,
           updatedAtIso: ts ? ts.toDate().toISOString() : undefined,
         });
@@ -13882,6 +13991,38 @@ export default function App() {
         patch.aiAutoApprovePayments !== undefined
           ? Boolean(patch.aiAutoApprovePayments)
           : Boolean(appSettings.aiAutoApprovePayments),
+      autoPromptSignupOnFirstVisit:
+        patch.autoPromptSignupOnFirstVisit !== undefined
+          ? Boolean(patch.autoPromptSignupOnFirstVisit)
+          : appSettings.autoPromptSignupOnFirstVisit !== false,
+      aiAgentEnabled:
+        patch.aiAgentEnabled !== undefined
+          ? Boolean(patch.aiAgentEnabled)
+          : Boolean(appSettings.aiAgentEnabled),
+      aiAgentMode:
+        patch.aiAgentMode !== undefined
+          ? patch.aiAgentMode === 'auto'
+            ? 'auto'
+            : 'confirm'
+          : appSettings.aiAgentMode === 'auto'
+            ? 'auto'
+            : 'confirm',
+      aiAgentPermMembers:
+        patch.aiAgentPermMembers !== undefined
+          ? Boolean(patch.aiAgentPermMembers)
+          : appSettings.aiAgentPermMembers !== false,
+      aiAgentPermModeration:
+        patch.aiAgentPermModeration !== undefined
+          ? Boolean(patch.aiAgentPermModeration)
+          : appSettings.aiAgentPermModeration !== false,
+      aiAgentPermSettings:
+        patch.aiAgentPermSettings !== undefined
+          ? Boolean(patch.aiAgentPermSettings)
+          : appSettings.aiAgentPermSettings !== false,
+      aiAgentStandingOrders:
+        patch.aiAgentStandingOrders !== undefined
+          ? patch.aiAgentStandingOrders.trim().slice(0, 2000)
+          : (appSettings.aiAgentStandingOrders || '').slice(0, 2000),
       updatedBy: (user.email || user.uid).slice(0, 128),
       updatedAt: serverTimestamp(),
     };
@@ -16036,6 +16177,219 @@ export default function App() {
       approvalStatus: 'rejected',
       updatedAt: serverTimestamp(),
     });
+  };
+
+  // Direct Admin VIP / Premium tier assignment without generating access codes
+  const handleSetMemberTierStatus = async (
+    uid: string,
+    tier: 'vip' | 'premium_1y' | 'standard'
+  ) => {
+    if (!isAdmin || !user) return;
+    const target = allUserProfiles.find((u) => u.ownerId === uid || u.id === uid);
+    if (
+      tier === 'standard' &&
+      target?.email &&
+      target.email.trim().toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase()
+    ) {
+      throw new Error('Glavni Admin nalog ne može biti spušten na osnovni status.');
+    }
+    if (tier === 'vip') {
+      await updateDoc(doc(db, 'users', uid), {
+        premiumPermanent: true,
+        premiumSource: 'admin_direct',
+        updatedAt: serverTimestamp(),
+      });
+    } else if (tier === 'premium_1y') {
+      await updateDoc(doc(db, 'users', uid), {
+        premiumPermanent: false,
+        premiumUntil: Timestamp.fromMillis(Date.now() + 365 * 24 * 60 * 60 * 1000),
+        premiumSource: 'admin_direct',
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(doc(db, 'users', uid), {
+        premiumPermanent: false,
+        premiumUntil: deleteField(),
+        premiumSource: deleteField(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  };
+
+  // Direct Admin member deletion from Firestore (Primary Admin permanently protected)
+  const handleAdminDeleteMember = async (uid: string) => {
+    if (!isAdmin || !user) return;
+    const target = allUserProfiles.find((u) => u.ownerId === uid || u.id === uid);
+    if (
+      target?.email &&
+      target.email.trim().toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase()
+    ) {
+      throw new Error('Glavni Admin nalog ne može biti obrisan.');
+    }
+    try {
+      await deleteDoc(doc(db, 'users', uid, 'private', 'contact'));
+    } catch {
+      // private doc may not exist
+    }
+    try {
+      await deleteDoc(doc(db, 'water_presence', uid));
+    } catch {
+      // presence doc may not exist
+    }
+    await deleteDoc(doc(db, 'users', uid));
+  };
+
+  const appendAiAgentAuditLog = async (
+    action: string,
+    summary: string,
+    status: 'executed' | 'rejected' | 'failed',
+    mode: 'confirm' | 'auto'
+  ) => {
+    if (!isAdmin || !user) return;
+    try {
+      const logId = makeSafeId('aiag');
+      await setDoc(doc(db, 'ai_agent_audit_logs', logId), {
+        action: action.slice(0, 80),
+        summary: summary.slice(0, 300),
+        status,
+        mode,
+        actorEmail: (user.email || SUPER_ADMIN_EMAIL).slice(0, 128),
+        createdAt: serverTimestamp(),
+      });
+    } catch {
+      // non-blocking
+    }
+  };
+
+  const handleExecuteAdminAiAction = async (
+    act: AdminAiProposedAction,
+    mode: 'confirm' | 'auto'
+  ): Promise<{ ok: boolean; message: string }> => {
+    if (!isAdmin || !user) {
+      return { ok: false, message: 'Samo glavni administrator može izvršiti komandu.' };
+    }
+    const summary = `${act.type} → ${act.targetLabel || act.value || 'global'} (${act.reason || 'Admin komanda'})`;
+    try {
+      switch (act.type) {
+        case 'set_member_tier': {
+          if (!act.targetId) throw new Error('Nedostaje ID korisnika.');
+          const tier =
+            act.value === 'vip' || act.value === 'premium_1y' || act.value === 'standard'
+              ? act.value
+              : 'vip';
+          await handleSetMemberTierStatus(act.targetId, tier);
+          const msg =
+            tier === 'vip'
+              ? `Dodeljen Trajni VIP: ${act.targetLabel}`
+              : tier === 'premium_1y'
+                ? `Dodeljen Godišnji Premium (+1 god): ${act.targetLabel}`
+                : `Vraćen na Osnovni status: ${act.targetLabel}`;
+          await appendAiAgentAuditLog(act.type, msg, 'executed', mode);
+          return { ok: true, message: msg };
+        }
+        case 'approve_member':
+          if (!act.targetId) throw new Error('Nedostaje ID korisnika.');
+          await handleApprovePartnerAccount(act.targetId);
+          await appendAiAgentAuditLog(act.type, `Odobren nalog: ${act.targetLabel}`, 'executed', mode);
+          return { ok: true, message: `Nalog odobren: ${act.targetLabel}` };
+        case 'ban_member':
+          if (!act.targetId) throw new Error('Nedostaje ID korisnika.');
+          await handleRejectPartnerAccount(act.targetId);
+          await appendAiAgentAuditLog(act.type, `Zabranjen pristup: ${act.targetLabel}`, 'executed', mode);
+          return { ok: true, message: `Zabranjen pristup: ${act.targetLabel}` };
+        case 'unban_member':
+          if (!act.targetId) throw new Error('Nedostaje ID korisnika.');
+          await handleApprovePartnerAccount(act.targetId);
+          await appendAiAgentAuditLog(act.type, `Uklonjena zabrana: ${act.targetLabel}`, 'executed', mode);
+          return { ok: true, message: `Zabrana uklonjena: ${act.targetLabel}` };
+        case 'delete_member':
+          if (!act.targetId) throw new Error('Nedostaje ID korisnika.');
+          await handleAdminDeleteMember(act.targetId);
+          await appendAiAgentAuditLog(act.type, `Obrisan član: ${act.targetLabel}`, 'executed', mode);
+          return { ok: true, message: `Član obrisan: ${act.targetLabel}` };
+        case 'approve_classified':
+          if (!act.targetId) throw new Error('Nedostaje ID oglasa.');
+          await handleModerateClassified(act.targetId, 'approved');
+          await appendAiAgentAuditLog(act.type, `Odobren oglas: ${act.targetLabel}`, 'executed', mode);
+          return { ok: true, message: `Oglas odobren: ${act.targetLabel}` };
+        case 'reject_classified':
+          if (!act.targetId) throw new Error('Nedostaje ID oglasa.');
+          await handleModerateClassified(act.targetId, 'rejected');
+          await appendAiAgentAuditLog(act.type, `Odbijen oglas: ${act.targetLabel}`, 'executed', mode);
+          return { ok: true, message: `Oglas odbijen: ${act.targetLabel}` };
+        case 'approve_association':
+          if (!act.targetId) throw new Error('Nedostaje ID udruženja.');
+          await handleModerateAssociation(act.targetId, 'approved');
+          await appendAiAgentAuditLog(act.type, `Odobreno udruženje: ${act.targetLabel}`, 'executed', mode);
+          return { ok: true, message: `Udruženje odobreno: ${act.targetLabel}` };
+        case 'reject_association':
+          if (!act.targetId) throw new Error('Nedostaje ID udruženja.');
+          await handleModerateAssociation(act.targetId, 'rejected');
+          await appendAiAgentAuditLog(act.type, `Odbijeno udruženje: ${act.targetLabel}`, 'executed', mode);
+          return { ok: true, message: `Udruženje odbijeno: ${act.targetLabel}` };
+        case 'approve_competition':
+          if (!act.targetId) throw new Error('Nedostaje ID takmičenja.');
+          await handleModerateCompetition(act.targetId, 'approved');
+          await appendAiAgentAuditLog(act.type, `Odobreno takmičenje: ${act.targetLabel}`, 'executed', mode);
+          return { ok: true, message: `Takmičenje odobreno: ${act.targetLabel}` };
+        case 'reject_competition':
+          if (!act.targetId) throw new Error('Nedostaje ID takmičenja.');
+          await handleModerateCompetition(act.targetId, 'rejected');
+          await appendAiAgentAuditLog(act.type, `Odbijeno takmičenje: ${act.targetLabel}`, 'executed', mode);
+          return { ok: true, message: `Takmičenje odbijeno: ${act.targetLabel}` };
+        case 'set_maintenance_banner':
+          await handleUpdateAppSettings({ maintenanceBanner: act.value.trim().slice(0, 240) });
+          await appendAiAgentAuditLog(
+            act.type,
+            act.value ? `Postavljen baner: ${act.value.slice(0, 120)}` : 'Uklonjen baner obaveštenja',
+            'executed',
+            mode
+          );
+          return {
+            ok: true,
+            message: act.value ? 'Baner obaveštenja je postavljen.' : 'Baner obaveštenja je uklonjen.',
+          };
+        case 'set_app_tier_mode': {
+          const nextMode: AppTierMode = act.value === 'premium' ? 'premium' : 'demo';
+          await handleUpdateAppSettings({ appTierMode: nextMode });
+          await appendAiAgentAuditLog(act.type, `Promenjen režim sajta u ${nextMode.toUpperCase()}`, 'executed', mode);
+          return { ok: true, message: `Režim sajta prebačen na ${nextMode.toUpperCase()}.` };
+        }
+        case 'set_auto_signup_prompt': {
+          const on = act.value !== 'false';
+          await handleUpdateAppSettings({ autoPromptSignupOnFirstVisit: on });
+          await appendAiAgentAuditLog(
+            act.type,
+            `Prvo otvaranje „Napravi nalog“: ${on ? 'UKLJUČENO' : 'ISKLJUČENO'}`,
+            'executed',
+            mode
+          );
+          return {
+            ok: true,
+            message: `Automatsko iskakanje registracije: ${on ? 'UKLJUČENO' : 'ISKLJUČENO'}.`,
+          };
+        }
+        case 'save_standing_orders':
+          await handleUpdateAppSettings({ aiAgentStandingOrders: act.value.trim().slice(0, 2000) });
+          await appendAiAgentAuditLog(act.type, 'Sačuvane nove trajne naredbe AI Agenta.', 'executed', mode);
+          return { ok: true, message: 'Trajne naredbe su sačuvane i aktivne.' };
+        default:
+          throw new Error(`Nepoznata komanda: ${act.type}`);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Greška pri izvršavanju komande.';
+      await appendAiAgentAuditLog(act.type, `${summary} — Greška: ${msg}`, 'failed', mode);
+      return { ok: false, message: msg };
+    }
+  };
+
+  const handleRejectAdminAiAction = async (act: AdminAiProposedAction) => {
+    await appendAiAgentAuditLog(
+      act.type,
+      `Otkazano: ${act.targetLabel || act.value || act.type}`,
+      'rejected',
+      'confirm'
+    );
   };
 
   // --- Complete YouTuber System (Application, Locked URL Studio, Reports, Admin+Agent Moderation & Audit Log) ---
@@ -19952,6 +20306,32 @@ export default function App() {
     })();
   }, [isPremiumModeActive, isPresentationMode, user, isAdmin, trialDaysLeft, myUserProfile?.premiumPermanent]);
 
+  // First-visit automatic "Napravi nalog" prompt for unauthenticated visitors (with Admin toggle & session memory)
+  useEffect(() => {
+    if (!authReady || user || isPresentationMode || pendingProfileSetup) return;
+    if (appSettings.autoPromptSignupOnFirstVisit === false) return;
+    if (appSettings.killSwitchRegistrations) return;
+    try {
+      const seenKey = 'efh_first_visit_auth_seen_v1';
+      if (sessionStorage.getItem(seenKey) === '1') return;
+      sessionStorage.setItem(seenKey, '1');
+    } catch {
+      // ignore storage errors
+    }
+    const timer = window.setTimeout(() => {
+      setIsFirstVisitAuthPrompt(true);
+      setIsAuthModalOpen(true);
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [
+    authReady,
+    user,
+    isPresentationMode,
+    pendingProfileSetup,
+    appSettings.autoPromptSignupOnFirstVisit,
+    appSettings.killSwitchRegistrations,
+  ]);
+
   const combinedClassifiedMessagesByAd = useMemo(
     () => ({
       ...localClassifiedMessagesByAd,
@@ -21410,11 +21790,7 @@ export default function App() {
               })) as ApprovedUserOrgOption[]}
             lockedModules={(() => {
               const isPrem = appSettings.appTierMode === 'premium';
-              const hasPrem =
-                isAdmin ||
-                isPresentationMode ||
-                !isPrem ||
-                (userPremiumUntilMs !== null && userPremiumUntilMs > Date.now());
+              const hasPrem = hasPremiumAccess || !isPrem;
               const mods =
                 appSettings.premiumLockedModules && appSettings.premiumLockedModules.length > 0
                   ? appSettings.premiumLockedModules
@@ -21919,11 +22295,7 @@ export default function App() {
                 onImportDiaryBackup={handleImportDiaryBackup}
                 isAdvancedDiaryLocked={(() => {
                   const isPrem = appSettings.appTierMode === 'premium';
-                  const hasPrem =
-                    isAdmin ||
-                    isPresentationMode ||
-                    !isPrem ||
-                    (userPremiumUntilMs !== null && userPremiumUntilMs > Date.now());
+                  const hasPrem = hasPremiumAccess || !isPrem;
                   const mods =
                     appSettings.premiumLockedModules && appSettings.premiumLockedModules.length > 0
                       ? appSettings.premiumLockedModules
@@ -22168,7 +22540,10 @@ export default function App() {
         isOpen={isAuthModalOpen}
         onClose={() => {
           setIsAuthModalOpen(false);
+          setIsFirstVisitAuthPrompt(false);
         }}
+        appTierMode={appSettings.appTierMode === 'premium' ? 'premium' : 'demo'}
+        isFirstVisitPrompt={isFirstVisitAuthPrompt}
         defaultCountryCode={activeAdCountryCode}
         pendingProfileSetup={pendingProfileSetup}
         onGoogleLogin={handleGoogleLogin}
@@ -22297,6 +22672,11 @@ export default function App() {
           youtuberAuditLogs={adminYoutuberAuditLogs}
           onApproveUserAccount={handleApprovePartnerAccount}
           onRejectUserAccount={handleRejectPartnerAccount}
+          onSetMemberTierStatus={handleSetMemberTierStatus}
+          onDeleteMemberAccount={handleAdminDeleteMember}
+          aiAgentAuditLogs={adminAiAgentAuditLogs}
+          onExecuteAdminAiAction={handleExecuteAdminAiAction}
+          onRejectAdminAiAction={handleRejectAdminAiAction}
           onApprovePayment={handleApprovePayment}
           onRejectPayment={handleRejectPayment}
           onApproveYoutuber={handleApproveYoutuber}

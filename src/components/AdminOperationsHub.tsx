@@ -49,6 +49,11 @@ interface AdminOperationsHubProps {
   youtuberAuditLogs: YoutuberAuditLogEntry[];
   onApproveUserAccount: (userId: string) => Promise<void>;
   onRejectUserAccount: (userId: string) => Promise<void>;
+  onSetMemberTierStatus?: (
+    userId: string,
+    tier: 'vip' | 'premium_1y' | 'standard'
+  ) => Promise<void>;
+  onDeleteMemberAccount?: (userId: string) => Promise<void>;
   onSaveBankSettings: (patch: {
     serbiaBankRecipient: string;
     serbiaBankAccount: string;
@@ -141,6 +146,8 @@ export const AdminOperationsHub: React.FC<AdminOperationsHubProps> = ({
   youtuberAuditLogs,
   onApproveUserAccount,
   onRejectUserAccount,
+  onSetMemberTierStatus,
+  onDeleteMemberAccount,
   onSaveBankSettings,
   onApprovePayment,
   onRejectPayment,
@@ -180,6 +187,8 @@ export const AdminOperationsHub: React.FC<AdminOperationsHubProps> = ({
   const [memberStatusFilter, setMemberStatusFilter] = useState<'all' | 'active' | 'banned'>('all');
   const [memberSearch, setMemberSearch] = useState('');
   const [confirmBanUid, setConfirmBanUid] = useState<string | null>(null);
+  const [confirmDeleteUid, setConfirmDeleteUid] = useState<string | null>(null);
+  const [tierMenuUid, setTierMenuUid] = useState<string | null>(null);
 
   const pendingAccounts = useMemo(
     () => userProfiles.filter((u) => u.approvalStatus === 'pending_approval'),
@@ -622,7 +631,82 @@ export const AdminOperationsHub: React.FC<AdminOperationsHubProps> = ({
                       </div>
 
                       {isAdmin && !isPrimaryAdminAccount && (
-                        <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                          {/* Direct Tier / VIP Status Grant without Access Codes */}
+                          {onSetMemberTierStatus && (
+                            tierMenuUid === u.ownerId ? (
+                              <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-amber-500/45 bg-amber-950/60 px-2 py-1 text-[11px]">
+                                <button
+                                  type="button"
+                                  disabled={busyId === `tier_${u.ownerId}`}
+                                  onClick={async () => {
+                                    await runAction(
+                                      `tier_${u.ownerId}`,
+                                      () => onSetMemberTierStatus(u.ownerId, 'vip'),
+                                      `Član ${u.displayName || u.email} je prebačen u Trajni VIP.`
+                                    );
+                                    setTierMenuUid(null);
+                                  }}
+                                  className="rounded bg-amber-500 px-2 py-0.5 font-extrabold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
+                                >
+                                  Trajni VIP
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busyId === `tier_${u.ownerId}`}
+                                  onClick={async () => {
+                                    await runAction(
+                                      `tier_${u.ownerId}`,
+                                      () => onSetMemberTierStatus(u.ownerId, 'premium_1y'),
+                                      `Član ${u.displayName || u.email} je dobio Godišnji Premium (+1 god).`
+                                    );
+                                    setTierMenuUid(null);
+                                  }}
+                                  className="rounded bg-emerald-500 px-2 py-0.5 font-extrabold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+                                >
+                                  Premium 1 god
+                                </button>
+                                {(u.premiumPermanent || (u.premiumUntilMs && u.premiumUntilMs > nowMs)) && (
+                                  <button
+                                    type="button"
+                                    disabled={busyId === `tier_${u.ownerId}`}
+                                    onClick={async () => {
+                                      await runAction(
+                                        `tier_${u.ownerId}`,
+                                        () => onSetMemberTierStatus(u.ownerId, 'standard'),
+                                        `Uklonjen VIP/Premium status za člana ${u.displayName || u.email}.`
+                                      );
+                                      setTierMenuUid(null);
+                                    }}
+                                    className="rounded bg-slate-700 px-2 py-0.5 font-bold text-slate-200 hover:bg-slate-600 disabled:opacity-50"
+                                  >
+                                    Osnovni
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => setTierMenuUid(null)}
+                                  className="rounded bg-slate-800 px-1.5 py-0.5 font-semibold text-slate-300 hover:bg-slate-700"
+                                >
+                                  ×
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setTierMenuUid(u.ownerId);
+                                  setConfirmBanUid(null);
+                                  setConfirmDeleteUid(null);
+                                }}
+                                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-amber-500/45 bg-amber-500/15 hover:bg-amber-500 hover:text-slate-950 px-2.5 text-xs font-bold text-amber-200 transition-colors cursor-pointer"
+                              >
+                                <Crown className="h-3.5 w-3.5" />
+                                Dodeli status
+                              </button>
+                            )
+                          )}
+
                           {isBanned ? (
                             <button
                               type="button"
@@ -672,12 +756,60 @@ export const AdminOperationsHub: React.FC<AdminOperationsHubProps> = ({
                           ) : (
                             <button
                               type="button"
-                              onClick={() => setConfirmBanUid(u.ownerId)}
-                              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-rose-500/45 bg-rose-500/15 hover:bg-rose-600 hover:text-white px-3 text-xs font-bold text-rose-300 transition-colors cursor-pointer"
+                              onClick={() => {
+                                setConfirmBanUid(u.ownerId);
+                                setConfirmDeleteUid(null);
+                                setTierMenuUid(null);
+                              }}
+                              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-rose-500/45 bg-rose-500/15 hover:bg-rose-600 hover:text-white px-2.5 text-xs font-bold text-rose-300 transition-colors cursor-pointer"
                             >
                               <Ban className="h-3.5 w-3.5" />
                               Zabrani
                             </button>
+                          )}
+
+                          {/* Direct Delete Member */}
+                          {onDeleteMemberAccount && (
+                            confirmDeleteUid === u.ownerId ? (
+                              <div className="inline-flex items-center gap-1 rounded-lg border border-red-500/60 bg-red-950/80 px-2 py-1 text-[11px]">
+                                <span className="font-bold text-red-200">Obriši člana?</span>
+                                <button
+                                  type="button"
+                                  disabled={busyId === `del_${u.ownerId}`}
+                                  onClick={async () => {
+                                    await runAction(
+                                      `del_${u.ownerId}`,
+                                      () => onDeleteMemberAccount(u.ownerId),
+                                      `Član ${u.displayName || u.email} je trajno obrisan iz baze.`
+                                    );
+                                    setConfirmDeleteUid(null);
+                                  }}
+                                  className="rounded bg-red-600 px-2 py-0.5 font-extrabold text-white hover:bg-red-500 disabled:opacity-50"
+                                >
+                                  Obriši
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteUid(null)}
+                                  className="rounded bg-slate-800 px-2 py-0.5 font-semibold text-slate-200 hover:bg-slate-700"
+                                >
+                                  Ne
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setConfirmDeleteUid(u.ownerId);
+                                  setConfirmBanUid(null);
+                                  setTierMenuUid(null);
+                                }}
+                                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-600 bg-slate-800/80 hover:border-red-500 hover:bg-red-600 hover:text-white px-2.5 text-xs font-bold text-slate-300 transition-colors cursor-pointer"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                Obriši
+                              </button>
+                            )
                           )}
                         </div>
                       )}

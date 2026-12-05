@@ -55,7 +55,7 @@ import { getPhaseGText } from '../i18n/phaseGTranslations';
 import { searchEuropeanLocations } from '../services/europeanRiversService';
 import { normalizeWebsiteUrl, parseVideoSource } from '../utils/mediaUtils';
 import { AdminAccessCodesPanel } from './AdminAccessCodesPanel';
-import { AdminAiAgentPanel } from './AdminAiAgentPanel';
+import { AdminAiAgentPanel, AdminAiProposedAction } from './AdminAiAgentPanel';
 import { AdminEuPolarTab } from './AdminEuPolarTab';
 import { AdminOperationsHub } from './AdminOperationsHub';
 import { AdminSecurityPanel } from './AdminSecurityPanel';
@@ -67,6 +67,7 @@ import {
   AccessCodeKind,
   AccessCodeRecord,
   AdminRoleEntry,
+  AiAgentAuditLogEntry,
   AiModerationCategory,
   AiModerationLog,
   AppSiteSettings,
@@ -271,6 +272,17 @@ interface AdminModerationModalProps {
   youtuberAuditLogs?: YoutuberAuditLogEntry[];
   onApproveUserAccount?: (userId: string) => Promise<void>;
   onRejectUserAccount?: (userId: string) => Promise<void>;
+  onSetMemberTierStatus?: (
+    userId: string,
+    tier: 'vip' | 'premium_1y' | 'standard'
+  ) => Promise<void>;
+  onDeleteMemberAccount?: (userId: string) => Promise<void>;
+  aiAgentAuditLogs?: AiAgentAuditLogEntry[];
+  onExecuteAdminAiAction?: (
+    action: AdminAiProposedAction,
+    mode: 'confirm' | 'auto'
+  ) => Promise<{ ok: boolean; message: string }>;
+  onRejectAdminAiAction?: (action: AdminAiProposedAction) => Promise<void>;
   onApprovePayment?: (sub: PaymentSubmissionRecord) => Promise<void>;
   onRejectPayment?: (subId: string, reason?: string) => Promise<void>;
   onApproveYoutuber?: (profile: YoutuberProfile, durationDays: number) => Promise<void>;
@@ -753,6 +765,11 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
   youtuberAuditLogs = [],
   onApproveUserAccount,
   onRejectUserAccount,
+  onSetMemberTierStatus,
+  onDeleteMemberAccount,
+  aiAgentAuditLogs = [],
+  onExecuteAdminAiAction,
+  onRejectAdminAiAction,
   onApprovePayment,
   onRejectPayment,
   onApproveYoutuber,
@@ -5622,6 +5639,8 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
             onRejectUserAccount={async (uid) => {
               if (onRejectUserAccount) await onRejectUserAccount(uid);
             }}
+            onSetMemberTierStatus={onSetMemberTierStatus}
+            onDeleteMemberAccount={onDeleteMemberAccount}
             onSaveBankSettings={async (patch) => {
               if (onUpdateAppSettings) await onUpdateAppSettings(patch);
             }}
@@ -5768,6 +5787,47 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
                   );
                 })}
               </div>
+            </div>
+
+            {/* First-visit Auto Signup Prompt Toggle */}
+            <div className="rounded-2xl border border-[#DDE3DA] bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h4 className="font-display text-sm font-bold text-[#141E19] flex items-center gap-1.5">
+                  <UserPlus className="h-4 w-4 text-[#134E3A]" aria-hidden="true" />
+                  Automatsko otvaranje „Napravi nalog“ pri prvoj poseti
+                </h4>
+                <p className="mt-0.5 text-xs text-[#5C6B63]">
+                  Kad neprijavljeni posetilac prvi put otvori sajt (i u DEMO i u Premium verziji), automatski mu iskoči prozor za registraciju sa dugmetom „Prvo pogledaj sajt“.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={!onUpdateAppSettings || busyId === 'settings_signup'}
+                onClick={async () => {
+                  if (!onUpdateAppSettings) return;
+                  setBusyId('settings_signup');
+                  try {
+                    const current = appSettings.autoPromptSignupOnFirstVisit !== false;
+                    await onUpdateAppSettings({ autoPromptSignupOnFirstVisit: !current });
+                  } finally {
+                    setBusyId(null);
+                  }
+                }}
+                className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl px-4 text-xs font-extrabold transition-colors disabled:opacity-60 ${
+                  appSettings.autoPromptSignupOnFirstVisit !== false
+                    ? 'bg-[#134E3A] text-white hover:bg-[#0F3F2F]'
+                    : 'border border-[#DDE3DA] bg-[#F7F8F5] text-[#47554E] hover:bg-[#EEF2EC]'
+                }`}
+              >
+                {appSettings.autoPromptSignupOnFirstVisit !== false ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    UKLJUČENO
+                  </>
+                ) : (
+                  'ISKLJUČENO'
+                )}
+              </button>
             </div>
 
             {/* Modular European Countries Management */}
@@ -6199,14 +6259,19 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
           />
         )}
 
-        {/* TAB: UNRESTRICTED ADMIN AI AGENT */}
+        {/* TAB: UNRESTRICTED ADMIN AI AGENT WITH SITE-WIDE AUTHORITY */}
         {isFullAdmin && tab === 'ai_agent' && onGetAuthToken && (
           <AdminAiAgentPanel
             lang={lang}
+            appSettings={appSettings}
+            auditLogs={aiAgentAuditLogs}
             onGetAuthToken={onGetAuthToken}
+            onSaveAgentConfig={onUpdateAppSettings}
+            onExecuteAgentAction={onExecuteAdminAiAction}
+            onRejectAgentAction={onRejectAdminAiAction}
             siteContext={[
               `Aktivne države (${enabledCountries.length}): ${enabledCountries.join(', ')}`,
-              `Registrovani članovi: ${registeredMembersCount ?? 0}`,
+              `Registrovani članovi: ${registeredMembersCount ?? userProfiles.length}`,
               `Udruženja: ${associations.length} (na čekanju: ${pendingClubsCount})`,
               `Savezi i komercijalni organizatori: ${nationalFederations.length + commercialOrganizers.length} (na čekanju: ${pendingEntitiesCount})`,
               `Takmičenja i kupovi: ${competitions.length} (na čekanju: ${pendingCompsCount})`,
@@ -6219,6 +6284,36 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({
               `Rampe za čamce: ${mapRamps.length} · Zone zabrane: ${restrictedZones.length}`,
               `Aktivne blokade bezbednosti: ${securityBans.filter((b) => b.active).length} · AI moderacija logovi: ${aiModerationLogs.length}`,
               `Režim aplikacije: ${appSettings.appTierMode === 'premium' ? 'Premijum v1.0' : 'Besplatni / DEMO'}`,
+              `Baner obaveštenja: ${appSettings.maintenanceBanner || 'Nema'}`,
+              `Prvo otvaranje „Napravi nalog“: ${appSettings.autoPromptSignupOnFirstVisit !== false ? 'UKLJUČENO' : 'ISKLJUČENO'}`,
+            ].join('\n')}
+            memberDirectory={userProfiles
+              .slice(0, 220)
+              .map((u) => {
+                const tier = u.premiumPermanent
+                  ? 'VIP_TRAJNI'
+                  : u.premiumUntilMs && u.premiumUntilMs > Date.now()
+                    ? `PREMIUM_DO_${new Date(u.premiumUntilMs).toISOString().slice(0, 10)}`
+                    : 'OSNOVNI';
+                return `${u.ownerId} | ${u.displayName || '—'} | ${u.email || '—'} | ${u.preferredCountryCode || 'RS'} | ${u.accountRole || 'angler'} | ${u.approvalStatus || 'active'} | ${tier}`;
+              })
+              .join('\n')}
+            pendingQueue={[
+              ...userProfiles
+                .filter((u) => u.approvalStatus === 'pending_approval')
+                .slice(0, 30)
+                .map((u) => `member | ${u.ownerId} | ${u.displayName || u.email} (${u.accountRole}) | ${u.email || ''}`),
+              ...pendingClassifieds
+                .slice(0, 30)
+                .map((c) => `classified | ${c.id} | ${c.title} | ${c.authorName || ''}`),
+              ...associations
+                .filter((a) => a.approvalStatus === 'pending')
+                .slice(0, 30)
+                .map((a) => `association | ${a.id} | ${a.name} | ${a.city || ''}`),
+              ...competitions
+                .filter((c) => c.approvalStatus === 'pending')
+                .slice(0, 30)
+                .map((c) => `competition | ${c.id} | ${c.title} | ${c.organizerName || ''}`),
             ].join('\n')}
           />
         )}

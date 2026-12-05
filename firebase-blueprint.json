@@ -1409,10 +1409,31 @@
         "serbiaDonationPurpose": { "type": "string", "maxLength": 80 },
         "donationsEnabled": { "type": "boolean" },
         "aiAutoApprovePayments": { "type": "boolean" },
+        "autoPromptSignupOnFirstVisit": { "type": "boolean" },
+        "aiAgentEnabled": { "type": "boolean" },
+        "aiAgentMode": { "type": "string", "enum": ["confirm", "auto"] },
+        "aiAgentPermMembers": { "type": "boolean" },
+        "aiAgentPermModeration": { "type": "boolean" },
+        "aiAgentPermSettings": { "type": "boolean" },
+        "aiAgentStandingOrders": { "type": "string", "maxLength": 2000 },
         "updatedBy": { "type": "string", "maxLength": 128 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["registrationCenterVisibility", "updatedBy", "updatedAt"]
+    },
+    "AiAgentAuditLog": {
+      "title": "AiAgentAuditLog",
+      "description": "Primary-admin-only audit log of every action executed or rejected by the Admin AI Agent.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "summary": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "status": { "type": "string", "enum": ["executed", "rejected", "failed"] },
+        "mode": { "type": "string", "enum": ["confirm", "auto"] },
+        "actorEmail": { "type": "string", "minLength": 3, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["action", "summary", "status", "mode", "actorEmail", "createdAt"]
     },
     "TrialClaim": {
       "title": "TrialClaim",
@@ -2146,6 +2167,10 @@
     "/ai_moderation_logs/{logId}": {
       "schema": { "$ref": "#/entities/AiModerationLog" },
       "description": "Records of AI-blocked forum/chat messages for 3-strike auto-mute enforcement and admin review."
+    },
+    "/ai_agent_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AiAgentAuditLog" },
+      "description": "Primary-admin-only audit log of every action executed or rejected by the Admin AI Agent."
     },
     "/competitions/{compId}/report_photos/{photoId}": {
       "schema": { "$ref": "#/entities/CompetitionReportPhoto" },

@@ -647,13 +647,34 @@ const RHMZ_STATION_ENDPOINTS: {
   { stationId: 'tamis-jasa-tomic', river: 'Tamiš', stationName: 'Jaša Tomić', hmId: '42401', pageType: 'bezprognoza' },
   { stationId: 'tamis-secanj', river: 'Tamiš', stationName: 'Sečanj', hmId: '42411', pageType: 'bezprognoza' },
   { stationId: 'tamis-pancevo', river: 'Tamiš', stationName: 'Pančevo', hmId: '42050', pageType: 'prognoza' },
+  { stationId: 'dunav-bezdan', river: 'Dunav / Danube', stationName: 'Bezdan', hmId: '42010', pageType: 'prognoza' },
   { stationId: 'dunav-apatin', river: 'Dunav / Danube', stationName: 'Apatin', hmId: '42015', pageType: 'prognoza' },
+  { stationId: 'dunav-bogojevo', river: 'Dunav / Danube', stationName: 'Bogojevo', hmId: '42020', pageType: 'prognoza' },
+  { stationId: 'dunav-backa-palanka', river: 'Dunav / Danube', stationName: 'Bačka Palanka', hmId: '42030', pageType: 'prognoza' },
   { stationId: 'dunav-novi-sad', river: 'Dunav / Danube', stationName: 'Novi Sad', hmId: '42035', pageType: 'prognoza' },
   { stationId: 'dunav-beograd', river: 'Dunav / Danube', stationName: 'Zemun / Beograd', hmId: '42045', pageType: 'prognoza' },
+  { stationId: 'dunav-pancevo', river: 'Dunav / Danube', stationName: 'Pančevo (Dunav)', hmId: '42050', pageType: 'prognoza' },
+  { stationId: 'dunav-smederevo', river: 'Dunav / Danube', stationName: 'Smederevo', hmId: '42055', pageType: 'prognoza' },
+  { stationId: 'dunav-veliko-gradiste', river: 'Dunav / Danube', stationName: 'Veliko Gradište', hmId: '42065', pageType: 'prognoza' },
+  { stationId: 'dunav-prahovo', river: 'Dunav / Danube', stationName: 'Prahovo', hmId: '42095', pageType: 'bezprognoza' },
+  { stationId: 'tisa-novi-knezevac', river: 'Tisa / Tisza', stationName: 'Novi Kneževac', hmId: '44010', pageType: 'prognoza' },
   { stationId: 'tisa-senta', river: 'Tisa / Tisza', stationName: 'Senta', hmId: '44020', pageType: 'prognoza' },
+  { stationId: 'tisa-novi-becej', river: 'Tisa / Tisza', stationName: 'Novi Bečej', hmId: '44040', pageType: 'prognoza' },
+  { stationId: 'tisa-titel', river: 'Tisa / Tisza', stationName: 'Titel', hmId: '44060', pageType: 'prognoza' },
+  { stationId: 'sava-sremska-mitrovica', river: 'Sava', stationName: 'Sremska Mitrovica', hmId: '45083', pageType: 'prognoza' },
   { stationId: 'sava-sabac', river: 'Sava', stationName: 'Šabac', hmId: '45094', pageType: 'prognoza' },
+  { stationId: 'sava-beograd', river: 'Sava', stationName: 'Beograd', hmId: '45105', pageType: 'prognoza' },
   { stationId: 'drina-bajina-basta', river: 'Drina', stationName: 'Bajina Bašta', hmId: '45865', pageType: 'bezprognoza' },
+  { stationId: 'drina-radalj', river: 'Drina', stationName: 'Radalj', hmId: '45880', pageType: 'bezprognoza' },
+  { stationId: 'velika-morava-cuprija', river: 'Velika Morava', stationName: 'Ćuprija', hmId: '47055', pageType: 'prognoza' },
   { stationId: 'velika-morava-ljubicevo', river: 'Velika Morava', stationName: 'Ljubičevski most', hmId: '47090', pageType: 'prognoza' },
+  { stationId: 'zapadna-morava-kraljevo', river: 'Zapadna Morava', stationName: 'Kraljevo', hmId: '47455', pageType: 'bezprognoza' },
+  { stationId: 'juzna-morava-aleksinac', river: 'Južna Morava', stationName: 'Aleksinac', hmId: '47865', pageType: 'bezprognoza' },
+  { stationId: 'ibar-raska', river: 'Ibar', stationName: 'Raška', hmId: '47635', pageType: 'bezprognoza' },
+  { stationId: 'mlava-petrovac', river: 'Mlava', stationName: 'Petrovac na Mlavi', hmId: '42630', pageType: 'bezprognoza' },
+  { stationId: 'pek-kucajna', river: 'Pek', stationName: 'Kučajna / Kučevo', hmId: '42730', pageType: 'bezprognoza' },
+  { stationId: 'timok-zajecar', river: 'Timok', stationName: 'Zaječar', hmId: '42935', pageType: 'bezprognoza' },
+  { stationId: 'toplica-prokuplje', river: 'Toplica', stationName: 'Prokuplje', hmId: '47935', pageType: 'bezprognoza' },
   { stationId: 'lim-prijepolje', river: 'Lim', stationName: 'Prijepolje', hmId: '45837', pageType: 'bezprognoza' },
   { stationId: 'nisava-nis', river: 'Nišava', stationName: 'Niš', hmId: '47990', pageType: 'bezprognoza' },
   { stationId: 'kolubara-obrenovac', river: 'Kolubara', stationName: 'Obrenovac / Draževac', hmId: '45920', pageType: 'bezprognoza' },
@@ -1888,7 +1909,26 @@ async function startServer() {
         return;
       }
 
-      const siteContext = String(req.body?.siteContext || '').trim().slice(0, 4000);
+      const siteContext = String(req.body?.siteContext || '').trim().slice(0, 4500);
+      const memberDirectory = String(req.body?.memberDirectory || '').trim().slice(0, 14000);
+      const pendingQueue = String(req.body?.pendingQueue || '').trim().slice(0, 8000);
+      const standingOrders = String(req.body?.standingOrders || '').trim().slice(0, 2000);
+      const rawPerms = (req.body?.permissions && typeof req.body.permissions === 'object'
+        ? req.body.permissions
+        : {}) as {
+        enabled?: boolean;
+        mode?: 'confirm' | 'auto';
+        members?: boolean;
+        moderation?: boolean;
+        settings?: boolean;
+      };
+      const perms = {
+        enabled: Boolean(rawPerms.enabled),
+        mode: rawPerms.mode === 'auto' ? 'auto' : 'confirm',
+        members: Boolean(rawPerms.enabled && rawPerms.members),
+        moderation: Boolean(rawPerms.enabled && rawPerms.moderation),
+        settings: Boolean(rawPerms.enabled && rawPerms.settings),
+      };
       const rawHistory = Array.isArray(req.body?.history) ? req.body.history.slice(-20) : [];
 
       const ai = getGeminiClient();
@@ -1903,12 +1943,36 @@ async function startServer() {
       }
 
       const systemInstruction = [
-        'You are the dedicated, unrestricted Executive AI Agent built directly into the Admin Panel of EuroFishHub (Ribolovački Duh).',
-        'You assist the site owner/administrator with ZERO topic limits and ZERO length restrictions.',
-        'You can help with anything the admin asks: site strategy, marketing & sponsor campaigns, writing announcements/rules/emails, analyzing live site metrics & pending moderation queues, planning new European country launches, commercial water promotions, monetization, legal/GDPR drafts, technical ideas, or any general question.',
+        'You are the dedicated Executive AI Agent built directly into the Admin Panel of EuroFishHub (Ribolovački Duh).',
+        'You assist the Primary Administrator with ZERO topic limits and ZERO length restrictions — AND you can execute authorized site-wide administrative commands via structured JSON actions.',
         `Default language: ${LANG_NAME[lang]} (match whatever language the admin writes in; for Serbian use Latin script).`,
-        'Be sharp, practical, direct, and ready-to-use. When live Admin Panel stats are provided, reference concrete numbers accurately.',
+        'ALWAYS respond in JSON matching the responseSchema: { "reply": string, "actions": [...] }.',
+        'If the admin is only asking a question, brainstorming, or drafting text, return "actions": [].',
+        '',
+        'ACTIVE AGENT PERMISSIONS (STRICTLY OBEY):',
+        `- Master Authority Enabled: ${perms.enabled ? 'YES' : 'NO (PAUSED — return actions: [] and remind admin to activate permissions)'}`,
+        `- Execution Mode: ${perms.mode === 'auto' ? 'AUTO (actions execute immediately)' : 'CONFIRM (actions wait for 1-click admin confirmation)'}`,
+        `- Members & VIP/Premium Permission (set_member_tier, approve_member, ban_member, unban_member, delete_member): ${perms.members ? 'ALLOWED' : 'DENIED'}`,
+        `- Content Moderation Permission (approve_classified, reject_classified, approve_association, reject_association, approve_competition, reject_competition): ${perms.moderation ? 'ALLOWED' : 'DENIED'}`,
+        `- Site Settings Permission (set_maintenance_banner, set_app_tier_mode, set_auto_signup_prompt, save_standing_orders): ${perms.settings ? 'ALLOWED' : 'DENIED'}`,
+        '',
+        'CRITICAL SAFETY & ACCURACY RULES:',
+        '1. NEVER propose an action whose category is DENIED or when Master Authority is PAUSED. Instead, clearly tell the admin which permission switch to enable and return actions: [].',
+        `2. NEVER propose ban_member, delete_member, or standard downgrade on the Primary Admin (${PRIMARY_ADMIN_EMAIL}).`,
+        '3. When the admin asks to grant VIP, grant Premium (1 year), revoke VIP/Premium, ban, unban, approve, or delete a member by display name or email:',
+        '   - Search the REGISTERED MEMBERS DIRECTORY below.',
+        '   - Match by exact email (case-insensitive) OR display name.',
+        '   - If EXACTLY ONE member matches, emit the action with targetId = their exact UID, targetLabel = "DisplayName (email)", value = "vip" | "premium_1y" | "standard" (for set_member_tier).',
+        '   - If MULTIPLE members match the same name, DO NOT GUESS! Emit actions: [] and list all matching members with their emails so the admin can confirm which exact one.',
+        '   - If NO member matches, emit actions: [] and clearly state no matching registered member was found.',
+        '4. For set_maintenance_banner: value is the banner message text (or empty string "" to clear/remove banner).',
+        '5. For set_app_tier_mode: value must be "demo" or "premium".',
+        '6. For set_auto_signup_prompt: value must be "true" or "false".',
+        '7. If the admin says "zapamti pravilo / trajna naredba / od sada radi..." and settings permission is ALLOWED, emit save_standing_orders with the full updated standing orders text.',
+        standingOrders ? `\nACTIVE STANDING ORDERS FROM ADMIN (FOLLOW UNTIL CHANGED):\n${standingOrders}` : '',
         siteContext ? `\nLIVE ADMIN PANEL SNAPSHOT:\n${siteContext}` : '',
+        memberDirectory ? `\nREGISTERED MEMBERS DIRECTORY (uid | name | email | country | role | status | tier):\n${memberDirectory}` : '',
+        pendingQueue ? `\nPENDING MODERATION QUEUE (kind | id | title | author):\n${pendingQueue}` : '',
       ]
         .filter(Boolean)
         .join('\n');
@@ -1939,9 +2003,37 @@ async function startServer() {
         structuredTurns.push({ role: 'user', parts: [{ text: question }] });
       }
 
+      const ALLOWED_ACTION_TYPES = [
+        'set_member_tier',
+        'approve_member',
+        'ban_member',
+        'unban_member',
+        'delete_member',
+        'approve_classified',
+        'reject_classified',
+        'approve_association',
+        'reject_association',
+        'approve_competition',
+        'reject_competition',
+        'set_maintenance_banner',
+        'set_app_tier_mode',
+        'set_auto_signup_prompt',
+        'save_standing_orders',
+      ] as const;
+
+      type AdminAiActionType = (typeof ALLOWED_ACTION_TYPES)[number];
+      interface AdminAiAction {
+        type: AdminAiActionType;
+        targetId: string;
+        targetLabel: string;
+        value: string;
+        reason: string;
+      }
+
       // Active free-tier models from the Gemini API catalog with retry + graceful fallback
       const candidateModels = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'] as const;
       let answer = '';
+      let actions: AdminAiAction[] = [];
       let usedModel: string = candidateModels[0];
       let lastError: unknown = null;
 
@@ -1953,13 +2045,111 @@ async function startServer() {
               contents: structuredTurns,
               config: {
                 systemInstruction,
+                responseMimeType: 'application/json',
+                responseSchema: {
+                  type: Type.OBJECT,
+                  properties: {
+                    reply: {
+                      type: Type.STRING,
+                      description: 'Clear, helpful response to the administrator.',
+                    },
+                    actions: {
+                      type: Type.ARRAY,
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          type: {
+                            type: Type.STRING,
+                            enum: [...ALLOWED_ACTION_TYPES],
+                          },
+                          targetId: {
+                            type: Type.STRING,
+                            description: 'Exact UID or document ID from directory/queue (or empty string for global settings).',
+                          },
+                          targetLabel: {
+                            type: Type.STRING,
+                            description: 'Human-readable target label (name/email/title).',
+                          },
+                          value: {
+                            type: Type.STRING,
+                            description: 'Action parameter value (e.g. vip, premium_1y, standard, demo, premium, banner text, true/false).',
+                          },
+                          reason: {
+                            type: Type.STRING,
+                            description: 'Short reason for audit log.',
+                          },
+                        },
+                        required: ['type', 'targetId', 'targetLabel', 'value', 'reason'],
+                      },
+                    },
+                  },
+                  required: ['reply', 'actions'],
+                },
               },
             });
             const textOut = (response.text ?? '').trim();
             if (textOut) {
-              answer = textOut;
-              usedModel = modelName;
-              break;
+              try {
+                const parsed = JSON.parse(textOut) as {
+                  reply?: unknown;
+                  actions?: unknown[];
+                };
+                answer = String(parsed.reply || '').trim();
+                const rawList = Array.isArray(parsed.actions) ? parsed.actions : [];
+                actions = rawList
+                  .filter((a): a is Record<string, unknown> => Boolean(a && typeof a === 'object'))
+                  .map((a) => ({
+                    type: String(a.type || '') as AdminAiActionType,
+                    targetId: String(a.targetId || '').trim().slice(0, 128),
+                    targetLabel: String(a.targetLabel || '').trim().slice(0, 160),
+                    value: String(a.value || '').trim().slice(0, 2000),
+                    reason: String(a.reason || '').trim().slice(0, 240),
+                  }))
+                  .filter((a) => {
+                    if (!ALLOWED_ACTION_TYPES.includes(a.type)) return false;
+                    // Strict server-side permission gate
+                    const isMemberAct = [
+                      'set_member_tier',
+                      'approve_member',
+                      'ban_member',
+                      'unban_member',
+                      'delete_member',
+                    ].includes(a.type);
+                    const isModAct = [
+                      'approve_classified',
+                      'reject_classified',
+                      'approve_association',
+                      'reject_association',
+                      'approve_competition',
+                      'reject_competition',
+                    ].includes(a.type);
+                    const isSettingsAct = [
+                      'set_maintenance_banner',
+                      'set_app_tier_mode',
+                      'set_auto_signup_prompt',
+                      'save_standing_orders',
+                    ].includes(a.type);
+                    if (isMemberAct && !perms.members) return false;
+                    if (isModAct && !perms.moderation) return false;
+                    if (isSettingsAct && !perms.settings) return false;
+                    // Hard guard: never touch primary admin account
+                    if (
+                      isMemberAct &&
+                      a.targetLabel.toLowerCase().includes(PRIMARY_ADMIN_EMAIL)
+                    ) {
+                      return false;
+                    }
+                    return true;
+                  })
+                  .slice(0, 25);
+              } catch {
+                answer = textOut;
+                actions = [];
+              }
+              if (answer) {
+                usedModel = modelName;
+                break;
+              }
             }
             lastError = new Error(`Empty response from ${modelName}`);
           } catch (err) {
@@ -2003,6 +2193,7 @@ async function startServer() {
 
       res.json({
         answer,
+        actions,
         model: usedModel,
         unlimited: true,
       });
