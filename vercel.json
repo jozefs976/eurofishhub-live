@@ -1,8 +1,0 @@
-{
-  "buildCommand": "npm run build",
-  "outputDirectory": "dist",
-  "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api/$1" },
-    { "source": "/((?!api/|assets/|pwa-|manifest\\.webmanifest|sw\\.js|registerSW\\.js|favicon).*)", "destination": "/index.html" }
-  ]
-}
