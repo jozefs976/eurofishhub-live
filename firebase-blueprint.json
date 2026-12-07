@@ -1,0 +1,2307 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Angler profile preferences, language, notification mutes, and default river station.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 80 },
+        "defaultStationId": { "type": "string", "maxLength": 64 },
+        "preferredLanguage": { "type": "string", "enum": ["sr", "en", "de", "sk", "hu", "fr", "es", "it", "pl", "nl", "ro", "other"] },
+        "preferredCountryCode": { "type": "string", "maxLength": 8 },
+        "favoriteSpecies": { "type": "array", "items": { "type": "string", "maxLength": 80 } },
+        "onboardingCompleted": { "type": "boolean" },
+        "muteShopOffers": { "type": "boolean" },
+        "muteWardenAlerts": { "type": "boolean" },
+        "muteAssocAlerts": { "type": "boolean" },
+        "muteCommunityAlerts": { "type": "boolean" },
+        "accountRole": { "type": "string", "enum": ["angler", "association", "commercial", "sponsor", "youtuber"] },
+        "approvalStatus": { "type": "string", "enum": ["active", "pending_approval", "rejected"] },
+        "pendingOrgName": { "type": "string", "maxLength": 120 },
+        "trialEndsAt": { "type": "string", "format": "date-time" },
+        "premiumUntil": { "type": "string", "format": "date-time" },
+        "premiumPermanent": { "type": "boolean" },
+        "premiumSource": { "type": "string", "maxLength": 100 },
+        "premiumCodeUsed": { "type": "string", "maxLength": 128 },
+        "honoraryBadge": { "type": "string", "enum": ["none", "sponsor", "site_friend", "vip_patron"] },
+        "honoraryBadgeNote": { "type": "string", "maxLength": 100 },
+        "subscriptionStatus": { "type": "string", "enum": ["active", "canceled", "expired", "trial"] },
+        "joinedOrgCode": { "type": "string", "maxLength": 40 },
+        "joinedOrgId": { "type": "string", "maxLength": 128 },
+        "joinedOrgName": { "type": "string", "maxLength": 120 },
+        "joinedOrgKind": { "type": "string", "enum": ["association", "federation", "commercial"] },
+        "youtuberWarningsCount": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "lastWarningReason": { "type": "string", "maxLength": 240 },
+        "lastWarningAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "createdAt", "updatedAt"]
+    },
+    "UserMembership": {
+      "title": "UserMembership",
+      "description": "Private index of fishing associations the angler has joined.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assocId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assocName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "river": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["admin", "member"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "assocId", "assocName", "river", "role", "createdAt", "updatedAt"]
+    },
+    "CatchEntry": {
+      "title": "CatchEntry",
+      "description": "A logged fish catch with required species, weightKg, lengthCm, and optional location, photos, video, bait, and GPS.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "species": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "weightKg": { "type": "number" },
+        "lengthCm": { "type": "number" },
+        "locationName": { "type": "string", "maxLength": 120 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "hideExactGps": { "type": "boolean" },
+        "photoDataUrl": { "type": "string", "maxLength": 450000 },
+        "extraPhotosCount": { "type": "number" },
+        "hasVideo": { "type": "boolean" },
+        "baitUsed": { "type": "string", "maxLength": 100 },
+        "feedingUsed": { "type": "string", "maxLength": 140 },
+        "hookSize": { "type": "string", "maxLength": 30 },
+        "rigSystem": { "type": "string", "maxLength": 60 },
+        "gearUsed": { "type": "string", "maxLength": 100 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "weatherSummary": { "type": "string", "maxLength": 160 },
+        "released": { "type": "boolean" },
+        "pressureHpa": { "type": "number" },
+        "tempC": { "type": "number" },
+        "windKmh": { "type": "number" },
+        "weatherLabel": { "type": "string", "maxLength": 60 },
+        "waterLevelCm": { "type": "number" },
+        "waterTempC": { "type": "number" },
+        "waterTrend": { "type": "string", "enum": ["porast", "stagnira", "opadanje"] },
+        "moonPhaseName": { "type": "string", "maxLength": 60 },
+        "moonIlluminationPct": { "type": "number" },
+        "caughtAt": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "sessionId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "species", "weightKg", "lengthCm", "caughtAt", "createdAt", "updatedAt"]
+    },
+    "FishingLicense": {
+      "title": "FishingLicense",
+      "description": "Scanned recreational fishing license document.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "licenseNumber": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "holderName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "issuer": { "type": "string", "maxLength": 120 },
+        "fishingArea": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 80 },
+        "validUntil": { "type": "string", "maxLength": 40 },
+        "photoDataUrl": { "type": "string", "maxLength": 450000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "licenseNumber", "holderName", "createdAt", "updatedAt"]
+    },
+    "FishingSpot": {
+      "title": "FishingSpot",
+      "description": "Saved fishing spot pin on the map.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "river": { "type": "string", "maxLength": 80 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "depthM": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "category", "lat", "lng", "createdAt", "updatedAt"]
+    },
+    "FeedingLog": {
+      "title": "FeedingLog",
+      "description": "Baiting and spodding log entry linked to a fishing spot and timer interval.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "river": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "spotId": { "type": "string", "maxLength": 128 },
+        "spotName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "baitMix": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "amountNote": { "type": "string", "maxLength": 80 },
+        "fedAt": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "intervalMinutes": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "river", "spotName", "baitMix", "fedAt", "intervalMinutes", "createdAt", "updatedAt"]
+    },
+    "GearItem": {
+      "title": "GearItem",
+      "description": "Rod, reel, main line, leader, hook, rig, bait, groundbait, or complete daily setup with on-water change log.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["stap", "masinica", "osnovni_najlon", "predvez", "udica", "sistem", "mamac", "prihrana", "komplet", "sator_kamp", "rodpod_indikatori", "meredov_dusek", "stolica_krevet", "rasveta_elektronika", "camac_prateca", "ostala_oprema"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "specs": { "type": "string", "maxLength": 120 },
+        "catchesCount": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "setupDate": { "type": "string", "maxLength": 40 },
+        "river": { "type": "string", "maxLength": 80 },
+        "waterCategory": { "type": "string", "maxLength": 40 },
+        "rod": { "type": "string", "maxLength": 100 },
+        "reel": { "type": "string", "maxLength": 100 },
+        "mainLine": { "type": "string", "maxLength": 100 },
+        "leader": { "type": "string", "maxLength": 100 },
+        "hook": { "type": "string", "maxLength": 80 },
+        "rigSystem": { "type": "string", "maxLength": 80 },
+        "bait": { "type": "string", "maxLength": 140 },
+        "changeLog": { "type": "string", "maxLength": 1200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "kind", "name", "catchesCount", "createdAt", "updatedAt"]
+    },
+    "FishingSession": {
+      "title": "FishingSession",
+      "description": "Historical log of a fishing trip.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "river": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "startedAt": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "endedAt": { "type": "string", "maxLength": 40 },
+        "durationHours": { "type": "number" },
+        "baitUsed": { "type": "string", "maxLength": 120 },
+        "gearUsed": { "type": "string", "maxLength": 120 },
+        "catchesCount": { "type": "number" },
+        "totalWeightKg": { "type": "number" },
+        "species": { "type": "string", "maxLength": 80 },
+        "weatherSummary": { "type": "string", "maxLength": 160 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "river", "startedAt", "durationHours", "catchesCount", "totalWeightKg", "createdAt", "updatedAt"]
+    },
+    "ChecklistItem": {
+      "title": "ChecklistItem",
+      "description": "Pre-trip packing checklist item.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "checked": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "label", "checked", "createdAt", "updatedAt"]
+    },
+    "ExpenseItem": {
+      "title": "ExpenseItem",
+      "description": "Angler expense record for gear, bait, and permits.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "amountRsd": { "type": "number" },
+        "spentAt": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "category", "amountRsd", "spentAt", "createdAt", "updatedAt"]
+    },
+    "RiverReport": {
+      "title": "RiverReport",
+      "description": "Community river condition report shared by anglers.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "river": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "area": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "waterState": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 320 },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "river", "area", "waterState", "message", "isPublic", "createdAt", "updatedAt"]
+    },
+    "TackleShop": {
+      "title": "TackleShop",
+      "description": "Company / tackle shop commercial ad with mandatory KYBC registration ID (PIB/MB/VAT), location, daily offers, legal declaration, and admin approval status.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "taxId": { "type": "string", "maxLength": 40 },
+        "contactEmail": { "type": "string", "maxLength": 120 },
+        "river": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "region": { "type": "string", "maxLength": 80 },
+        "countryCode": { "type": "string", "maxLength": 8 },
+        "countryName": { "type": "string", "maxLength": 80 },
+        "address": { "type": "string", "maxLength": 140 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "hasViber": { "type": "boolean" },
+        "hasWhatsApp": { "type": "boolean" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "showOnMap": { "type": "boolean", "description": "Whether the company with a physical address opts in to appear on the interactive map and in nearest-shop navigation search." },
+        "dailyOffer": { "type": "string", "maxLength": 280 },
+        "offerUpdatedAt": { "type": "string", "maxLength": 40 },
+        "photoDataUrl": { "type": "string", "maxLength": 450000 },
+        "videoUrl": { "type": "string", "maxLength": 360000 },
+        "websiteUrl": { "type": "string", "maxLength": 300 },
+        "instagramUrl": { "type": "string", "maxLength": 300 },
+        "sponsorTier": { "type": "string", "enum": ["generalni", "partner", "prijatelj"] },
+        "sponsorCategory": {
+          "type": "string",
+          "enum": ["radnje_sopovi", "prihrana_mamci", "domaci_majstori", "servisi_opreme", "nautika_kamp", "komercijalni_reviri", "udruzenja_klubovi", "pratece_delatnosti"]
+        },
+        "shortDescription": { "type": "string", "maxLength": 260 },
+        "memberBenefit": { "type": "string", "maxLength": 160 },
+        "allowMessages": { "type": "boolean" },
+        "isPromoted": { "type": "boolean" },
+        "adApprovalStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "adDurationDays": { "type": "number", "description": "0 for unlimited, or positive number of days ad stays visible." },
+        "adExpiresAt": { "type": "string", "format": "date-time", "description": "Optional auto-delete timestamp when ad duration expires." },
+        "vipBannerRequested": { "type": "boolean", "description": "True when company requested a paid top VIP banner slot for its country." },
+        "vipBannerActive": { "type": "boolean", "description": "Admin-controlled flag activating the top VIP banner carousel slot (max 5 per country)." },
+        "vipBannerDurationDays": { "type": "number", "description": "Number of days the VIP banner placement is active." },
+        "vipBannerExpiresAt": { "type": "string", "format": "date-time", "description": "Auto-expiry timestamp for the VIP banner slot." },
+        "vipBannerClicks": { "type": "number", "description": "Count of user clicks on the VIP banner actions (call/website/map)." },
+        "rulesAccepted": { "type": "boolean" },
+        "legalDeclarationAccepted": { "type": "boolean" },
+        "legalDeclarationAt": { "type": "string", "format": "date-time" },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "city", "lat", "lng", "isPromoted", "adApprovalStatus", "rulesAccepted", "legalDeclarationAccepted", "legalDeclarationAt", "isPublic", "createdAt", "updatedAt"]
+    },
+    "ShopAdReport": {
+      "title": "ShopAdReport",
+      "description": "User-submitted report on a company/shop commercial ad (fake company, misleading offer, prohibited equipment) sent directly to the Admin moderation panel.",
+      "type": "object",
+      "properties": {
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "shopOwnerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopTaxId": { "type": "string", "maxLength": 40 },
+        "reporterId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "reason": { "type": "string", "enum": ["lazna_firma", "obmanjujuca_ponuda", "zabranjena_oprema", "drugo"] },
+        "details": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["open", "resolved", "dismissed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shopId", "shopName", "shopOwnerId", "reporterId", "reporterName", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "ShopMessage": {
+      "title": "ShopMessage",
+      "description": "Direct buyer-seller message inside a company/tackle shop ad thread.",
+      "type": "object",
+      "properties": {
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopOwnerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "senderContact": { "type": "string", "maxLength": 80 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shopId", "shopOwnerId", "participantId", "senderId", "senderName", "message", "createdAt", "updatedAt"]
+    },
+    "SponsorBanner": {
+      "title": "SponsorBanner",
+      "description": "Admin-managed partner brand banner or Google AdSense slot.",
+      "type": "object",
+      "properties": {
+        "brandName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "subtitle": { "type": "string", "maxLength": 240 },
+        "targetUrl": { "type": "string", "maxLength": 300 },
+        "imageUrl": { "type": "string", "maxLength": 300 },
+        "slotType": { "type": "string", "enum": ["brand_banner", "google_adsense"] },
+        "placement": { "type": "string", "enum": ["global", "commercial_waters"] },
+        "adClient": { "type": "string", "maxLength": 64 },
+        "adSlot": { "type": "string", "maxLength": 64 },
+        "countryTag": { "type": "string", "maxLength": 40 },
+        "city": { "type": "string", "maxLength": 80 },
+        "address": { "type": "string", "maxLength": 140 },
+        "shortDescription": { "type": "string", "maxLength": 240 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "showOnMap": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "expiresAtIso": { "type": "string", "maxLength": 40 },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "impressionsCount": { "type": "integer", "minimum": 0 },
+        "clicksCount": { "type": "integer", "minimum": 0 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brandName", "title", "slotType", "isActive", "createdBy", "createdAt", "updatedAt"]
+    },
+    "WardenReport": {
+      "title": "WardenReport",
+      "description": "Daily river patrol report published by fish warden services with warden full name and patrol gallery photos.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorRole": { "type": "string", "enum": ["ribocuvar", "predsednik_udruzenja", "admin"] },
+        "wardenName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "serviceName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "river": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "sector": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "waterCondition": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "patrolStatus": { "type": "string", "enum": ["redovna", "pojacana", "upozorenje"] },
+        "message": { "type": "string", "minLength": 1, "maxLength": 360 },
+        "photos": { "type": "array", "description": "Up to 3 compressed patrol/sector gallery photos." },
+        "wardenPhotoUrl": { "type": "string", "maxLength": 250000 },
+        "badgePhotoUrl": { "type": "string", "maxLength": 250000 },
+        "badgeNumber": { "type": "string", "maxLength": 40 },
+        "reportDate": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "serviceName", "river", "sector", "waterCondition", "patrolStatus", "message", "reportDate", "isPublic", "createdAt", "updatedAt"]
+    },
+    "WardenProfile": {
+      "title": "WardenProfile",
+      "description": "Registration request and admin approval profile for fish wardens and association presidents on their designated river revir.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["ribocuvar", "predsednik_udruzenja"] },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "serviceOrAssocName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "assocId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "countryCode": { "type": "string", "maxLength": 8 },
+        "river": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "sector": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "phone": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "badgeNumber": { "type": "string", "maxLength": 40 },
+        "photoDataUrl": { "type": "string", "maxLength": 250000 },
+        "badgePhotoDataUrl": { "type": "string", "maxLength": 250000 },
+        "legalDeclarationAccepted": { "type": "boolean" },
+        "legalDeclarationAt": { "type": "string", "format": "date-time" },
+        "approvalStatus": { "type": "string", "enum": ["pending", "approved", "rejected", "suspended"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "role", "fullName", "serviceOrAssocName", "river", "sector", "phone", "approvalStatus", "createdAt", "updatedAt"]
+    },
+    "WardenDirectoryEntry": {
+      "title": "WardenDirectoryEntry",
+      "description": "PII-safe public directory entry for admin-approved fish wardens and association presidents (without private phone number), showing optional warden portrait and official badge photo.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["ribocuvar", "predsednik_udruzenja"] },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "serviceOrAssocName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "assocId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "countryCode": { "type": "string", "maxLength": 8 },
+        "river": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "sector": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "badgeNumber": { "type": "string", "maxLength": 40 },
+        "photoDataUrl": { "type": "string", "maxLength": 250000 },
+        "badgePhotoDataUrl": { "type": "string", "maxLength": 250000 },
+        "registeredByOrgId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "registeredByOrgType": { "type": "string", "enum": ["association", "federation"] },
+        "registeredByOrgName": { "type": "string", "maxLength": 100 },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "role", "fullName", "serviceOrAssocName", "river", "sector", "isPublic", "createdAt", "updatedAt"]
+    },
+    "WardenMessage": {
+      "title": "WardenMessage",
+      "description": "Direct message and optional compressed photo attachment between an angler and a fish warden.",
+      "type": "object",
+      "properties": {
+        "wardenId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "senderContact": { "type": "string", "maxLength": 80 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "photoDataUrl": { "type": "string", "maxLength": 250000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["wardenId", "participantId", "senderId", "senderName", "message", "createdAt", "updatedAt"]
+    },
+    "FishingAssociation": {
+      "title": "FishingAssociation",
+      "description": "Public directory entry for a fishing club/association awaiting or having admin approval.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "river": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "city": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "region": { "type": "string", "maxLength": 80 },
+        "countryCode": { "type": "string", "maxLength": 8 },
+        "email": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "managementZone": { "type": "string", "maxLength": 240 },
+        "description": { "type": "string", "maxLength": 240 },
+        "legalDeclarationAccepted": { "type": "boolean" },
+        "legalDeclarationAt": { "type": "string", "format": "date-time" },
+        "approvalStatus": { "type": "string", "enum": ["pending", "approved", "rejected", "suspended"] },
+        "isPublicDirectory": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "river", "city", "approvalStatus", "isPublicDirectory", "createdAt", "updatedAt"]
+    },
+    "AssociationSecret": {
+      "title": "AssociationSecret",
+      "description": "Admin-only join code document for verifying membership joins.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "joinCode": { "type": "string", "minLength": 3, "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "joinCode", "createdAt", "updatedAt"]
+    },
+    "AssociationMember": {
+      "title": "AssociationMember",
+      "description": "Membership record gating access to association member-only feed.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assocId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assocOwnerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["admin", "member"] },
+        "joinCodeUsed": { "type": "string", "minLength": 3, "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "assocId", "assocOwnerId", "displayName", "role", "joinCodeUsed", "createdAt", "updatedAt"]
+    },
+    "AssociationFeed": {
+      "title": "AssociationFeed",
+      "description": "Member-only association updates feed (actions, meetings, agreements, competitions).",
+      "type": "object",
+      "properties": {
+        "assocId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "posts": { "type": "array" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["assocId", "posts", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "AssociationWaterReportBoard": {
+      "title": "AssociationWaterReportBoard",
+      "description": "Member-only board of angler water reports scoped strictly to a specific fishing association.",
+      "type": "object",
+      "properties": {
+        "assocId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reports": { "type": "array" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["assocId", "reports", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "ClassifiedAd": {
+      "title": "ClassifiedAd",
+      "description": "User-posted Kupujem / Prodajem fishing gear classified advertisement with description, price, photo, and phone number.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "adType": { "type": "string", "enum": ["prodajem", "kupujem", "menjam", "sponzor"] },
+        "category": {
+          "type": "string",
+          "enum": ["stapovi", "masinice", "varalice_mamci", "varalice", "mamci_prihrana", "sitni_pribor", "kamp_oprema", "garderoba_kamp", "camci_pente", "odeca_obuca", "odeca_obuca_noc", "servis_3d_rucni", "servis_3d_rucni_rad", "sonari", "kompleti_reviri", "ostalo"]
+        },
+        "brand": { "type": "string", "maxLength": 60 },
+        "technique": { "type": "string", "enum": ["saran", "fider", "varalica", "plovak", "som", "musica", "ostalo"] },
+        "condition": { "type": "string", "enum": ["novo", "polovno", "za_delove"] },
+        "priceNegotiable": { "type": "boolean" },
+        "tradePossible": { "type": "boolean" },
+        "deliveryMethod": { "type": "string", "enum": ["licno", "kurir", "oboje"] },
+        "rodLength": { "type": "string", "maxLength": 32 },
+        "castingWeight": { "type": "string", "maxLength": 32 },
+        "reelSize": { "type": "string", "maxLength": 32 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "priceRsd": { "type": "number" },
+        "currency": { "type": "string", "enum": ["RSD", "EUR"] },
+        "phone": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "hasViber": { "type": "boolean" },
+        "hasWhatsApp": { "type": "boolean" },
+        "countryCode": { "type": "string", "maxLength": 8 },
+        "countryName": { "type": "string", "maxLength": 80 },
+        "region": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 80 },
+        "photoDataUrl": { "type": "string", "maxLength": 450000 },
+        "photos": {
+          "type": "array",
+          "maxItems": 3,
+          "items": { "type": "string", "maxLength": 200000 }
+        },
+        "approvalStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "verifiedMember": { "type": "boolean" },
+        "sellerRatingSum": { "type": "number" },
+        "sellerRatingCount": { "type": "number" },
+        "renewedAtIso": { "type": "string", "maxLength": 40 },
+        "sponsorShopId": { "type": "string", "maxLength": 128 },
+        "isActive": { "type": "boolean" },
+        "isDeleted": { "type": "boolean" },
+        "deletedAt": { "type": "string", "format": "date-time" },
+        "deletedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "retainUntil": { "type": "string", "format": "date-time" },
+        "rulesAccepted": { "type": "boolean" },
+        "legalDeclarationAccepted": { "type": "boolean" },
+        "legalDeclarationAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "authorName", "adType", "title", "description", "priceRsd", "currency", "phone", "isActive", "rulesAccepted", "legalDeclarationAccepted", "legalDeclarationAt", "expiresAt", "createdAt", "updatedAt"]
+    },
+    "ClassifiedAdReport": {
+      "title": "ClassifiedAdReport",
+      "description": "User-submitted report (fraud, prohibited fishing equipment, stolen goods) sent directly to the Admin moderation panel.",
+      "type": "object",
+      "properties": {
+        "adId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "adOwnerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adAuthorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "reporterId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "reason": { "type": "string", "enum": ["prevara", "zabranjena_oprema", "ukradena_roba", "drugo"] },
+        "details": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["open", "resolved", "dismissed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adId", "adTitle", "adOwnerId", "adAuthorName", "reporterId", "reporterName", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "ClassifiedMessage": {
+      "title": "ClassifiedMessage",
+      "description": "Direct buyer-seller message inside a classified ad thread.",
+      "type": "object",
+      "properties": {
+        "adId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adOwnerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "senderContact": { "type": "string", "maxLength": 80 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adId", "adOwnerId", "participantId", "senderId", "senderName", "message", "createdAt", "updatedAt"]
+    },
+    "CommercialWater": {
+      "title": "CommercialWater",
+      "description": "Advertised commercial fishing lake, river section, pond, or revir with ticket price, fish species, rules, and phone.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "waterKind": { "type": "string", "enum": ["jezero", "reka", "ribnjak", "revir"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "countryCode": { "type": "string", "maxLength": 8 },
+        "countryName": { "type": "string", "maxLength": 80 },
+        "region": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "fishSpecies": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "dailyTicketPrice": { "type": "number" },
+        "currency": { "type": "string", "enum": ["RSD", "EUR"] },
+        "rulesAndConditions": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "facilities": { "type": "string", "maxLength": 160 },
+        "amenities": { "type": "array", "description": "Selected lake amenities such as accommodation, restaurant, boat rental, gear rental, bait shop, host tips, night fishing, parking, showers, electricity, camping, and family-friendly." },
+        "fishingRegime": { "type": "string", "enum": ["uhvati_i_pusti", "otkup_nosenje", "kombinovano"] },
+        "hostTips": { "type": "string", "maxLength": 400 },
+        "pegCount": { "type": "number" },
+        "maxRods": { "type": "number" },
+        "lakeRecord": { "type": "string", "maxLength": 80 },
+        "mandatoryGear": { "type": "string", "maxLength": 200 },
+        "reservationRequired": { "type": "boolean" },
+        "phone": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "showOnMap": { "type": "boolean" },
+        "photoDataUrl": { "type": "string", "maxLength": 450000 },
+        "rulesAccepted": { "type": "boolean" },
+        "legalDeclarationAccepted": { "type": "boolean" },
+        "legalDeclarationAt": { "type": "string", "format": "date-time" },
+        "legalDisclaimerVersion": { "type": "string", "maxLength": 24 },
+        "promoBannerRequested": { "type": "boolean" },
+        "promoBannerActive": { "type": "boolean" },
+        "promoBannerTagline": { "type": "string", "maxLength": 100 },
+        "promoBannerDurationDays": { "type": "number" },
+        "promoBannerExpiresAt": { "type": "string", "format": "date-time" },
+        "promoBannerClicks": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "authorName", "waterKind", "name", "city", "fishSpecies", "dailyTicketPrice", "currency", "rulesAndConditions", "phone", "isActive", "createdAt", "updatedAt"]
+    },
+    "CommercialWaterReservation": {
+      "title": "CommercialWaterReservation",
+      "description": "PII-isolated peg reservation request containing mandatory angler phone number, visible strictly to the lake owner (listing publisher), the requesting angler, and admins.",
+      "type": "object",
+      "properties": {
+        "waterId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "waterName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "waterOwnerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "organizerEntityId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "anglerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "anglerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "anglerPhone": { "type": "string", "minLength": 5, "maxLength": 40 },
+        "arrivalDate": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "duration": { "type": "string", "enum": ["dnevno", "24h", "48h", "72h", "vise_dana"] },
+        "anglersCount": { "type": "number" },
+        "preferredPeg": { "type": "string", "maxLength": 40 },
+        "requestedExtras": { "type": "array", "description": "Optional requested add-ons such as cabin, boat, gear, bait, or food." },
+        "note": { "type": "string", "maxLength": 400 },
+        "legalAccepted": { "type": "boolean" },
+        "legalDeclarationAt": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "rejected", "cancelled"] },
+        "hostReply": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["waterId", "waterName", "waterOwnerId", "anglerId", "anglerName", "anglerPhone", "arrivalDate", "duration", "anglersCount", "legalAccepted", "legalDeclarationAt", "status", "createdAt", "updatedAt"]
+    },
+    "CommercialWaterReview": {
+      "title": "CommercialWaterReview",
+      "description": "Public star rating (1-5) and short angler review for a commercial water (one per verified angler, no PII).",
+      "type": "object",
+      "properties": {
+        "waterId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "minLength": 3, "maxLength": 500 },
+        "legalAccepted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["waterId", "authorId", "authorName", "rating", "comment", "legalAccepted", "createdAt", "updatedAt"]
+    },
+    "CommercialWaterPrivateFeedback": {
+      "title": "CommercialWaterPrivateFeedback",
+      "description": "Private post-fishing feedback or message for a commercial water visible strictly to the lake listing publisher (owner), the sender, and admins.",
+      "type": "object",
+      "properties": {
+        "waterId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "waterName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "waterOwnerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "senderPhone": { "type": "string", "maxLength": 40 },
+        "rating": { "type": "number" },
+        "message": { "type": "string", "minLength": 3, "maxLength": 600 },
+        "legalAccepted": { "type": "boolean" },
+        "isReadByOwner": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["waterId", "waterName", "waterOwnerId", "senderId", "senderName", "message", "legalAccepted", "isReadByOwner", "createdAt", "updatedAt"]
+    },
+    "CommercialWaterReport": {
+      "title": "CommercialWaterReport",
+      "description": "User-submitted report on a commercial water listing routed directly to the Admin moderation panel.",
+      "type": "object",
+      "properties": {
+        "waterId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "waterName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "waterOwnerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "reason": { "type": "string", "enum": ["netacni_podaci", "prevara_naplata", "nebezbedna_voda", "drugo"] },
+        "details": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["open", "resolved", "dismissed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["waterId", "waterName", "waterOwnerId", "reporterId", "reporterName", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "FishingCompetition": {
+      "title": "FishingCompetition",
+      "description": "Fishing competition or cup published by an association or organizer with entry fee, schedule, prizes, rod/technique rules, team limit, live registration count, results, map opt-in, and legal organizer declaration.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "organizerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "assocId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "competitionScope": { "type": "string", "enum": ["udruzenje", "asocijacija", "komercijalno"] },
+        "eventKind": { "type": "string", "enum": ["takmicenje", "kup", "asocijacija_kup"] },
+        "discipline": { "type": "string", "enum": ["plovak", "dubinka", "feeder", "saranski_kup", "varalicarenje", "musicarenje", "mesovito"] },
+        "customDiscipline": { "type": "string", "maxLength": 60 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "waterName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "countryCode": { "type": "string", "maxLength": 8 },
+        "countryName": { "type": "string", "maxLength": 80 },
+        "region": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "showOnMap": { "type": "boolean" },
+        "eventDate": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "gatheringTime": { "type": "string", "maxLength": 10 },
+        "startTime": { "type": "string", "maxLength": 10 },
+        "durationPreset": { "type": "string", "enum": ["jednodnevno", "24h", "48h", "72h", "96h_plus", "custom"] },
+        "durationHours": { "type": "number" },
+        "endDate": { "type": "string", "maxLength": 40 },
+        "endTime": { "type": "string", "maxLength": 10 },
+        "registrationDeadline": { "type": "string", "maxLength": 40 },
+        "entryFee": { "type": "number" },
+        "currency": { "type": "string", "enum": ["RSD", "EUR"] },
+        "prizes": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "rulesAndConditions": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "maxTeams": { "type": "number" },
+        "registeredCount": { "type": "number" },
+        "invitedAssocCount": { "type": "number" },
+        "eventSponsorName": { "type": "string", "maxLength": 100 },
+        "eventSponsorLogoUrl": { "type": "string", "maxLength": 260000 },
+        "eventSponsorUrl": { "type": "string", "maxLength": 300 },
+        "competitionSponsors": { "type": "object", "description": "Isolated competition-only sponsors: 1 generalSponsor + up to 6 otherSponsors (never shown in global sponsors)." },
+        "liveStreamLinks": { "type": "object", "description": "Optional YouTube, Facebook, and TikTok Live stream URLs for the competition." },
+        "listingTier": { "type": "string", "enum": ["demo_free", "paid_standard", "paid_featured"] },
+        "phone": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "photoDataUrl": { "type": "string", "maxLength": 450000 },
+        "resultsSummary": { "type": "string", "maxLength": 600 },
+        "resultsUpdatedAt": { "type": "string", "format": "date-time" },
+        "pegDraw": { "type": "array", "description": "Randomly drawn starting pegs/boxes for registered teams (max 200)." },
+        "pegDrawSectors": { "type": "number" },
+        "pegDrawAt": { "type": "string", "format": "date-time" },
+        "legalDeclarationAccepted": { "type": "boolean" },
+        "legalDeclarationAt": { "type": "string", "format": "date-time" },
+        "supporterBadge": { "type": "boolean" },
+        "approvalStatus": { "type": "string", "enum": ["pending", "approved", "rejected", "suspended"] },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "organizerName", "eventKind", "discipline", "title", "waterName", "city", "eventDate", "entryFee", "currency", "prizes", "rulesAndConditions", "maxTeams", "phone", "approvalStatus", "isActive", "createdAt", "updatedAt"]
+    },
+    "CompetitionInvitation": {
+      "title": "CompetitionInvitation",
+      "description": "Direct invitation from a host fishing association president to another approved local association to attend a club or association competition.",
+      "type": "object",
+      "properties": {
+        "compId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "compTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "eventDate": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "waterName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "city": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "hostAssocId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hostAssocName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "hostOwnerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetAssocId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetAssocName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "targetAssocOwnerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "responseNote": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["compId", "compTitle", "eventDate", "waterName", "city", "hostAssocId", "hostAssocName", "hostOwnerId", "targetAssocId", "targetAssocName", "targetAssocOwnerId", "status", "createdAt", "updatedAt"]
+    },
+    "CompetitionReport": {
+      "title": "CompetitionReport",
+      "description": "User-submitted report on a suspicious, fake, or unlawful fishing competition sent directly to the Admin moderation panel.",
+      "type": "object",
+      "properties": {
+        "compId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "compTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "compOwnerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "organizerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "reporterId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "reason": { "type": "string", "enum": ["lazno_takmicenje", "sumnjiva_kotizacija", "nezakonit_ribolov", "drugo"] },
+        "details": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["open", "resolved", "dismissed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["compId", "compTitle", "compOwnerId", "organizerName", "reporterId", "reporterName", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "CompetitionRegistration": {
+      "title": "CompetitionRegistration",
+      "description": "Public start-list team entry for a fishing competition (captain phone isolated in private subcollection).",
+      "type": "object",
+      "properties": {
+        "compId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "organizerOwnerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clubName": { "type": "string", "maxLength": 100 },
+        "teamName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "captainName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "membersCount": { "type": "number" },
+        "membersNote": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["compId", "ownerId", "organizerOwnerId", "teamName", "captainName", "membersCount", "createdAt", "updatedAt"]
+    },
+    "RegistrationContact": {
+      "title": "RegistrationContact",
+      "description": "PII-isolated captain phone or email contact readable only by registrant, competition organizer, and admin.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "organizerOwnerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contactPhone": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "organizerOwnerId", "contactPhone", "createdAt", "updatedAt"]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Delegated administrator role entry keyed by lowercase verified email address, managed solely by the primary administrator.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 5, "maxLength": 128 },
+        "grantedBy": { "type": "string", "minLength": 5, "maxLength": 128 },
+        "note": { "type": "string", "maxLength": 120 },
+        "inviteCode": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "grantedBy", "createdAt", "updatedAt"]
+    },
+    "CountryModerator": {
+      "title": "CountryModerator",
+      "description": "Country-scoped moderator role entry keyed by lowercase verified email address, granted by primary admin via invite code.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 5, "maxLength": 128 },
+        "countries": { "type": "array", "items": { "type": "string", "minLength": 2, "maxLength": 8 } },
+        "grantedBy": { "type": "string", "minLength": 5, "maxLength": 128 },
+        "note": { "type": "string", "maxLength": 120 },
+        "inviteCode": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "countries", "grantedBy", "createdAt", "updatedAt"]
+    },
+    "StaffInvite": {
+      "title": "StaffInvite",
+      "description": "One-time staff access code generated solely by the primary administrator to onboard a delegated administrator or country moderator.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 6, "maxLength": 40 },
+        "email": { "type": "string", "minLength": 5, "maxLength": 128 },
+        "role": { "type": "string", "enum": ["admin", "moderator"] },
+        "countries": { "type": "array", "items": { "type": "string", "minLength": 2, "maxLength": 8 } },
+        "status": { "type": "string", "enum": ["pending", "used", "revoked"] },
+        "grantedBy": { "type": "string", "minLength": 5, "maxLength": 128 },
+        "note": { "type": "string", "maxLength": 120 },
+        "usedByUid": { "type": "string", "maxLength": 128 },
+        "usedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "email", "role", "countries", "status", "grantedBy", "createdAt", "updatedAt"]
+    },
+    "SosAlert": {
+      "title": "SosAlert",
+      "description": "Emergency SOS broadcast triggered by an angler with GPS coordinates and reason, visible to nearby anglers within 10 km.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "reason": { "type": "string", "enum": ["fuel", "sinking", "medical", "stranded", "other"] },
+        "details": { "type": "string", "maxLength": 240 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "senderName", "reason", "lat", "lng", "isActive", "expiresAt", "createdAt", "updatedAt"]
+    },
+    "GameRoom": {
+      "title": "GameRoom",
+      "description": "Online multiplayer board and quiz room for Chess, Battleship, Ludo, and Slagalica.",
+      "type": "object",
+      "properties": {
+        "hostUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hostName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "gameType": { "type": "string", "enum": ["chess", "battleship", "ludo", "slagalica"] },
+        "code": { "type": "string", "minLength": 4, "maxLength": 4 },
+        "status": { "type": "string", "enum": ["waiting", "playing", "finished"] },
+        "maxPlayers": { "type": "number" },
+        "playerUids": { "type": "array" },
+        "playerNames": { "type": "object" },
+        "stateJson": { "type": "string", "maxLength": 32000 },
+        "turnUid": { "type": "string", "maxLength": 128 },
+        "winnerUid": { "type": "string", "maxLength": 128 },
+        "isDraw": { "type": "boolean" },
+        "boardHashes": { "type": "object" },
+        "pendingShot": { "type": "object" },
+        "quickChat": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hostUid", "hostName", "gameType", "code", "status", "maxPlayers", "playerUids", "playerNames", "stateJson", "createdAt", "updatedAt"]
+    },
+    "BattleshipPrivateBoard": {
+      "title": "BattleshipPrivateBoard",
+      "description": "Secret Battleship fleet layout and salt readable and writable only by its owning player.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shipsJson": { "type": "string", "minLength": 2, "maxLength": 8000 },
+        "salt": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "shipsJson", "salt", "updatedAt"]
+    },
+    "RestrictedZone": {
+      "title": "RestrictedZone",
+      "description": "Map zone marking winter sanctuaries (zimovnici), spawning grounds, or temporary/permanent fishing bans.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "zoneKind": { "type": "string", "enum": ["zimovnik", "mrestiliste", "trajna_zabrana", "privremena_zabrana"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "river": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "radiusM": { "type": "number" },
+        "activePeriod": { "type": "string", "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "zoneKind", "name", "river", "lat", "lng", "radiusM", "isActive", "createdAt", "updatedAt"]
+    },
+    "PoachingReport": {
+      "title": "PoachingReport",
+      "description": "Confidential poaching or pollution report with optional GPS and photo for approved wardens and admins.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reporterName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "isAnonymous": { "type": "boolean" },
+        "incidentType": { "type": "string", "enum": ["krivolov", "zagadjenje", "nezakonite_mreze", "drugo"] },
+        "river": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "sector": { "type": "string", "maxLength": 100 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "description": { "type": "string", "minLength": 3, "maxLength": 600 },
+        "photoDataUrl": { "type": "string", "maxLength": 350000 },
+        "status": { "type": "string", "enum": ["open", "reviewed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "reporterName", "isAnonymous", "incidentType", "river", "description", "status", "createdAt", "updatedAt"]
+    },
+    "CompetitionLeague": {
+      "title": "CompetitionLeague",
+      "description": "Multi-round fishing league or cup series table with cumulative points and catch weight standings.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "scope": { "type": "string", "enum": ["club", "commercial"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "seasonYear": { "type": "number" },
+        "discipline": { "type": "string", "enum": ["plovak", "dubinka", "feeder", "saranski_kup", "varalicarenje", "musicarenje", "mesovito"] },
+        "countryCode": { "type": "string", "maxLength": 8 },
+        "organizerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "assocId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roundsCount": { "type": "number" },
+        "scoringMode": { "type": "string", "enum": ["points_desc", "sector_asc"] },
+        "sponsorName": { "type": "string", "maxLength": 100 },
+        "bigFishNote": { "type": "string", "maxLength": 160 },
+        "entries": { "type": "array", "description": "Standings rows per team (max 100)." },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "scope", "title", "seasonYear", "discipline", "organizerName", "roundsCount", "entries", "isActive", "createdAt", "updatedAt"]
+    },
+    "NationalFederation": {
+      "title": "NationalFederation",
+      "description": "User-registered national fishing federation with mandatory legal declaration and admin moderation.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "acronym": { "type": "string", "maxLength": 24 },
+        "countryCode": { "type": "string", "minLength": 2, "maxLength": 8 },
+        "region": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "address": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "representativeName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "registrationNumber": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "phone": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "website": { "type": "string", "maxLength": 200 },
+        "managedZones": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "description": { "type": "string", "maxLength": 400 },
+        "legalDeclarationAccepted": { "type": "boolean" },
+        "legalDeclarationAt": { "type": "string", "format": "date-time" },
+        "approvalStatus": { "type": "string", "enum": ["pending", "approved", "rejected", "suspended"] },
+        "isPublicDirectory": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "countryCode", "city", "address", "representativeName", "registrationNumber", "phone", "email", "managedZones", "legalDeclarationAccepted", "legalDeclarationAt", "approvalStatus", "isPublicDirectory", "createdAt", "updatedAt"]
+    },
+    "CommercialOrganizerProfile": {
+      "title": "CommercialOrganizerProfile",
+      "description": "Registered organizer of commercial fishing waters, revirs, and cups with mandatory legal declaration and admin verification.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "organizationName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "organizerKind": { "type": "string", "enum": ["komercijalni_revir", "organizator_kupova", "oba"] },
+        "contactPerson": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "waterName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "countryCode": { "type": "string", "minLength": 2, "maxLength": 8 },
+        "region": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "address": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "registrationNumber": { "type": "string", "maxLength": 60 },
+        "phone": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "website": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 400 },
+        "legalDeclarationAccepted": { "type": "boolean" },
+        "legalDeclarationAt": { "type": "string", "format": "date-time" },
+        "approvalStatus": { "type": "string", "enum": ["pending", "approved", "rejected", "suspended"] },
+        "isPublicDirectory": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "organizationName", "organizerKind", "contactPerson", "waterName", "countryCode", "city", "address", "phone", "email", "legalDeclarationAccepted", "legalDeclarationAt", "approvalStatus", "isPublicDirectory", "createdAt", "updatedAt"]
+    },
+    "WaterPresenceEntry": {
+      "title": "WaterPresenceEntry",
+      "description": "Live public on-water presence status (green online on water vs red offline) visible to all members without exposing private PII.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "isOnWater": { "type": "boolean" },
+        "waterName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "city": { "type": "string", "maxLength": 80 },
+        "countryCode": { "type": "string", "maxLength": 8 },
+        "assocName": { "type": "string", "maxLength": 100 },
+        "note": { "type": "string", "maxLength": 140 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "displayName", "isOnWater", "waterName", "updatedAt"]
+    },
+    "OnWaterDirectMessage": {
+      "title": "OnWaterDirectMessage",
+      "description": "1-on-1 direct chat message between two anglers currently on the water within 15 km radius.",
+      "type": "object",
+      "properties": {
+        "participants": { "type": "array", "items": { "type": "string" } },
+        "senderId": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 80 },
+        "recipientId": { "type": "string", "maxLength": 128 },
+        "recipientName": { "type": "string", "maxLength": 80 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "waterName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["participants", "senderId", "senderName", "recipientId", "recipientName", "text", "createdAt"]
+    },
+    "CompetitionRefereeCode": {
+      "title": "CompetitionRefereeCode",
+      "description": "Unique single-use referee claim code issued by a competition organizer so the assigned referee unlocks live judge controls.",
+      "type": "object",
+      "properties": {
+        "compId": { "type": "string", "maxLength": 128 },
+        "code": { "type": "string", "maxLength": 40 },
+        "refereeName": { "type": "string", "maxLength": 80 },
+        "role": { "type": "string", "enum": ["glavni_sudija", "sektorski_sudija"] },
+        "status": { "type": "string", "enum": ["active", "claimed"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "claimedByUid": { "type": "string", "maxLength": 128 },
+        "claimedByName": { "type": "string", "maxLength": 80 },
+        "claimedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["compId", "code", "refereeName", "role", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AssociationRosterEntry": {
+      "title": "AssociationRosterEntry",
+      "description": "Private member ledger entry accessible strictly to the approved association president for tracking permits, membership fees, and app invite interest (no JMBG).",
+      "type": "object",
+      "properties": {
+        "assocId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assocOwnerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "category": { "type": "string", "enum": ["senior", "junior", "penzioner", "povlasceni"] },
+        "seasonYear": { "type": "number" },
+        "permitNumber": { "type": "string", "maxLength": 60 },
+        "permitPurchased": { "type": "boolean" },
+        "membershipFeePaid": { "type": "boolean" },
+        "feePaidDate": { "type": "string", "maxLength": 40 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "interestedInApp": { "type": "boolean" },
+        "inviteCode": { "type": "string", "maxLength": 32 },
+        "linkedUserId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["assocId", "assocOwnerId", "fullName", "category", "seasonYear", "permitPurchased", "membershipFeePaid", "interestedInApp", "createdAt", "updatedAt"]
+    },
+    "AssociationInviteCode": {
+      "title": "AssociationInviteCode",
+      "description": "Single-use personal invitation code generated by an approved association president for a member interested in EuroFishHub.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assocId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assocName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "assocRiver": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "assocOwnerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "rosterEntryId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["active", "used", "revoked"] },
+        "usedBy": { "type": "string", "maxLength": 128 },
+        "usedByName": { "type": "string", "maxLength": 80 },
+        "usedAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "assocId", "assocName", "assocRiver", "assocOwnerId", "memberName", "status", "expiresAt", "createdAt", "updatedAt"]
+    },
+    "WardenPatrolLog": {
+      "title": "WardenPatrolLog",
+      "description": "Strictly private patrol statistics record visible only to the approved warden who created it (no angler PII).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patrolDate": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "river": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "sector": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "timeOfDay": { "type": "string", "enum": ["jutro", "podne", "vece", "noc"] },
+        "checkedAnglers": { "type": "number" },
+        "validPermits": { "type": "number" },
+        "irregularitiesCount": { "type": "number" },
+        "violationTypes": { "type": "array" },
+        "protocolRef": { "type": "string", "maxLength": 60 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "patrolDate", "river", "sector", "timeOfDay", "checkedAnglers", "validPermits", "irregularitiesCount", "violationTypes", "createdAt", "updatedAt"]
+    },
+    "CommercialTeamRecord": {
+      "title": "CommercialTeamRecord",
+      "description": "Strictly private commercial organizer record for tracking cup team fee status, catch weights, and regular returning teams.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "compId": { "type": "string", "maxLength": 128 },
+        "compTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "teamName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "captainName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "contactNote": { "type": "string", "maxLength": 80 },
+        "feeStatus": { "type": "string", "enum": ["rezervisano", "uplaceno", "otkazano"] },
+        "feeAmount": { "type": "number" },
+        "currency": { "type": "string", "enum": ["RSD", "EUR"] },
+        "catchWeightKg": { "type": "number" },
+        "isRegularTeam": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "compTitle", "teamName", "captainName", "feeStatus", "isRegularTeam", "createdAt", "updatedAt"]
+    },
+    "ForumPost": {
+      "title": "ForumPost",
+      "description": "Community forum post, water report, or official organization announcement across 7 moderated rooms.",
+      "type": "object",
+      "properties": {
+        "room": { "type": "string", "enum": ["izvestaji_vode", "takmicenja_diskusija", "opsta_soba", "pitanja_adminu", "udruzenja_info", "savezi_info", "ribocuvari_forum"] },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "body": { "type": "string", "minLength": 2, "maxLength": 1500 },
+        "countryCode": { "type": "string", "maxLength": 8 },
+        "riverName": { "type": "string", "maxLength": 80 },
+        "waterCondition": { "type": "string", "maxLength": 60 },
+        "baitUsed": { "type": "string", "maxLength": 80 },
+        "assocId": { "type": "string", "maxLength": 128 },
+        "orgName": { "type": "string", "maxLength": 120 },
+        "orgKind": { "type": "string", "enum": ["association", "federation", "warden"] },
+        "photoDataUrl": { "type": "string", "maxLength": 450000 },
+        "adminStatus": { "type": "string", "enum": ["novo", "u_obradi", "reseno"] },
+        "adminReply": { "type": "string", "maxLength": 800 },
+        "isLocked": { "type": "boolean" },
+        "replyCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["room", "authorId", "authorName", "title", "body", "createdAt", "updatedAt"]
+    },
+    "ForumReply": {
+      "title": "ForumReply",
+      "description": "Reply inside a forum post thread, screened by AI moderator before persistence.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 800 },
+        "isAdminReply": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postId", "authorId", "authorName", "body", "createdAt", "updatedAt"]
+    },
+    "AiModerationLog": {
+      "title": "AiModerationLog",
+      "description": "Log of blocked forum/chat attempts violating anti-politics, anti-profanity, anti-threat, or anti-poaching rules, supporting 3-strike 24h auto-mute and admin review.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "room": { "type": "string", "enum": ["izvestaji_vode", "takmicenja_diskusija", "opsta_soba", "pitanja_adminu", "udruzenja_info", "savezi_info", "ribocuvari_forum"] },
+        "category": { "type": "string", "enum": ["politika", "psovanje", "pretnje", "uvrede", "krivolov", "spam"] },
+        "excerpt": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "room", "category", "excerpt", "reason", "createdAt"]
+    },
+    "CompetitionReportPhoto": {
+      "title": "CompetitionReportPhoto",
+      "description": "Post-event photo gallery item (up to 10 photos per competition) uploaded by the verified organizer, delegate, or admin.",
+      "type": "object",
+      "properties": {
+        "compId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "photoDataUrl": { "type": "string", "minLength": 10, "maxLength": 260000 },
+        "caption": { "type": "string", "maxLength": 140 },
+        "orderIndex": { "type": "integer", "minimum": 0, "maximum": 9 },
+        "uploadedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["compId", "photoDataUrl", "orderIndex", "uploadedBy", "createdAt"]
+    },
+    "CompetitionLiveUpdate": {
+      "title": "CompetitionLiveUpdate",
+      "description": "Real-time live update or private referee irregularity log posted during an active competition.",
+      "type": "object",
+      "properties": {
+        "compId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["start", "weighing", "photo", "ruling", "pause", "finish", "internal_incident"] },
+        "visibility": { "type": "string", "enum": ["public", "internal"] },
+        "title": { "type": "string", "maxLength": 120 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "sectorOrPeg": { "type": "string", "maxLength": 60 },
+        "photoDataUrl": { "type": "string", "minLength": 10, "maxLength": 260000 },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "authorRole": { "type": "string", "enum": ["organizer", "delegate", "referee", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["compId", "kind", "visibility", "message", "authorId", "authorName", "authorRole", "createdAt"]
+    },
+    "MapBoatRamp": {
+      "title": "MapBoatRamp",
+      "description": "Verified boat launch ramp placed on the map by approved wardens, club presidents, authorized delegates, or admins.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "assocId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fedId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "organizerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "wardenOwnerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "river": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "surfaceType": { "type": "string", "enum": ["beton", "sljunak", "zemlja", "ponton"] },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 240 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "name", "river", "surfaceType", "lat", "lng", "isActive", "createdAt", "updatedAt"]
+    },
+    "PublicPoachingPin": {
+      "title": "PublicPoachingPin",
+      "description": "Strictly anonymous 7-day public map alert pin paired atomically with a private poaching_reports document (zero reporter PII).",
+      "type": "object",
+      "properties": {
+        "incidentType": { "type": "string", "enum": ["krivolov", "zagadjenje", "nezakonite_mreze", "drugo"] },
+        "river": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "summary": { "type": "string", "minLength": 3, "maxLength": 220 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "status": { "type": "string", "enum": ["open", "reviewed"] },
+        "isActive": { "type": "boolean" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["incidentType", "river", "summary", "lat", "lng", "status", "isActive", "expiresAt", "createdAt", "updatedAt"]
+    },
+    "AppSiteSettings": {
+      "title": "AppSiteSettings",
+      "description": "Global admin-controlled site configuration including Registration Center visibility, enabled European country modules, Kill Switch controls, and public app install URL.",
+      "type": "object",
+      "properties": {
+        "registrationCenterVisibility": { "type": "string", "enum": ["all", "unregistered_only", "hidden"] },
+        "appTierMode": { "type": "string", "enum": ["demo", "premium"] },
+        "premiumModeStartedAt": { "type": "string", "format": "date-time" },
+        "premiumLockedModules": { "type": "array", "items": { "type": "string", "maxLength": 40 } },
+        "enabledCountries": { "type": "array", "items": { "type": "string", "maxLength": 8 } },
+        "publicAppUrl": { "type": "string", "maxLength": 300 },
+        "killSwitchAi": { "type": "boolean" },
+        "killSwitchClassifieds": { "type": "boolean" },
+        "killSwitchRegistrations": { "type": "boolean" },
+        "maintenanceBanner": { "type": "string", "maxLength": 240 },
+        "serbiaBankRecipient": { "type": "string", "maxLength": 100 },
+        "serbiaBankAccount": { "type": "string", "maxLength": 40 },
+        "serbiaPaymentPurpose": { "type": "string", "maxLength": 120 },
+        "serbiaDonationPurpose": { "type": "string", "maxLength": 120 },
+        "donationsEnabled": { "type": "boolean" },
+        "aiAutoApprovePayments": { "type": "boolean" },
+        "autoPromptSignupOnFirstVisit": { "type": "boolean" },
+        "aiAgentEnabled": { "type": "boolean" },
+        "aiAgentMode": { "type": "string", "enum": ["confirm", "auto"] },
+        "aiAgentPermissions": { "type": "array", "items": { "type": "string", "maxLength": 40 } },
+        "aiAgentStandingOrders": { "type": "string", "maxLength": 2000 },
+        "aiAgentPatronOrders": { "type": "string", "maxLength": 2000 },
+        "aiAgentFocusOrders": { "type": "string", "maxLength": 2000 },
+        "patronWelcomeText": { "type": "string", "maxLength": 220 },
+        "patronWelcomeSlogan": { "type": "string", "maxLength": 160 },
+        "patronWelcomeUrl": { "type": "string", "maxLength": 300 },
+        "siteCustomSlogan": { "type": "string", "maxLength": 140 },
+        "siteCustomLogoDataUrl": { "type": "string", "maxLength": 380000 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["registrationCenterVisibility", "updatedBy", "updatedAt"]
+    },
+    "AiAgentAuditLog": {
+      "title": "AiAgentAuditLog",
+      "description": "Primary-admin-only audit log of every action executed or rejected by the Admin AI Agent.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "summary": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "status": { "type": "string", "enum": ["executed", "rejected", "failed"] },
+        "mode": { "type": "string", "enum": ["confirm", "auto"] },
+        "actorEmail": { "type": "string", "minLength": 3, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["action", "summary", "status", "mode", "actorEmail", "createdAt"]
+    },
+    "TrialClaim": {
+      "title": "TrialClaim",
+      "description": "GDPR-compliant anonymous SHA-256 email hash marker preventing repeated 30-day promo claims after account deletion.",
+      "type": "object",
+      "properties": {
+        "claimedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["claimedAt"]
+    },
+    "SecurityBanRecord": {
+      "title": "SecurityBanRecord",
+      "description": "Admin-only record of a suspended or permanently banned account, email, phone, or guest device.",
+      "type": "object",
+      "properties": {
+        "targetType": { "type": "string", "enum": ["uid", "email", "phone", "device"] },
+        "targetValue": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "targetHash": { "type": "string", "minLength": 16, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "durationMode": { "type": "string", "enum": ["7d", "permanent"] },
+        "expiresAtIso": { "type": "string", "maxLength": 40 },
+        "reason": { "type": "string", "minLength": 2, "maxLength": 240 },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 3, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["targetType", "targetValue", "targetHash", "durationMode", "reason", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "SecurityBanLock": {
+      "title": "SecurityBanLock",
+      "description": "Zero-PII SHA-256 hash lock looked up by exact doc ID to enforce user or guest device bans without exposing PII.",
+      "type": "object",
+      "properties": {
+        "targetType": { "type": "string", "enum": ["uid", "email", "phone", "device"] },
+        "durationMode": { "type": "string", "enum": ["7d", "permanent"] },
+        "expiresAtIso": { "type": "string", "maxLength": 40 },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["targetType", "durationMode", "active", "updatedAt"]
+    },
+    "SecurityAuditLogEntry": {
+      "title": "SecurityAuditLogEntry",
+      "description": "Immutable admin security and moderation audit log entry.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "target": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "details": { "type": "string", "maxLength": 300 },
+        "actorEmail": { "type": "string", "minLength": 3, "maxLength": 128 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["action", "target", "actorEmail", "actorUid", "createdAt"]
+    },
+    "OrgChatRoom": {
+      "title": "OrgChatRoom",
+      "description": "Direct organization chat configuration supporting open chat or info-only mode and a pinned notice.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgKind": { "type": "string", "enum": ["association", "federation", "commercial"] },
+        "orgName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "chatMode": { "type": "string", "enum": ["open", "info_only"] },
+        "pinnedNotice": { "type": "string", "maxLength": 500 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByName": { "type": "string", "maxLength": 80 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "orgKind", "orgName", "chatMode", "updatedBy", "updatedAt"]
+    },
+    "OrgChatMessage": {
+      "title": "OrgChatMessage",
+      "description": "Message inside a direct organization chat room for associations, federations, or commercial organizers.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgKind": { "type": "string", "enum": ["association", "federation", "commercial"] },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "authorRole": { "type": "string", "enum": ["owner", "delegate", "warden", "member", "admin"] },
+        "body": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "isPinned": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "orgKind", "authorId", "authorName", "authorRole", "body", "createdAt"]
+    },
+    "OrgBookRecord": {
+      "title": "OrgBookRecord",
+      "description": "Private accounting ledger entry, sponsor/donor record, official written report, per-user salted SHA-256 vault_key, or immutable audit_log visible strictly to the verified organization owner/delegates and admin (zero regular member access).",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgKind": { "type": "string", "enum": ["association", "federation", "commercial", "warden"] },
+        "orgName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recordType": { "type": "string", "enum": ["ledger", "sponsor_donor", "report", "vault_key", "audit_log"] },
+        "direction": { "type": "string", "enum": ["income", "expense"] },
+        "category": { "type": "string", "enum": ["izlazak_voda", "takmicenje", "prezentacija", "gorivo_patrola", "poribljavanje", "clanarina", "donacija", "sponzor", "oprema_kancelarija", "ostalo"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "enum": ["RSD", "EUR"] },
+        "entryDate": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "counterparty": { "type": "string", "maxLength": 100 },
+        "contactInfo": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "reportBody": { "type": "string", "maxLength": 4000 },
+        "sourceRef": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 80 },
+        "createdByRole": { "type": "string", "enum": ["predsednik", "zamenik", "admin"] },
+        "updatedByName": { "type": "string", "maxLength": 80 },
+        "updatedByRole": { "type": "string", "enum": ["predsednik", "zamenik", "admin"] },
+        "auditTrail": { "type": "string", "maxLength": 1600 },
+        "allowedUids": { "type": "array", "description": "Bounded list (max 15) of authorized president and delegate UIDs for O(1) secure list queries." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "orgKind", "orgName", "ownerId", "recordType", "title", "entryDate", "createdAt", "updatedAt"]
+    },
+    "PrivateCamera": {
+      "title": "PrivateCamera",
+      "description": "Angler's private surveillance camera link (iCSee, Hik-Connect, EZVIZ, DMSS, Tuya, Reolink, or direct stream) visible strictly to the owner; never stores passwords.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "locationLabel": { "type": "string", "maxLength": 100 },
+        "appBrand": { "type": "string", "enum": ["icsee", "hikconnect", "ezviz", "dmss", "tuya", "reolink", "custom_stream"] },
+        "streamMode": { "type": "string", "enum": ["app_launch", "youtube_live", "hls_stream", "snapshot_image", "web_embed"] },
+        "streamUrl": { "type": "string", "maxLength": 500 },
+        "refreshSec": { "type": "number" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "showOnPrivateMap": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "appBrand", "streamMode", "createdAt", "updatedAt"]
+    },
+    "WaterCamera": {
+      "title": "WaterCamera",
+      "description": "Public live camera for a commercial water, fishing revir, or club, subject to Admin or Country Moderator approval.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "orgKind": { "type": "string", "enum": ["association", "federation", "commercial"] },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "orgName": { "type": "string", "maxLength": 120 },
+        "waterId": { "type": "string", "maxLength": 128 },
+        "waterName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "cameraLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "countryCode": { "type": "string", "maxLength": 8 },
+        "city": { "type": "string", "maxLength": 80 },
+        "streamMode": { "type": "string", "enum": ["youtube_live", "hls_stream", "snapshot_image", "web_embed"] },
+        "streamUrl": { "type": "string", "minLength": 10, "maxLength": 500, "pattern": "^https://.*" },
+        "refreshSec": { "type": "number" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "showOnMap": { "type": "boolean" },
+        "approvalStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "isPublic": { "type": "boolean" },
+        "publicViewDeclarationAccepted": { "type": "boolean" },
+        "legalDisclaimerVersion": { "type": "string", "maxLength": 24 },
+        "legalDeclarationAt": { "type": "string", "format": "date-time" },
+        "notes": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "authorName", "waterName", "cameraLabel", "streamMode", "streamUrl", "approvalStatus", "isPublic", "createdAt", "updatedAt"]
+    },
+    "AccessCode": {
+      "title": "AccessCode",
+      "description": "Single-use individual access code (30/60/180/365 days) for unlocking Premium accounts or activating/extending Sponsor ads.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 6, "maxLength": 40 },
+        "kind": { "type": "string", "enum": ["premium_user", "sponsor_ad", "org_association", "org_federation", "org_commercial", "org_warden"] },
+        "durationDays": { "type": "integer", "enum": [30, 60, 90, 180, 365, 36500] },
+        "permanent": { "type": "boolean" },
+        "maxUses": { "type": "integer", "minimum": 1, "maximum": 10000 },
+        "useCount": { "type": "integer", "minimum": 0, "maximum": 10000 },
+        "usedByUids": { "type": "array", "items": { "type": "string", "maxLength": 128 } },
+        "sponsorTier": { "type": "string", "enum": ["shop", "standard", "vip"] },
+        "status": { "type": "string", "enum": ["active", "used", "revoked"] },
+        "issuedByEmail": { "type": "string", "maxLength": 128 },
+        "label": { "type": "string", "maxLength": 140 },
+        "orgKind": { "type": "string", "enum": ["association", "federation", "commercial"] },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "orgName": { "type": "string", "maxLength": 120 },
+        "orgOwnerId": { "type": "string", "maxLength": 128 },
+        "requestId": { "type": "string", "maxLength": 128 },
+        "usedByUid": { "type": "string", "maxLength": 128 },
+        "usedByEmail": { "type": "string", "maxLength": 128 },
+        "usedTargetId": { "type": "string", "maxLength": 128 },
+        "usedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "kind", "durationDays", "status", "issuedByEmail", "createdAt", "updatedAt"]
+    },
+    "OrgCodeRequest": {
+      "title": "OrgCodeRequest",
+      "description": "Request from an approved registered organization to Admin for a batch of individual single-use Premium access codes.",
+      "type": "object",
+      "properties": {
+        "orgKind": { "type": "string", "enum": ["association", "federation", "commercial"] },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "orgName": { "type": "string", "maxLength": 120 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "ownerName": { "type": "string", "maxLength": 80 },
+        "quantity": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "durationDays": { "type": "integer", "enum": [30, 60, 180, 365] },
+        "note": { "type": "string", "maxLength": 240 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "reviewNote": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgKind", "orgId", "orgName", "ownerId", "ownerName", "quantity", "durationDays", "status", "createdAt", "updatedAt"]
+    },
+    "ChatAnnouncement": {
+      "title": "ChatAnnouncement",
+      "description": "Admin-authored targeted announcement bar entry for Forum & Chat filtered by country and audience role groups.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 120 },
+        "body": { "type": "string", "maxLength": 600 },
+        "countryCode": { "type": "string", "maxLength": 8 },
+        "audiences": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["all", "members", "associations", "organizers", "sponsors", "wardens"] }
+        },
+        "severity": { "type": "string", "enum": ["info", "important", "urgent"] },
+        "isActive": { "type": "boolean" },
+        "authorEmail": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "countryCode", "audiences", "severity", "isActive", "authorEmail", "createdAt", "updatedAt"]
+    },
+    "PublicSiteStats": {
+      "title": "PublicSiteStats",
+      "description": "Publicly readable aggregate counters (registeredMembersCount) stored at app_settings/public_stats.",
+      "type": "object",
+      "properties": {
+        "registeredMembersCount": { "type": "integer", "minimum": 0 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["registeredMembersCount", "updatedAt"]
+    },
+    "CodeContactRequest": {
+      "title": "CodeContactRequest",
+      "description": "Incoming request to Admin for an organization registration code, sponsor code, or individual member account code.",
+      "type": "object",
+      "properties": {
+        "requesterUid": { "type": "string", "maxLength": 128 },
+        "requesterName": { "type": "string", "maxLength": 80 },
+        "requesterEmail": { "type": "string", "maxLength": 120 },
+        "requesterPhone": { "type": "string", "maxLength": 40 },
+        "organizationName": { "type": "string", "maxLength": 120 },
+        "requestKind": { "type": "string", "enum": ["org_association", "org_federation", "org_commercial", "org_warden", "sponsor_shop", "sponsor_standard", "sponsor_vip", "member_account"] },
+        "message": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "generatedCode": { "type": "string", "maxLength": 40 },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requesterUid", "requesterName", "requesterEmail", "requestKind", "status", "createdAt", "updatedAt"]
+    },
+    "OrgFriendship": {
+      "title": "OrgFriendship",
+      "description": "Inter-organization friendship linking two approved organizations and unlocking a leadership-only private room and a joint public members room.",
+      "type": "object",
+      "properties": {
+        "fromOrgKind": { "type": "string", "enum": ["association", "federation", "commercial", "warden"] },
+        "fromOrgId": { "type": "string", "maxLength": 128 },
+        "fromOrgName": { "type": "string", "maxLength": 120 },
+        "fromOwnerId": { "type": "string", "maxLength": 128 },
+        "fromDelegateUids": { "type": "array", "items": { "type": "string" } },
+        "toOrgKind": { "type": "string", "enum": ["association", "federation", "commercial", "warden"] },
+        "toOrgId": { "type": "string", "maxLength": 128 },
+        "toOrgName": { "type": "string", "maxLength": 120 },
+        "toOwnerId": { "type": "string", "maxLength": 128 },
+        "toDelegateUids": { "type": "array", "items": { "type": "string" } },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected"] },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromOrgKind", "fromOrgId", "fromOrgName", "fromOwnerId", "fromDelegateUids", "toOrgKind", "toOrgId", "toOrgName", "toOwnerId", "toDelegateUids", "status", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "OrgAllianceMessage": {
+      "title": "OrgAllianceMessage",
+      "description": "Chat message inside an accepted organization friendship, separated strictly into leadership-only private room and joint public members room.",
+      "type": "object",
+      "properties": {
+        "friendshipId": { "type": "string", "maxLength": 128 },
+        "roomType": { "type": "string", "enum": ["leadership", "public"] },
+        "senderUid": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 80 },
+        "senderOrgId": { "type": "string", "maxLength": 128 },
+        "senderOrgName": { "type": "string", "maxLength": 120 },
+        "senderRole": { "type": "string", "enum": ["president", "deputy", "member", "admin"] },
+        "text": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["friendshipId", "roomType", "senderUid", "senderName", "senderOrgId", "senderOrgName", "senderRole", "text", "createdAt"]
+    },
+    "UserPrivateContact": {
+      "title": "UserPrivateContact",
+      "description": "PII-isolated private Viber/WhatsApp contact phone for partner and YouTuber applications, strictly readable ONLY by owner and Admin.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "phone": { "type": "string", "minLength": 5, "maxLength": 40 },
+        "contactChannel": { "type": "string", "enum": ["viber_whatsapp", "phone"] },
+        "email": { "type": "string", "maxLength": 128 },
+        "accountRole": { "type": "string", "enum": ["angler", "association", "commercial", "sponsor", "youtuber"] },
+        "organizationName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "phone", "createdAt", "updatedAt"]
+    },
+    "PaymentSubmission": {
+      "title": "PaymentSubmission",
+      "description": "Annual Premium or Donation payment submission (Serbia bank transfer or EU Polar.sh) with optional receipt image and AI check summary.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "userEmail": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 80 },
+        "kind": { "type": "string", "enum": ["premium", "donation"] },
+        "method": { "type": "string", "enum": ["serbia_bank", "polar"] },
+        "accountRole": { "type": "string", "enum": ["angler", "association", "commercial", "sponsor", "youtuber"] },
+        "countryCode": { "type": "string", "maxLength": 8 },
+        "amount": { "type": "number", "minimum": 1, "maximum": 1000000 },
+        "currency": { "type": "string", "enum": ["RSD", "EUR"] },
+        "referenceCode": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "payerNote": { "type": "string", "maxLength": 240 },
+        "receiptImageDataUrl": { "type": "string", "maxLength": 450000 },
+        "aiCheckStatus": { "type": "string", "enum": ["unverified", "matched", "mismatch", "unclear"] },
+        "aiCheckSummary": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "reviewNote": { "type": "string", "maxLength": 240 },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "userEmail", "userName", "kind", "method", "accountRole", "countryCode", "amount", "currency", "referenceCode", "status", "createdAt", "updatedAt"]
+    },
+    "OrgJoinCode": {
+      "title": "OrgJoinCode",
+      "description": "Self-service unique member access code generated or reset by an approved organization.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 6, "maxLength": 40 },
+        "orgKind": { "type": "string", "enum": ["association", "federation", "commercial"] },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "orgName": { "type": "string", "maxLength": 120 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "countryCode": { "type": "string", "maxLength": 8 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "orgKind", "orgId", "orgName", "ownerId", "isActive", "createdAt", "updatedAt"]
+    },
+    "YoutuberProfile": {
+      "title": "YoutuberProfile",
+      "description": "Publicly displayable fishing YouTuber channel card (PII-free; phone isolated separately) with locked channelUrl after admin approval and 30-day archive support.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 80 },
+        "channelName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "channelUrl": { "type": "string", "minLength": 15, "maxLength": 300 },
+        "pendingChannelUrl": { "type": "string", "maxLength": 300 },
+        "logoDataUrl": { "type": "string", "maxLength": 250000 },
+        "shortDescription": { "type": "string", "maxLength": 140 },
+        "countryCode": { "type": "string", "minLength": 2, "maxLength": 8 },
+        "status": { "type": "string", "enum": ["pending", "active", "archived", "rejected"] },
+        "rulesAccepted": { "type": "boolean" },
+        "approvedBy": { "type": "string", "maxLength": 128 },
+        "approvedAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "archivedAt": { "type": "string", "format": "date-time" },
+        "archiveExpiresAt": { "type": "string", "format": "date-time" },
+        "archivedBy": { "type": "string", "maxLength": 128 },
+        "archivedByRole": { "type": "string", "enum": ["admin", "agent"] },
+        "archiveReason": { "type": "string", "maxLength": 240 },
+        "warningsCount": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "lastWarningReason": { "type": "string", "maxLength": 240 },
+        "lastWarningBy": { "type": "string", "maxLength": 128 },
+        "lastWarningAt": { "type": "string", "format": "date-time" },
+        "embedVideoUrl": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "displayName", "channelName", "channelUrl", "shortDescription", "countryCode", "status", "rulesAccepted", "createdAt", "updatedAt"]
+    },
+    "YoutuberReport": {
+      "title": "YoutuberReport",
+      "description": "User report on a YouTuber channel card routed to Admin and Country Agents.",
+      "type": "object",
+      "properties": {
+        "youtuberUid": { "type": "string", "maxLength": 128 },
+        "channelName": { "type": "string", "maxLength": 100 },
+        "countryCode": { "type": "string", "maxLength": 8 },
+        "reporterUid": { "type": "string", "maxLength": 128 },
+        "reporterName": { "type": "string", "maxLength": 80 },
+        "reason": { "type": "string", "minLength": 3, "maxLength": 300 },
+        "status": { "type": "string", "enum": ["open", "reviewed", "dismissed"] },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["youtuberUid", "channelName", "countryCode", "reporterUid", "reporterName", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "YoutuberAuditLog": {
+      "title": "YoutuberAuditLog",
+      "description": "Append-only moderation audit log recording every Admin or Agent approval, warning, disable, restore, or delete action on YouTubers.",
+      "type": "object",
+      "properties": {
+        "targetUid": { "type": "string", "maxLength": 128 },
+        "channelName": { "type": "string", "maxLength": 100 },
+        "countryCode": { "type": "string", "maxLength": 8 },
+        "action": { "type": "string", "enum": ["approved", "rejected", "url_change_approved", "url_change_rejected", "warning", "disabled", "restored", "deleted"] },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 128 },
+        "actorRole": { "type": "string", "enum": ["admin", "agent"] },
+        "reason": { "type": "string", "maxLength": 300 },
+        "durationDays": { "type": "integer", "minimum": 0, "maximum": 36500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["targetUid", "channelName", "countryCode", "action", "actorUid", "actorEmail", "actorRole", "createdAt"]
+    },
+    "EuBillingRequest": {
+      "title": "EuBillingRequest",
+      "description": "EU Polar.sh business/sponsor/organization/lake/main-patron application requiring AI pre-review and Admin approval before payment.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "ownerEmail": { "type": "string", "maxLength": 128 },
+        "ownerName": { "type": "string", "maxLength": 80 },
+        "planId": { "type": "string", "enum": ["eu_organization", "eu_commercial_lake", "eu_tackle_shop", "eu_site_sponsor", "eu_main_patron"] },
+        "countryCode": { "type": "string", "maxLength": 8 },
+        "countryName": { "type": "string", "maxLength": 80 },
+        "title": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 1200 },
+        "websiteUrl": { "type": "string", "maxLength": 300 },
+        "contactInfo": { "type": "string", "maxLength": 140 },
+        "city": { "type": "string", "maxLength": 80 },
+        "address": { "type": "string", "maxLength": 160 },
+        "gpsLat": { "type": "number" },
+        "gpsLng": { "type": "number" },
+        "fishSpecies": { "type": "string", "maxLength": 240 },
+        "lakeRules": { "type": "string", "maxLength": 600 },
+        "permitPrices": { "type": "string", "maxLength": 240 },
+        "bannerImageDataUrl": { "type": "string", "maxLength": 450000 },
+        "extraPhotos": { "type": "array", "maxItems": 3 },
+        "monthsCount": { "type": "integer", "minimum": 1, "maximum": 12 },
+        "totalEurExclVat": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending_review", "approved_for_payment", "active", "published", "rejected", "expired", "canceled"] },
+        "aiReviewNote": { "type": "string", "maxLength": 400 },
+        "aiReviewVerdict": { "type": "string", "enum": ["pending", "recommended", "needs_attention", "flagged"] },
+        "aiReviewScore": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "adminNote": { "type": "string", "maxLength": 300 },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "polarOrderId": { "type": "string", "maxLength": 128 },
+        "polarSubscriptionId": { "type": "string", "maxLength": 128 },
+        "activatedAtIso": { "type": "string", "maxLength": 40 },
+        "expiresAtIso": { "type": "string", "maxLength": 40 },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "impressionsCount": { "type": "integer", "minimum": 0 },
+        "clicksCount": { "type": "integer", "minimum": 0 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "planId", "countryCode", "countryName", "title", "description", "status", "createdAt", "updatedAt"]
+    },
+    "EuDonation": {
+      "title": "EuDonation",
+      "description": "Voluntary Polar Pay What You Want support donation, optionally linked to a fishing competition.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "donorName": { "type": "string", "maxLength": 80 },
+        "donorEmail": { "type": "string", "maxLength": 128 },
+        "countryCode": { "type": "string", "maxLength": 8 },
+        "amountEur": { "type": "number" },
+        "currency": { "type": "string", "enum": ["EUR"] },
+        "competitionId": { "type": "string", "maxLength": 128 },
+        "competitionTitle": { "type": "string", "maxLength": 120 },
+        "polarOrderId": { "type": "string", "maxLength": 128 },
+        "note": { "type": "string", "maxLength": 240 },
+        "status": { "type": "string", "enum": ["pending", "paid"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "donorName", "amountEur", "currency", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private angler profile preferences."
+    },
+    "/users/{userId}/memberships/{assocId}": {
+      "schema": { "$ref": "#/entities/UserMembership" },
+      "description": "Associations joined by the angler."
+    },
+    "/users/{userId}/catches/{catchId}": {
+      "schema": { "$ref": "#/entities/CatchEntry" },
+      "description": "Private catch log entries."
+    },
+    "/users/{userId}/licenses/{licenseId}": {
+      "schema": { "$ref": "#/entities/FishingLicense" },
+      "description": "Private scanned fishing licenses."
+    },
+    "/users/{userId}/spots/{spotId}": {
+      "schema": { "$ref": "#/entities/FishingSpot" },
+      "description": "Saved fishing spots."
+    },
+    "/users/{userId}/feedings/{feedingId}": {
+      "schema": { "$ref": "#/entities/FeedingLog" },
+      "description": "Feeding timer and baiting log entries."
+    },
+    "/users/{userId}/gear/{gearId}": {
+      "schema": { "$ref": "#/entities/GearItem" },
+      "description": "Angler rods, reels, baits, and groundbaits."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/FishingSession" },
+      "description": "History of fishing trips."
+    },
+    "/users/{userId}/checklist/{itemId}": {
+      "schema": { "$ref": "#/entities/ChecklistItem" },
+      "description": "Pre-trip packing checklist."
+    },
+    "/users/{userId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/ExpenseItem" },
+      "description": "Angler gear and permit expenses."
+    },
+    "/river_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/RiverReport" },
+      "description": "Legacy water reports collection (writes disabled; replaced by member-only association water_reports)."
+    },
+    "/tackle_shops/{shopId}": {
+      "schema": { "$ref": "#/entities/TackleShop" },
+      "description": "Directory of tackle shops and company ads with rich media, website links, messaging toggle, and admin approval."
+    },
+    "/tackle_shops/{shopId}/messages/{msgId}": {
+      "schema": { "$ref": "#/entities/ShopMessage" },
+      "description": "Direct buyer-seller messages attached to company/tackle shop ads."
+    },
+    "/shop_ad_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ShopAdReport" },
+      "description": "User reports of fake companies, misleading offers, or prohibited gear in company ads sent to Admin panel."
+    },
+    "/sponsor_banners/{bannerId}": {
+      "schema": { "$ref": "#/entities/SponsorBanner" },
+      "description": "Partner banners and Google AdSense slots managed by admin."
+    },
+    "/warden_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/WardenReport" },
+      "description": "Daily river patrol reports submitted by admin-approved fish wardens and association presidents."
+    },
+    "/warden_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/WardenProfile" },
+      "description": "Registration and admin approval status for fish wardens and association presidents."
+    },
+    "/warden_profiles/{wardenId}/messages/{msgId}": {
+      "schema": { "$ref": "#/entities/WardenMessage" },
+      "description": "Direct messages and optional photos sent to fish wardens."
+    },
+    "/warden_directory/{wardenId}": {
+      "schema": { "$ref": "#/entities/WardenDirectoryEntry" },
+      "description": "PII-safe public directory of admin-approved fish wardens with optional warden and badge photos."
+    },
+    "/associations/{assocId}": {
+      "schema": { "$ref": "#/entities/FishingAssociation" },
+      "description": "Fishing association directory."
+    },
+    "/associations/{assocId}/secrets/{secretId}": {
+      "schema": { "$ref": "#/entities/AssociationSecret" },
+      "description": "Admin-only join code config for membership verification."
+    },
+    "/associations/{assocId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/AssociationMember" },
+      "description": "Verified members of a fishing association."
+    },
+    "/associations/{assocId}/feed/{feedId}": {
+      "schema": { "$ref": "#/entities/AssociationFeed" },
+      "description": "Member-only reports (actions, meetings, agreements, competitions)."
+    },
+    "/associations/{assocId}/water_reports/{boardId}": {
+      "schema": { "$ref": "#/entities/AssociationWaterReportBoard" },
+      "description": "Member-only angler water reports sent exclusively to joined fishing associations."
+    },
+    "/classified_ads/{adId}": {
+      "schema": { "$ref": "#/entities/ClassifiedAd" },
+      "description": "Public Kupujem / Prodajem classified advertisements for fishing gear."
+    },
+    "/classified_ads/{adId}/messages/{msgId}": {
+      "schema": { "$ref": "#/entities/ClassifiedMessage" },
+      "description": "Direct buyer-seller message threads attached to classified ads."
+    },
+    "/classified_ad_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ClassifiedAdReport" },
+      "description": "User reports of fraudulent or prohibited classified ads sent directly to the Admin moderation panel."
+    },
+    "/commercial_waters/{waterId}": {
+      "schema": { "$ref": "#/entities/CommercialWater" },
+      "description": "Advertised commercial fishing lakes, rivers, ponds, and revirs."
+    },
+    "/commercial_waters/{waterId}/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/CommercialWaterReview" },
+      "description": "Public star ratings and short angler reviews for a commercial water (one per verified user, no PII)."
+    },
+    "/commercial_water_reservations/{resId}": {
+      "schema": { "$ref": "#/entities/CommercialWaterReservation" },
+      "description": "PII-isolated peg reservation requests (with mandatory angler phone) readable strictly by the lake publisher, the requesting angler, and admins."
+    },
+    "/commercial_water_feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/CommercialWaterPrivateFeedback" },
+      "description": "Private post-fishing feedback messages visible strictly to the lake listing publisher (owner), the sender, and admins."
+    },
+    "/commercial_water_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/CommercialWaterReport" },
+      "description": "User reports on suspicious or inaccurate commercial water listings routed to the Admin moderation panel."
+    },
+    "/competitions/{compId}": {
+      "schema": { "$ref": "#/entities/FishingCompetition" },
+      "description": "Fishing competitions and cups published by associations or organizers."
+    },
+    "/competitions/{compId}/registrations/{regId}": {
+      "schema": { "$ref": "#/entities/CompetitionRegistration" },
+      "description": "Public team registration entries (start list) for a competition."
+    },
+    "/competitions/{compId}/registrations/{regId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/RegistrationContact" },
+      "description": "PII-isolated captain contact phone for competition registrations."
+    },
+    "/competition_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/CompetitionReport" },
+      "description": "User-submitted reports on suspicious or unlawful competitions routed to the Admin moderation panel."
+    },
+    "/competition_invitations/{inviteId}": {
+      "schema": { "$ref": "#/entities/CompetitionInvitation" },
+      "description": "Invitations sent by host associations to other approved local associations for club or association cups."
+    },
+    "/admin_roles/{emailId}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Delegated admin emails granted by the primary administrator or self-activated via a one-time staff invite code."
+    },
+    "/moderator_roles/{emailId}": {
+      "schema": { "$ref": "#/entities/CountryModerator" },
+      "description": "Country-scoped moderator roles granted by the primary administrator or self-activated via a one-time staff invite code."
+    },
+    "/staff_invites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/StaffInvite" },
+      "description": "One-time access codes generated solely by the primary administrator for admin and country moderator activation."
+    },
+    "/sos_alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/SosAlert" },
+      "description": "Emergency SOS alerts with GPS coordinates and reason for 10 km radius notification."
+    },
+    "/game_rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/GameRoom" },
+      "description": "Online multiplayer game rooms for Chess, Battleship, Ludo, and Slagalica."
+    },
+    "/game_rooms/{roomId}/private_boards/{playerId}": {
+      "schema": { "$ref": "#/entities/BattleshipPrivateBoard" },
+      "description": "Per-player hidden Battleship ship layout isolated from opponents."
+    },
+    "/restricted_zones/{zoneId}": {
+      "schema": { "$ref": "#/entities/RestrictedZone" },
+      "description": "Restricted fishing zones, winter fish sanctuaries (zimovnici), and spawning grounds published by approved wardens, club presidents, or admins."
+    },
+    "/poaching_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/PoachingReport" },
+      "description": "Confidential poaching and water pollution alerts with GPS and optional photo visible only to reporter, approved wardens/presidents, and admins."
+    },
+    "/competition_leagues/{leagueId}": {
+      "schema": { "$ref": "#/entities/CompetitionLeague" },
+      "description": "Multi-round fishing league and cup series tables for club/association and commercial competitions."
+    },
+    "/national_federations/{fedId}": {
+      "schema": { "$ref": "#/entities/NationalFederation" },
+      "description": "Registered national fishing federations with legal declarations and admin approval."
+    },
+    "/commercial_organizers/{orgId}": {
+      "schema": { "$ref": "#/entities/CommercialOrganizerProfile" },
+      "description": "Registered organizers of commercial fishing revirs and cups with legal declarations and admin approval."
+    },
+    "/water_presence/{userId}": {
+      "schema": { "$ref": "#/entities/WaterPresenceEntry" },
+      "description": "Live on-water online/offline presence status toggled from the home screen and visible to all members."
+    },
+    "/associations/{assocId}/roster/{entryId}": {
+      "schema": { "$ref": "#/entities/AssociationRosterEntry" },
+      "description": "Private member roster visible exclusively to the approved association president, delegates, and admins."
+    },
+    "/association_invites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/AssociationInviteCode" },
+      "description": "Single-use personal invite codes generated by an approved association president or delegate for members joining EuroFishHub."
+    },
+    "/users/{userId}/warden_patrol_logs/{logId}": {
+      "schema": { "$ref": "#/entities/WardenPatrolLog" },
+      "description": "Private patrol statistics and irregularity logs visible strictly to the owning approved warden and their authorized delegates."
+    },
+    "/users/{userId}/commercial_team_records/{recordId}": {
+      "schema": { "$ref": "#/entities/CommercialTeamRecord" },
+      "description": "Private commercial organizer fee, catch weight, and regular team tracker visible strictly to the owning organizer and their authorized delegates."
+    },
+    "/forum_posts/{postId}": {
+      "schema": { "$ref": "#/entities/ForumPost" },
+      "description": "Public moderated forum posts and angler water reports across 4 topic rooms."
+    },
+    "/forum_posts/{postId}/replies/{replyId}": {
+      "schema": { "$ref": "#/entities/ForumReply" },
+      "description": "Replies under moderated forum posts."
+    },
+    "/ai_moderation_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AiModerationLog" },
+      "description": "Records of AI-blocked forum/chat messages for 3-strike auto-mute enforcement and admin review."
+    },
+    "/ai_agent_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AiAgentAuditLog" },
+      "description": "Primary-admin-only audit log of every action executed or rejected by the Admin AI Agent."
+    },
+    "/competitions/{compId}/report_photos/{photoId}": {
+      "schema": { "$ref": "#/entities/CompetitionReportPhoto" },
+      "description": "Post-competition official photo gallery (up to 10 photos per competition) managed by the verified organizer, authorized delegate, active referee during live/weighing, or admin."
+    },
+    "/competitions/{compId}/live_updates/{updateId}": {
+      "schema": { "$ref": "#/entities/CompetitionLiveUpdate" },
+      "description": "Real-time public live updates and private referee/organizer incident logs for an active competition."
+    },
+    "/map_ramps/{rampId}": {
+      "schema": { "$ref": "#/entities/MapBoatRamp" },
+      "description": "Public boat launch ramps added by approved wardens, club presidents, authorized delegates, or admins."
+    },
+    "/poaching_map_pins/{pinId}": {
+      "schema": { "$ref": "#/entities/PublicPoachingPin" },
+      "description": "Anonymous 7-day public map pins for active poaching/pollution alerts containing zero reporter PII."
+    },
+    "/app_settings/{docId}": {
+      "schema": { "$ref": "#/entities/AppSiteSettings" },
+      "description": "Global admin-managed application settings document (docId = 'global')."
+    },
+    "/org_book_records/{recordId}": {
+      "schema": { "$ref": "#/entities/OrgBookRecord" },
+      "description": "Private accounting ledger, donor/sponsor registry, and official reports restricted strictly to verified associations, federations, commercial organizers, wardens, and admins."
+    },
+    "/org_chats/{orgKind}/rooms/{orgId}": {
+      "schema": { "$ref": "#/entities/OrgChatRoom" },
+      "description": "Direct organization chat room settings (open vs info_only mode and pinned notice)."
+    },
+    "/org_chats/{orgKind}/rooms/{orgId}/messages/{msgId}": {
+      "schema": { "$ref": "#/entities/OrgChatMessage" },
+      "description": "Messages inside an organization direct chat room."
+    },
+    "/security_bans/{banId}": {
+      "schema": { "$ref": "#/entities/SecurityBanRecord" },
+      "description": "Admin-only ban and suspension records for accounts, emails, phone numbers, and guest device IDs."
+    },
+    "/security_ban_locks/{hashId}": {
+      "schema": { "$ref": "#/entities/SecurityBanLock" },
+      "description": "Zero-PII hashed ban enforcement locks queried strictly by exact SHA-256 hash doc ID (list disabled)."
+    },
+    "/security_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/SecurityAuditLogEntry" },
+      "description": "Immutable append-only audit log of admin security actions, kill switches, and bans."
+    },
+    "/users/{userId}/private_cameras/{cameraId}": {
+      "schema": { "$ref": "#/entities/PrivateCamera" },
+      "description": "Private surveillance camera bookmarks (iCSee, Hik-Connect, EZVIZ, DMSS, Tuya, Reolink, or direct stream) visible exclusively to the owning angler."
+    },
+    "/water_cameras/{cameraId}": {
+      "schema": { "$ref": "#/entities/WaterCamera" },
+      "description": "Public live cameras for fishing revirs and commercial waters submitted strictly by approved organizations with legal liability waiver and moderated by Admins/Country Moderators."
+    },
+    "/access_codes/{codeId}": {
+      "schema": { "$ref": "#/entities/AccessCode" },
+      "description": "Single-use individual access codes (30/60/180/365 days) for Premium accounts and Sponsor ads."
+    },
+    "/org_code_requests/{reqId}": {
+      "schema": { "$ref": "#/entities/OrgCodeRequest" },
+      "description": "Approved organization requests to Admin for batches of individual single-use Premium codes."
+    },
+    "/chat_announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/ChatAnnouncement" },
+      "description": "Admin-only targeted announcement bar notices for Forum & Chat filtered by country and role audiences."
+    },
+    "/app_settings/public_stats": {
+      "schema": { "$ref": "#/entities/PublicSiteStats" },
+      "description": "Public registered member counter displayed across the site and admin dashboard."
+    },
+    "/code_contact_requests/{reqId}": {
+      "schema": { "$ref": "#/entities/CodeContactRequest" },
+      "description": "Unified admin inbox for organization, sponsor, and individual access code requests."
+    },
+    "/org_friendships/{friendshipId}": {
+      "schema": { "$ref": "#/entities/OrgFriendship" },
+      "description": "Inter-organization friendships unlocking dual chat rooms."
+    },
+    "/org_friendships/{friendshipId}/messages/{msgId}": {
+      "schema": { "$ref": "#/entities/OrgAllianceMessage" },
+      "description": "Dual chat room messages (leadership-only private room and joint public members room) for friendly organizations."
+    },
+    "/user_private_contacts/{userId}": {
+      "schema": { "$ref": "#/entities/UserPrivateContact" },
+      "description": "PII-isolated private contact phone numbers strictly readable by owner and Admin."
+    },
+    "/payment_submissions/{subId}": {
+      "schema": { "$ref": "#/entities/PaymentSubmission" },
+      "description": "Annual Premium and Donation bank/Polar payment confirmations."
+    },
+    "/org_join_codes/{code}": {
+      "schema": { "$ref": "#/entities/OrgJoinCode" },
+      "description": "Self-service unique member join codes managed by approved organizations."
+    },
+    "/youtuber_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/YoutuberProfile" },
+      "description": "Fishing YouTuber cards with locked URL after approval, 30-day archive support, and country filtering."
+    },
+    "/youtuber_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/YoutuberReport" },
+      "description": "Angler reports of rule-violating YouTuber channels routed to Admin and Country Agents."
+    },
+    "/youtuber_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/YoutuberAuditLog" },
+      "description": "Append-only audit trail of Admin and Agent YouTuber moderation actions."
+    },
+    "/on_water_chats/{msgId}": {
+      "schema": { "$ref": "#/entities/OnWaterDirectMessage" },
+      "description": "Real-time 1-on-1 direct chat messages between anglers on the water, strictly readable by the two participants and Admin."
+    },
+    "/competitions/{compId}/referee_codes/{codeId}": {
+      "schema": { "$ref": "#/entities/CompetitionRefereeCode" },
+      "description": "Unique single-use referee access codes issued by competition organizers and claimed by verified referees."
+    },
+    "/eu_billing_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/EuBillingRequest" },
+      "description": "EU Polar.sh business/sponsor applications gated by AI pre-review and Admin approval before payment."
+    },
+    "/donations/{donationId}": {
+      "schema": { "$ref": "#/entities/EuDonation" },
+      "description": "Voluntary Polar Pay What You Want donations supporting EuroFishHub and free competition publishing."
+    },
+    "/trial_claims/{claimHash}": {
+      "schema": { "$ref": "#/entities/TrialClaim" },
+      "description": "Anonymous SHA-256 email hash markers preventing duplicate 30-day promo period claims after account deletion."
+    }
+  }
+}

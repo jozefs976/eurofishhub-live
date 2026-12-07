@@ -1,0 +1,6 @@
+{
+  "name": "EvroFishHub — Evropski Ribolovački Portal i Dnevnik",
+  "description": "EvroFishHub: evropski katalog reka, pritoka i jezera, vremenska prognoza, vodostaj, zakoni o lovostaju i merama, dnevnik ulova, QR skener dozvole, savezi i oglasi.",
+  "requestFramePermissions": ["geolocation", "camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
